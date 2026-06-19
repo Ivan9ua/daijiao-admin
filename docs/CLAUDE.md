@@ -167,3 +167,25 @@ for i, line in enumerate(lines):
 - F02 状态流转: 待师傅评分 → 待徒弟自评 → 待主管评分 → 待专员汇总 → 已完成
 
 **测试覆盖**：配置完整性、F01/F02完整链路、驳回→重提、单级审批、自动审核、权限校验、解锁链、审核日志、边界情况
+
+### 2026-06-19: Claude Code 全面代码审计 + 10个安全漏洞修复
+
+**审计方式**：Claude Code (print mode, $0.62) + Hermes Agent 独立验证
+**审计范围**：index.html 安全区域 + server.js 全文
+
+**修复清单**：
+
+| # | 严重度 | 问题 | 修复方式 | 行号 |
+|---|--------|------|----------|------|
+| 1 | CRITICAL | verifyPassword 空密码返回 true | 改为 return false | L2907 |
+| 2 | CRITICAL | doWechatSelect 硬编码密码 123456 | 清空密码字段，要求用户输入 | L5170 |
+| 3 | CRITICAL | canUserApproveStep 对非F01/F02默认放行 | 添加 reviewer 匹配检查 | L7454 |
+| 4 | HIGH | restoreSession 信任 localStorage 角色 | 从 DB 验证角色 | L5190 |
+| 5 | HIGH | saveUser 无角色变更确认 | 修改自身角色需 confirm | L5612 |
+| 6 | HIGH | 演示账号在生产环境可用 | 仅 localhost 可用 | L5003 |
+| 7 | MEDIUM | F01 审批路径绕过 canUserApproveStep | 添加权限校验 | L9059 |
+| 8 | MEDIUM | advanceWorkflow 无 completed 守卫 | 添加 wfStep===completed 检查 | L7471 |
+| 9 | MEDIUM | encodePassword 已哈希值不重哈希 | 总是重新哈希 | L2887 |
+| 10 | MEDIUM | 明文密码直接比较 | 移除 input===stored | L2908 |
+
+**server.js 回退修复**：工作目录的 Express 版(154行)丢失了之前15个安全修复，已恢复为安全版(549行)。
