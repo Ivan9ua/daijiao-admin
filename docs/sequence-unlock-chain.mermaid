@@ -1,0 +1,30 @@
+sequenceDiagram
+    actor Submitter as 提交人/系统
+    participant UI as index.html
+    participant UC as UnlockChain
+    participant DA as DataAdapter
+
+    Submitter->>UI: 打开表单 F01 并提交
+    UI->>UI: submitForm('F01')
+    UI->>DA: addRecord(record)
+    DA-->>UI: record.id = r001
+    UI->>UI: toast('已提交，等待审核')
+
+    actor Auditor as 审核人
+    Auditor->>UI: 对 F01 执行"通过"
+    UI->>UI: submitReview() → action='approve'
+    UI->>DA: updateRecord(r001, {status:'已审核'})
+    DA-->>UI: ok
+
+    UI->>UC: unlockSessionForms(sessionId, 'F01')
+    UC->>UC: 查询同 session 的 F02/F03/F04
+    UC->>UC: 这些表单原状态为"未提交"且带锁标记
+    UC->>DA: updateSession(sessionId, {unlocked: ['F02','F03','F04']})
+    DA-->>UC: ok
+    UC->>UI: 触发进度刷新
+    UI->>UI: renderProgress() 显示 F02/F03/F04 已解锁
+
+    Submitter->>UI: 尝试提交 F02
+    UI->>UC: isFormUnlocked('F02', sessionId)
+    UC-->>UI: true
+    UI->>UI: 允许提交

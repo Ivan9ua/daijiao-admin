@@ -1,0 +1,114 @@
+classDiagram
+    class DataAdapter {
+        -strategy: IStorageStrategy
+        -offlineQueue: OfflineQueue
+        -cache: DBCache
+        -mode: string
+        -config: WeComConfig
+        -initialized: boolean
+        +init(): Promise~boolean~
+        +load(): Promise~DB~
+        +save(data: DB): Promise~boolean~
+        +persist(data: DB): Promise~boolean~
+        +addRecord(sheet: string, record: object): Promise~string~
+        +updateRecord(sheet: string, id: string, data: object): Promise~boolean~
+        +deleteRecord(sheet: string, id: string): Promise~boolean~
+        +getRecords(sheet: string, filter?: object): Promise~array~
+        +isOnline(): boolean
+        +getMode(): string
+        +switchMode(mode: string): Promise~boolean~
+        +syncNow(): Promise~SyncResult~
+    }
+
+    class IStorageStrategy {
+        <<interface>>
+        +load(): Promise~DB~
+        +save(data: DB): Promise~boolean~
+        +addRecord(sheet: string, record: object): Promise~string~
+        +updateRecord(sheet: string, id: string, data: object): Promise~boolean~
+        +deleteRecord(sheet: string, id: string): Promise~boolean~
+        +getRecords(sheet: string, filter?: object): Promise~array~
+    }
+
+    class LocalStorageStrategy {
+        +load(): Promise~DB~
+        +save(data: DB): Promise~boolean~
+        +addRecord(sheet: string, record: object): Promise~string~
+        +updateRecord(sheet: string, id: string, data: object): Promise~boolean~
+        +deleteRecord(sheet: string, id: string): Promise~boolean~
+        +getRecords(sheet: string, filter?: object): Promise~array~
+    }
+
+    class WeComSheetStrategy {
+        -docId: string
+        -sheetIds: object
+        -fieldMaps: object
+        -mcpBridge: MCPBridge
+        +init(config: WeComConfig): Promise~boolean~
+        +load(): Promise~DB~
+        +save(data: DB): Promise~boolean~
+        +addRecord(sheet: string, record: object): Promise~string~
+        +updateRecord(sheet: string, id: string, data: object): Promise~boolean~
+        +deleteRecord(sheet: string, id: string): Promise~boolean~
+        +getRecords(sheet: string, filter?: object): Promise~array~
+        -toRow(sheet: string, obj: object): object
+        -fromRow(sheet: string, row: object): object
+        -ensureSchema(): Promise~boolean~
+    }
+
+    class OfflineQueue {
+        -queueKey: string
+        -maxRetries: number
+        +enqueue(op: QueuedOp): void
+        +dequeue(): QueuedOp
+        +peek(): QueuedOp[]
+        +size(): number
+        +processAll(adapter: DataAdapter): Promise~SyncResult~
+        +clear(): void
+    }
+
+    class QueuedOp {
+        +id: string
+        +type: string
+        +sheet: string
+        +data: object
+        +recordId: string
+        +timestamp: number
+        +retryCount: number
+    }
+
+    class MCPBridge {
+        +call(tool: string, params: object): Promise~object~
+        +isAvailable(): boolean
+    }
+
+    class WeComConfig {
+        +docId: string
+        +mode: string
+        +sheetNames: object
+    }
+
+    class DBCache {
+        -cacheKey: string
+        -ttl: number
+        +get(): DB
+        +set(data: DB): void
+        +invalidate(): void
+        +getLastSyncTime(): number
+    }
+
+    class DB {
+        +users: array
+        +trainees: array
+        +records: array
+        +sessions: array
+    }
+
+    DataAdapter --> IStorageStrategy : uses
+    DataAdapter --> OfflineQueue : manages
+    DataAdapter --> DBCache : reads/writes
+    DataAdapter --> WeComConfig : reads
+    IStorageStrategy <|.. LocalStorageStrategy : implements
+    IStorageStrategy <|.. WeComSheetStrategy : implements
+    WeComSheetStrategy --> MCPBridge : calls
+    OfflineQueue --> QueuedOp : stores

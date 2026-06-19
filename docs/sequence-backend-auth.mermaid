@@ -1,0 +1,27 @@
+sequenceDiagram
+    actor Client as 浏览器
+    participant FE as index.html
+    participant BE as server.js
+    participant WeCom as 企微API
+
+    Client->>FE: 输入账号密码登录
+    FE->>FE: doLogin() → verifyPassword()
+    FE->>BE: POST /api/auth/login {username, password}
+    BE->>BE: 验证账号密码（查内存/企微 users 表）
+    BE->>BE: crypto.randomUUID() 生成 token
+    BE->>BE: AUTH_TOKENS.set(token, {userId, role, expiresAt})
+    BE-->>FE: {token, expiresAt}
+    FE->>FE: localStorage.setItem('zf_token', token)
+
+    Client->>FE: 执行"新增记录"
+    FE->>FE: 取 token = localStorage.getItem('zf_token')
+    FE->>BE: POST /api/sheet/records<br/>Headers: x-auth-token: <token>
+    BE->>BE: tokenAuth(req) 校验
+    alt token 无效或过期
+        BE-->>FE: 401 Unauthorized
+        FE->>FE: 清除 zf_token，提示重新登录
+    else token 有效
+        BE->>WeCom: 代理写入企微智能表格
+        WeCom-->>BE: ok
+        BE-->>FE: 200 {success:true}
+    end

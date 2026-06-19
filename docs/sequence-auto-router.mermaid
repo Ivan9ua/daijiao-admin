@@ -1,0 +1,30 @@
+sequenceDiagram
+    actor Submitter as 提交人
+    participant UI as index.html
+    participant AR as AutoReviewer
+    participant DA as DataAdapter
+
+    Submitter->>UI: submitForm('F08')
+    UI->>UI: 收集表单数据 formData
+    UI->>AR: getAutoReviewer('F08', formData)
+    AR->>AR: 查 AUTO_ROUTE_CONFIG
+    Note over AR: F08 → ['manager','trainer']
+    AR->>UI: 按优先级查找：manager → trainer → admin
+    UI->>DA: DB.users.find(u=>u.role==='manager' && active)
+    DA-->>UI: user 刘霞
+    AR-->>UI: reviewer = '刘霞'
+
+    alt 找不到 manager
+        AR->>UI: 降级找 trainer
+        UI->>DA: DB.users.find(u=>u.role==='trainer' && active)
+        DA-->>UI: user 小李
+        AR-->>UI: reviewer = '小李'
+    end
+    alt 全找不到
+        AR-->>UI: reviewer = 'admin'
+    end
+
+    UI->>UI: record.reviewer = reviewer
+    UI->>DA: addRecord(record)
+    DA-->>UI: ok
+    UI->>UI: toast('已提交，审核人：' + reviewer)

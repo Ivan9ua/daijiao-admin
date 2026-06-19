@@ -1,29 +1,38 @@
-# 环境配置（含密码/密钥）
+# ── 环境配置（含密码/密钥）──
 .env
 .env.*
 !.env.example
 
-# 依赖
+# ── 依赖 ──
 node_modules/
 
-# 日志
+# ── 日志 ──
 logs/
 *.log
 
-# 数据文件
+# ── 数据文件 ──
 data-export.json
 database.sql
 data.json
 
-# macOS
+# ── 部署包 ──
+dist/
+
+# ── 临时开发文件 ──
+dev/check*
+dev/validate*
+dev/generate_*
+*.bak
+
+# ── macOS ──
 .DS_Store
 
-# 编辑器
+# ── 编辑器 ──
 .vscode/
 .idea/
 
-# 备份
-backup/
-
-# Claude Code
+# ── Claude Code ──
 .claude/
+
+# ── Hermes Agent ──
+.workbuddy-memory/

@@ -1,0 +1,35 @@
+sequenceDiagram
+    participant UI as 业务代码
+    participant DA as DataAdapter
+    participant Cache as DBCache
+    participant Strategy as WeComSheetStrategy
+    participant LS as LocalStorageStrategy
+    participant MCP as MCPBridge
+
+    UI->>DA: load()
+    
+    alt 云端模式 + 在线
+        DA->>Strategy: load()
+        Strategy->>MCP: get_records('users')
+        MCP-->>Strategy: users数据
+        Strategy->>MCP: get_records('trainees')
+        MCP-->>Strategy: trainees数据
+        Strategy->>MCP: get_records('records')
+        MCP-->>Strategy: records数据
+        Strategy->>MCP: get_records('sessions')
+        MCP-->>Strategy: sessions数据
+        Strategy->>Strategy: fromRow() × 4子表
+        Strategy-->>DA: DB对象
+        DA->>Cache: set(DB) 更新缓存
+        DA-->>UI: DB对象
+    else 云端模式 + 离线 或 本地模式
+        DA->>Cache: get()
+        Cache-->>DA: DB对象（可能为null）
+        alt 缓存存在
+            DA-->>UI: 缓存DB
+        else 缓存不存在
+            DA->>LS: load()
+            LS-->>DA: DB对象
+            DA-->>UI: DB对象
+        end
+    end

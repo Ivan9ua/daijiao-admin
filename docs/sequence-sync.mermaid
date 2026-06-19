@@ -1,0 +1,38 @@
+sequenceDiagram
+    participant DA as DataAdapter
+    participant OQ as OfflineQueue
+    participant Strategy as WeComSheetStrategy
+    participant MCP as MCPBridge
+
+    Note over DA: 网络恢复 / 手动触发 syncNow()
+    DA->>OQ: processAll(DA)
+    
+    loop 队列中每个条目
+        OQ->>DA: 执行单条操作
+        alt type='add'
+            DA->>Strategy: addRecord(sheet, data)
+            Strategy->>MCP: add_records(...)
+            MCP-->>Strategy: 成功
+        else type='update'
+            DA->>Strategy: updateRecord(sheet, recordId, data)
+            Strategy->>MCP: update_records(...)
+            MCP-->>Strategy: 成功
+        else type='delete'
+            DA->>Strategy: deleteRecord(sheet, recordId)
+            Strategy->>MCP: delete_records(...)
+            MCP-->>Strategy: 成功
+        end
+        
+        alt 操作成功
+            OQ->>OQ: dequeue() 移除该条目
+        else 操作失败
+            OQ->>OQ: retryCount++
+            alt retryCount < maxRetries
+                Note over OQ: 保留，下次重试
+            else retryCount >= maxRetries
+                OQ->>OQ: 移除该条目，记录错误日志
+            end
+        end
+    end
+    
+    OQ-->>DA: {synced: N, failed: M}

@@ -1,0 +1,46 @@
+sequenceDiagram
+    participant User as 用户
+    participant UI as 登录页
+    participant DA as DataAdapter
+    participant LS as LocalStorage
+    participant MCP as MCPBridge
+    participant WEC as 企业微信API
+
+    User->>UI: 打开应用
+    UI->>DA: init()
+    DA->>LS: 读取 zf_wecom_config
+    alt 无配置（首次使用）
+        DA-->>UI: mode='local', 需初始化
+        UI->>User: 显示初始化引导模态框
+        User->>UI: 选择"创建新文档"
+        UI->>DA: createNewDoc()
+        DA->>MCP: create_doc(doc_type=10, title="带教管理系统")
+        MCP->>WEC: API调用
+        WEC-->>MCP: 返回 docId
+        MCP-->>DA: docId
+        
+        loop 每个子表 (users/trainees/records/sessions)
+            DA->>MCP: smartsheet_get_sheet(docId)
+            MCP->>WEC: API调用
+            WEC-->>MCP: 返回默认子表 sheet_id
+            Note over DA: 首个子表重命名为对应名称
+            DA->>MCP: smartsheet_update_fields(重命名默认字段)
+            DA->>MCP: smartsheet_add_fields(添加其余字段)
+        end
+        
+        DA->>LS: 保存 zf_wecom_config {docId, mode:'cloud', sheetIds}
+        DA-->>UI: 初始化完成
+    else 已有配置
+        DA->>DA: switchMode(config.mode)
+        DA-->>UI: 初始化完成
+    end
+    
+    UI->>DA: load()
+    DA->>MCP: smartsheet_get_records(sheetId) × 4
+    MCP->>WEC: API调用 × 4
+    WEC-->>MCP: 返回数据
+    MCP-->>DA: 原始行数据
+    DA->>DA: fromRow() 转换为 DB 对象
+    DA->>LS: 更新本地缓存
+    DA-->>UI: DB 对象
+    UI->>UI: 渲染界面

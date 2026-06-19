@@ -1,0 +1,41 @@
+sequenceDiagram
+    participant UI as 业务代码
+    participant DA as DataAdapter
+    participant OQ as OfflineQueue
+    participant Strategy as WeComSheetStrategy
+    participant Cache as DBCache
+    participant LS as LocalStorageStrategy
+    participant MCP as MCPBridge
+
+    UI->>DA: persist(DB)
+    
+    alt 云端模式 + 在线
+        DA->>Strategy: save(DB)
+        loop 每个子表
+            Strategy->>Strategy: diff计算（对比缓存）
+            loop 新增的记录
+                Strategy->>MCP: add_records(sheet, toRow(record))
+                MCP-->>Strategy: 成功
+            end
+            loop 修改的记录
+                Strategy->>MCP: update_records(sheet, rowId, toRow(record))
+                MCP-->>Strategy: 成功
+            end
+            loop 删除的记录
+                Strategy->>MCP: delete_records(sheet, rowId)
+                MCP-->>Strategy: 成功
+            end
+        end
+        Strategy-->>DA: 成功
+        DA->>Cache: set(DB) 更新缓存
+        DA->>OQ: processAll() 处理积压队列
+        DA-->>UI: true
+    else 云端模式 + 离线
+        DA->>OQ: enqueue({type:'fullSave', data:DB})
+        DA->>LS: save(DB) 降级本地存储
+        DA->>Cache: set(DB) 更新缓存
+        DA-->>UI: true（提示离线模式）
+    else 本地模式
+        DA->>LS: save(DB)
+        DA-->>UI: true
+    end

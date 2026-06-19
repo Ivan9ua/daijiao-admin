@@ -1,0 +1,28 @@
+sequenceDiagram
+    actor Auditor as 审核人
+    participant UI as index.html
+    participant Auth as TokenManager
+    participant Batch as BatchReview
+    participant DA as DataAdapter
+
+    Auditor->>UI: 进入"表单中心"，筛选"待审核"
+    UI->>Auth: getValidToken()
+    Auth-->>UI: token (或触发重新登录)
+    UI->>UI: renderFormList() 渲染复选框
+    Auditor->>UI: 勾选多条记录（≤20）
+    Auditor->>UI: 点击"批量通过"
+    UI->>Batch: batchReview(ids, 'approve')
+    loop 逐条校验（上限20）
+        Batch->>UI: canReviewCode(r.code)
+        UI-->>Batch: true/false
+        alt 无权审核
+            Batch->>UI: 累计跳过，记录失败项
+        else 有权
+            Batch->>UI: 更新 record.status='已审核'
+            Batch->>UI: 追加 reviewLogs
+        end
+    end
+    Batch->>DA: updateRecord(id, patch) × N
+    DA-->>Batch: ok
+    Batch->>UI: toast('批量通过 X 条，跳过 Y 条')
+    UI->>UI: renderFormList() 刷新列表
