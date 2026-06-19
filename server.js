@@ -16,6 +16,14 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 
+// ── docId 校验 ────────────────────────────────────────────
+const DOCID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+function validateDocId(docId) {
+  if (typeof docId !== 'string' || !DOCID_REGEX.test(docId)) {
+    throw new Error('无效的 docId: 仅允许字母、数字、下划线、连字符，长度 1-128');
+  }
+}
+
 // ── 加载 .env 文件（如果存在）────────────────────────────────
 function loadEnv() {
   const envPath = path.join(__dirname, '.env');
@@ -217,28 +225,33 @@ async function wecomApi(method, apiPath, body) {
 
 // ── 智能表格操作 ──────────────────────────────────────────
 async function getSheetInfo(docId) {
+  validateDocId(docId);
   return await wecomApi('POST', `/cgi-bin/wedoc/smartsheet/get_sheet?docid=${docId}`, { docid: docId });
 }
 
 async function getFields(docId, sheetId) {
+  validateDocId(docId);
   return await wecomApi('POST', `/cgi-bin/wedoc/smartsheet/get_fields?docid=${docId}`, {
     docid: docId, sheet_id: sheetId,
   });
 }
 
 async function addFields(docId, sheetId, fields) {
+  validateDocId(docId);
   return await wecomApi('POST', `/cgi-bin/wedoc/smartsheet/add_fields?docid=${docId}`, {
     docid: docId, sheet_id: sheetId, fields: fields,
   });
 }
 
 async function getRecords(docId, sheetId) {
+  validateDocId(docId);
   return await wecomApi('POST', `/cgi-bin/wedoc/smartsheet/get_records?docid=${docId}`, {
     docid: docId, sheet_id: sheetId,
   });
 }
 
 async function addRecords(docId, sheetId, records) {
+  validateDocId(docId);
   // 分批添加，每批最多100条
   const chunkSize = 100;
   const results = [];
@@ -253,12 +266,14 @@ async function addRecords(docId, sheetId, records) {
 }
 
 async function updateRecords(docId, sheetId, records) {
+  validateDocId(docId);
   return await wecomApi('POST', `/cgi-bin/wedoc/smartsheet/update_records?docid=${docId}`, {
     docid: docId, sheet_id: sheetId, records: records,
   });
 }
 
 async function deleteRecords(docId, sheetId, recordIds) {
+  validateDocId(docId);
   return await wecomApi('POST', `/cgi-bin/wedoc/smartsheet/delete_records?docid=${docId}`, {
     docid: docId, sheet_id: sheetId, record_ids: recordIds,
   });
@@ -414,6 +429,12 @@ const server = http.createServer(async (req, res) => {
       const docId = req.headers['x-wecom-docid'] || url.searchParams.get('docid') || '';
       if (!docId) {
         jsonResponse(res, { error: '缺少 docId' }, 400, origin);
+        return;
+      }
+      try {
+        validateDocId(docId);
+      } catch (e) {
+        jsonResponse(res, { error: e.message }, 400, origin);
         return;
       }
 
