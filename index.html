@@ -5604,14 +5604,14 @@ async function saveUser() {
   } else {
     // 编辑
     const idx = DB.users.findIndex(u => u.id === editId);
-    if(idx < 0) { toast('用户不存在', 'error'); return; }
+    if(idx < 0) { toast('用户不存在', 'error'); _submitLock = false; return; }
     DB.users[idx].name = name;
     DB.users[idx].team = team;
     // 安全：角色变更确认（防止意外提权）
     const oldRole = DB.users[idx].role;
     if(oldRole !== role) {
       if(DB.users[idx].username === currentUser?.username) {
-        if(!confirm('确认将自己的角色从「'+getRoleLabel(oldRole)+'」变更为「'+getRoleLabel(role)+'」？')) return;
+        if(!confirm('确认将自己的角色从「'+getRoleLabel(oldRole)+'」变更为「'+getRoleLabel(role)+'」？')) { _submitLock = false; return; }
       }
     }
     DB.users[idx].role = role;
