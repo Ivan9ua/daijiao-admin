@@ -6392,9 +6392,10 @@ function renderDashboard() {
   if(masterRateEl)    masterRateEl.textContent    = masterList.length > 0 ? Math.round(qualified.length/masterList.length*100)+'%' : '--';
   if(masterRateSubEl) masterRateSubEl.textContent = masterList.length > 0 ? `${masterList.length}名师傅中${qualified.length}名达标` : '暂无F-03数据';
 
-  // ── 表单完成率
-  const total     = records.length;
-  const submitted = records.filter(r => ['已提交','已审核','待审核'].includes(r.status)).length;
+  // ── 表单完成率（排除未提交/逾期的占位记录）
+  const activeRecords = records.filter(r => !['未提交','逾期'].includes(r.status));
+  const total     = activeRecords.length || records.length;
+  const submitted = records.filter(r => ['已提交','已审核','待审核','已完成'].includes(r.status)).length;
   const rate = total > 0 ? Math.round(submitted/total*100) : 0;
   const formRateEl = document.getElementById('form-rate');
   const formBarEl  = document.getElementById('form-rate-bar');
