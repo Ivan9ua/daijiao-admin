@@ -1,0 +1,29 @@
+# 环境配置（含密码/密钥）
+.env
+.env.*
+!.env.example
+
+# 依赖
+node_modules/
+
+# 日志
+logs/
+*.log
+
+# 数据文件
+data-export.json
+database.sql
+data.json
+
+# macOS
+.DS_Store
+
+# 编辑器
+.vscode/
+.idea/
+
+# 备份
+backup/
+
+# Claude Code
+.claude/

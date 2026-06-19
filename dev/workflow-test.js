@@ -17,6 +17,7 @@ const mockEl = () => ({value:'',textContent:'',checked:false,dataset:{},style:{}
   appendChild:()=>{},setAttribute:()=>{},addEventListener:()=>{},
   getAttribute:()=>null,querySelector:()=>null,querySelectorAll:()=>[],scrollIntoView:()=>{}});
 globalThis.localStorage = (()=>{let s={};return{getItem:k=>s[k]||null,setItem:(k,v)=>{s[k]=String(v);},removeItem:k=>{delete s[k];},clear:()=>{s={};}};})();
+globalThis.sessionStorage = (()=>{let s={};return{getItem:k=>s[k]||null,setItem:(k,v)=>{s[k]=String(v);},removeItem:k=>{delete s[k];},clear:()=>{s={};}};})();
 globalThis.document = {getElementById:()=>mockEl(),querySelectorAll:()=>[],querySelector:()=>null,addEventListener:()=>{},createElement:()=>mockEl(),body:{appendChild:()=>{}},head:{appendChild:()=>{}},documentElement:{style:{}}};
 globalThis.window = {location:{href:''},addEventListener:()=>{},dispatchEvent:()=>{}};
 globalThis.navigator = {userAgent:'test'}; globalThis.location = {href:'http://localhost:3000',hostname:'localhost'};

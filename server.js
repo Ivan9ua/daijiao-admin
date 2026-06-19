@@ -32,23 +32,39 @@ const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const JWT_SECRET = process.env.JWT_SECRET || 'change-me-in-production';
+
+// ── CRITICAL: 拒绝默认 JWT_SECRET ──
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET === 'change-me-in-production') {
+  console.error('❌ 安全错误: 必须设置 JWT_SECRET 环境变量（不可使用默认值）');
+  console.error('   生成方法: openssl rand -hex 32');
+  process.exit(1);
+}
 const JWT_EXPIRES = '24h';
 const SALT_ROUNDS = 10;
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2MB
 
-// ── 安全修复 #4: helmet 安全头 ──
+// ── 安全修复 #4: helmet 安全头 + 最小 CSP ──
 app.use(helmet({
-  contentSecurityPolicy: false, // 内网HTTP，CSP可能干扰
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "https://cdn.tailwindcss.com"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", "data:"],
+      connectSrc: ["'self'"],
+    }
+  },
   crossOriginEmbedderPolicy: false,
 }));
 
-// ── 安全修复 #5: CORS 白名单 ──
+// ── 安全修复 #5: CORS 白名单（严格模式）──
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000').split(',').map(s => s.trim());
 app.use(cors({
   origin: (origin, cb) => {
-    if (!origin || allowedOrigins.includes(origin)) cb(null, true);
-    else cb(null, false); // 不报错，只拒绝
+    if (!origin) { cb(null, false); return; } // 拒绝无 origin 请求
+    if (allowedOrigins.includes(origin)) cb(null, true);
+    else cb(null, false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -58,20 +74,23 @@ app.use(cors({
 // ── 安全修复 #3: Body 限制 2MB ──
 app.use(express.json({ limit: MAX_BODY_BYTES }));
 
-// ── 安全修复 #11: 请求日志 ──
+// ── 安全修复 #11: 请求日志（脱敏）──
 app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
     const ms = Date.now() - start;
-    if (req.path !== '/api/health') {
+    if (req.path !== '/api/health' && req.path !== '/favicon.ico') {
       console.log(`[${new Date().toISOString()}] ${req.method} ${req.path} ${res.statusCode} ${ms}ms`);
     }
   });
   next();
 });
 
-// ── 静态文件 (只暴露前端) ──
-app.use(express.static(path.join(__dirname)));
+// ── 静态文件（仅暴露前端页面，不暴露源码/配置/数据）──
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
+app.use('/docs', express.static(path.join(__dirname, 'docs')));
 
 // ── MySQL 连接池 ──
 let pool;
@@ -86,6 +105,8 @@ async function initDB() {
     waitForConnections: true,
     connectionLimit: 20,
     queueLimit: 0,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 0,
   });
   // 测试连接
   const conn = await pool.getConnection();
@@ -231,7 +252,14 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 // ── Token 刷新 ──
-app.post('/api/auth/refresh', authMiddleware, (req, res) => {
+app.post('/api/auth/refresh', authMiddleware, async (req, res) => {
+  // 检查用户是否仍为 active
+  try {
+    const [rows] = await pool.execute('SELECT status FROM users WHERE id=?', [req.user.id]);
+    if (rows.length === 0 || rows[0].status !== 'active') {
+      return res.status(401).json({ error: '用户已被禁用' });
+    }
+  } catch {}
   const token = signToken({ id: req.user.id, username: req.user.username, role: req.user.role, name: req.user.name });
   res.json({ token, expiresAt: Date.now() + 24 * 3600 * 1000 });
 });
@@ -262,9 +290,12 @@ app.get('/api/users', authMiddleware, async (req, res) => {
 
 app.post('/api/users', authMiddleware, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
+  const VALID_ROLES = ['admin','trainee','master','manager','trainer','candidate'];
   const { id, username, name, role, team, status, center, dept1, dept2, position, level, password } = req.body;
+  if (!VALID_ROLES.includes(role)) return res.status(400).json({ error: '无效的角色类型' });
+  if (!password || password.length < 6) return res.status(400).json({ error: '密码不能为空且不少于6位' });
   try {
-    const hash = await bcrypt.hash(password || '123456', SALT_ROUNDS);
+    const hash = await bcrypt.hash(password, SALT_ROUNDS);
     await pool.execute(
       'INSERT INTO users (id, username, password, name, role, team, status, center, dept1, dept2, position, level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [id, username, hash, name, role, team || '', status || 'active', center || '', dept1 || '', dept2 || '', position || '', level || '']
@@ -279,7 +310,9 @@ app.post('/api/users', authMiddleware, async (req, res) => {
 
 app.put('/api/users/:id', authMiddleware, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
+  const VALID_ROLES = ['admin','trainee','master','manager','trainer','candidate'];
   const { name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id } = req.body;
+  if (role && !VALID_ROLES.includes(role)) return res.status(400).json({ error: '无效的角色类型' });
   try {
     await pool.execute(
       'UPDATE users SET name=?, role=?, team=?, status=?, center=?, dept1=?, dept2=?, position=?, level=?, master_id=?, manager_id=? WHERE id=?',
@@ -327,7 +360,11 @@ app.get('/api/trainees', authMiddleware, async (req, res) => {
 });
 
 app.post('/api/trainees', authMiddleware, async (req, res) => {
+  if (!['admin','manager','trainer'].includes(req.user.role)) {
+    return res.status(403).json({ error: '权限不足' });
+  }
   const t = req.body;
+  if (!t.name) return res.status(400).json({ error: '学员姓名不能为空' });
   try {
     await pool.execute(
       'INSERT INTO trainees (id, name, team, mentor, supervisor, join_date, status, week, center, dept1, dept2, position, level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -341,6 +378,9 @@ app.post('/api/trainees', authMiddleware, async (req, res) => {
 });
 
 app.put('/api/trainees/:id', authMiddleware, async (req, res) => {
+  if (!['admin','manager','trainer'].includes(req.user.role)) {
+    return res.status(403).json({ error: '权限不足' });
+  }
   const t = req.body;
   try {
     await pool.execute(
@@ -394,7 +434,11 @@ app.get('/api/records', authMiddleware, async (req, res) => {
 });
 
 app.post('/api/records', authMiddleware, async (req, res) => {
+  const VALID_CODES = ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14'];
   const r = req.body;
+  if (!r.code || !VALID_CODES.includes(r.code)) {
+    return res.status(400).json({ error: '无效的表单代码' });
+  }
   try {
     await pool.execute(
       `INSERT INTO records (id, code, name, trainee_id, trainee_name, submitter_name, submitter_center, submitter_dept1, submitter_dept2, submitter_position, submitter_level, session_id, status, data, wf_step, wf_reject_step, reviewer, review_time, review_comment, review_logs, submit_time)
@@ -413,6 +457,11 @@ app.post('/api/records', authMiddleware, async (req, res) => {
 });
 
 app.put('/api/records/:id', authMiddleware, async (req, res) => {
+  // 权限校验: 只有有审核权限的角色可以修改记录
+  const REVIEW_ROLES = ['admin','manager','trainer'];
+  if (!REVIEW_ROLES.includes(req.user.role)) {
+    return res.status(403).json({ error: '权限不足，仅管理员/主管/培训专员可审核记录' });
+  }
   const r = req.body;
   try {
     await pool.execute(

@@ -3434,7 +3434,7 @@ const API_USER_KEY = 'zf_api_user';
 class ApiAdapter {
   constructor() {
     this.mode = 'api';
-    this._token = localStorage.getItem(API_TOKEN_KEY) || null;
+    this._token = sessionStorage.getItem(API_TOKEN_KEY) || null;
     this._user = null;
     try {
       const saved = localStorage.getItem(API_USER_KEY);
@@ -3476,7 +3476,7 @@ class ApiAdapter {
       if (!resp.ok) return { error: data.error || '登录失败' };
       this._token = data.token;
       this._user = data.user;
-      localStorage.setItem(API_TOKEN_KEY, data.token);
+      sessionStorage.setItem(API_TOKEN_KEY, data.token);
       localStorage.setItem(API_USER_KEY, JSON.stringify(data.user));
       return { success: true, user: data.user };
     } catch (e) {
@@ -3493,7 +3493,7 @@ class ApiAdapter {
       if (!resp.ok) { this.logout(); return false; }
       const data = await resp.json();
       this._token = data.token;
-      localStorage.setItem(API_TOKEN_KEY, data.token);
+      sessionStorage.setItem(API_TOKEN_KEY, data.token);
       return true;
     } catch { return false; }
   }
@@ -3510,7 +3510,7 @@ class ApiAdapter {
   logout() {
     this._token = null;
     this._user = null;
-    localStorage.removeItem(API_TOKEN_KEY);
+    sessionStorage.removeItem(API_TOKEN_KEY);
     localStorage.removeItem(API_USER_KEY);
   }
 
@@ -5261,7 +5261,14 @@ async function doLogin() {
       return;
     }
 
-    // ── 降级: 本地 localStorage 登录 ──
+    // ── 降级: 仅开发环境允许本地 localStorage 登录 ──
+    const _isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (!_isLocal) {
+      // 生产环境: API 登录失败则拒绝
+      toast('登录失败，请检查网络连接或联系管理员', 'error');
+      if(btn) { btn.disabled = false; btn.textContent = '登 录'; }
+      return;
+    }
     if(!DB || !DB.users) { DB = loadData(); }
 
     let found = null;
@@ -7646,6 +7653,22 @@ function getAutoReviewer(code, formData) {
   const cfg = AUTO_ROUTE_CONFIG[code];
   if (!cfg) return '';
   const db = loadDataSafe();
+  // 优先: 根据学员的师傅/主管匹配
+  const traineeName = formData?.traineeName || formData?.trainee || '';
+  const trainee = traineeName ? db.trainees.find(t => t.name === traineeName) : null;
+  if (trainee) {
+    for (const role of cfg.roles) {
+      if (role === 'master' && trainee.mentor) {
+        const m = db.users.find(u => u.name === trainee.mentor && u.status === 'active');
+        if (m) return m.name;
+      }
+      if (role === 'manager' && trainee.supervisor) {
+        const m = db.users.find(u => u.name === trainee.supervisor && u.status === 'active');
+        if (m) return m.name;
+      }
+    }
+  }
+  // 降级: 取第一个匹配角色的活跃用户
   for (const role of cfg.roles) {
     const user = db.users.find(u => u.role === role && u.status === 'active');
     if (user) return user.name;
@@ -7927,20 +7950,20 @@ function loadRoleConfig() {
 function getEffectiveRoleConfig(role) {
   const hardcoded = ROLE_CONFIG[role] || {};
   const custom = loadRoleConfig()[role] || {};
-  // forms 始终使用硬编码配置（自定义配置不覆盖 forms）
+  // 安全: forms/canReview/dataScope 始终使用硬编码，防止 localStorage 篡改提权
   const forms = hardcoded.forms || [];
-  // canViewForms 合并：自定义 + 硬编码，确保 forms 中的项都能看到
+  // canViewForms 合并: 自定义(只读权限) + 硬编码
   const customView = custom.canViewForms || [];
   const mergedCanViewForms = [...new Set([...forms, ...customView])];
   return {
     ...hardcoded,
-    ...custom,
     forms: forms,
     canViewForms: mergedCanViewForms,
-    canReview: custom.canReview || hardcoded.canReview || [],
-    canViewTrainees: custom.canViewTrainees !== undefined ? custom.canViewTrainees : (hardcoded.canViewTrainees || false),
-    canViewProgress: custom.canViewProgress !== undefined ? custom.canViewProgress : (hardcoded.canViewProgress || false),
-    dataScope: custom.dataScope || hardcoded.dataScope || 'self',
+    canReview: hardcoded.canReview || [],           // 强制硬编码
+    dataScope: hardcoded.dataScope || 'self',       // 强制硬编码
+    canViewTrainees: hardcoded.canViewTrainees || false,
+    canViewProgress: hardcoded.canViewProgress || false,
+    canViewAllForms: hardcoded.canViewAllForms || false,
   };
 }
 
