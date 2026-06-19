@@ -5414,10 +5414,16 @@ function doWechatSelect(username) {
 
 function doLogout() {
   if(confirm('确认退出登录？')) {
+    // 清除 API token (sessionStorage)
     if (window.apiAdapter) window.apiAdapter.logout();
+    // 清除所有登录相关数据
     localStorage.removeItem('zf_auth');
     localStorage.removeItem('zf_user');
-    location.reload();
+    localStorage.removeItem('zf_token');
+    localStorage.removeItem('zf_token_expires');
+    sessionStorage.clear();
+    // 强制刷新（跳过缓存）
+    location.reload(true);
   }
 }
 
