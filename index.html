@@ -8134,7 +8134,7 @@ function viewRecord(id) {
     <div class="bg-gray-50 rounded-lg p-3 mb-3">
       <div class="grid grid-cols-2 gap-2 text-sm">
         <div><span class="text-gray-500">提交人：</span><span class="font-medium">${escHtml(rec.traineeName)}</span></div>
-        <div><span class="text-gray-500">提交时间：</span><span class="font-medium">${rec.submitTime}</span></div>
+        <div><span class="text-gray-500">提交时间：</span><span class="font-medium">${rec.submitTime ? rec.submitTime.replace('T',' ').slice(0,16) : '—'}</span></div>
         <div><span class="text-gray-500">状态：</span><span class="badge ${{'已审核':'badge-green','待审核':'badge-yellow','已驳回':'badge-red','已提交':'badge-blue','逾期':'badge-red','未提交':'badge-gray'}[rec.status] || 'badge-gray'}">${rec.status}</span></div>
         <div><span class="text-gray-500">表单编号：</span><span class="font-medium">${rec.code}</span></div>
       </div>
@@ -8217,6 +8217,16 @@ function viewRecord(id) {
         'nextPlan':'下周计划','progress':'带教进展',
         'scores':'评分明细','self':'自评','sign':'签字',
         'signDate':'签字日期','supervisorSign':'主管签字','week':'周次',
+        // F08 话术评分卡英文字段
+        'fluency':'沟通自然度','productKnowledge':'话术完整性',
+        'objectionHandling':'异议应对','compliance':'合规要点',
+        'duration':'时长达标','note':'评语/备注',
+        // 通用英文字段
+        'traineeName':'学员姓名','masterName':'师傅姓名',
+        'supervisorName':'主管姓名','submitTime':'提交时间',
+        'reviewTime':'审核时间','reviewComment':'审核意见',
+        'reviewer':'审核人','traineeId':'学员编号',
+        'sessionId':'会话编号','masterId':'师傅编号',
       };
       html += '<div class="font-semibold text-gray-700 text-sm mb-2">表单内容</div>';
       html += '<div class="space-y-2">';
