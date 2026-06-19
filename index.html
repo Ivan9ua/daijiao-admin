@@ -5556,10 +5556,16 @@ function applyRoleMenu() {
   const navSettings = document.getElementById('nav-settings');
   if(navSettings) navSettings.style.display = '';
 
-  // 待我审核：有审核权限的角色可见
+  // 待我审核：有审核权限的角色可见，或有工作流待审批记录
   const canReview = cfg?.canReview && cfg.canReview.length > 0;
+  const hasWorkflowReview = currentUser && DB.records.some(r => {
+    const wf = getWorkflowConfig(r.code);
+    if (!wf || !r.wfStep || r.wfStep === 'completed') return false;
+    const step = getWorkflowStep(r.code, r.wfStep);
+    return step && currentUser.role === step.role;
+  });
   document.querySelectorAll('.review-only').forEach(el => {
-    el.style.display = canReview ? '' : 'none';
+    el.style.display = (canReview || hasWorkflowReview) ? '' : 'none';
   });
 
   // 过滤表单子菜单
@@ -9989,6 +9995,11 @@ function submitForm(code) {
           session.startDate = startDate;
           if(masterName) session.masterName = masterName;
         }
+      }
+      // 推进工作流：trainee → master
+      if(rec && wf) {
+        advanceWorkflow(rec, '', 'submit');
+        persistDB(DB);
       }
       toast('带教协议已提交，等待师傅审批！', 'success');
       closeModal('modal-F01');
