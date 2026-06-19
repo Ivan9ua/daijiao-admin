@@ -7918,8 +7918,9 @@ function canUserApproveStep(code, stepId, rec) {
         return (t && t.supervisor === myName) || currentUser?.role === 'admin';
       }
     }
-    // 通用校验：如果记录指定了审核人，必须匹配（admin 除外）
-    if (rec.reviewer && rec.reviewer !== myName && currentUser?.role !== 'admin') {
+    // 通用校验：仅对非工作流记录检查 reviewer（工作流记录由步骤角色控制）
+    const wf = typeof getWorkflowConfig === 'function' ? getWorkflowConfig(code) : null;
+    if (!wf && rec.reviewer && rec.reviewer !== myName && currentUser?.role !== 'admin') {
       return false;
     }
   }
