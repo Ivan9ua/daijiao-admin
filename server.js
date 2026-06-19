@@ -44,17 +44,9 @@ const JWT_EXPIRES = '24h';
 const SALT_ROUNDS = 10;
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2MB
 
-// ── 安全修复 #4: helmet 安全头 + 最小 CSP ──
+// ── 安全修复 #4: helmet 安全头（内网应用，禁用 CSP 避免阻断 inline 事件）──
 app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "https://cdn.tailwindcss.com"],
-      styleSrc: ["'self'", "'unsafe-inline'"],
-      imgSrc: ["'self'", "data:"],
-      connectSrc: ["'self'"],
-    }
-  },
+  contentSecurityPolicy: false,
   crossOriginEmbedderPolicy: false,
 }));
 
