@@ -90,6 +90,13 @@ app.use((req, res, next) => {
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
+// 前端依赖的 JS 文件
+app.get('/api-adapter.js', (req, res) => {
+  res.sendFile(path.join(__dirname, 'api-adapter.js'));
+});
+app.get('/logo.png', (req, res) => {
+  res.sendFile(path.join(__dirname, 'logo.png'));
+});
 app.use('/docs', express.static(path.join(__dirname, 'docs')));
 
 // ── MySQL 连接池 ──
