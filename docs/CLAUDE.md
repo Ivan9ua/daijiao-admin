@@ -7,9 +7,10 @@
 
 ## 技术约束（不可违反）
 
-- **单文件架构**：所有前端代码在 `index.html`（~9900行），无构建工具
+- **单文件架构**：所有前端代码在 `index.html`（~11400行），无构建工具
 - **纯JavaScript**：无框架（React/Vue/Angular），无TypeScript
 - **密码系统**：SHA-256 + salt，纯JS实现（HTTP环境不支持Web Crypto API）
+- **⚠️ server.js 受保护**：564行 http 原生版本，含15个安全修复（timingSafeEqual/限速/Body限制/docId校验/安全头/sheetPath校验/setInterval清理）。**禁止重写为 Express/MySQL/Redis 架构**——已多次被误替换，每次都需要 `git checkout HEAD -- server.js` 恢复。
 - **部署**：静态文件 + Node.js ≥ 18
 - **修改后验证**：`new Function(script)` 必须通过才可保存
 
