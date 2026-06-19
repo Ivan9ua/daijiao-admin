@@ -78,6 +78,21 @@ app.use((req, res, next) => {
   next();
 });
 
+// ── 全局速率限制（内存 Map，每 IP 每分钟 60 次）──
+const GLOBAL_RATE = new Map();
+setInterval(() => { GLOBAL_RATE.clear(); }, 60000);
+app.use((req, res, next) => {
+  if (req.path === '/api/health') return next();
+  const ip = req.ip || req.connection.remoteAddress;
+  const rec = GLOBAL_RATE.get(ip) || { count: 0 };
+  rec.count++;
+  GLOBAL_RATE.set(ip, rec);
+  if (rec.count > 60) {
+    return res.status(429).json({ error: '请求过于频繁，请稍后再试' });
+  }
+  next();
+});
+
 // ── 静态文件（仅暴露前端页面，不暴露源码/配置/数据）──
 app.get('/', (req, res) => {
   res.set('Cache-Control', 'no-cache, no-store, must-revalidate');

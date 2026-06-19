@@ -1815,7 +1815,7 @@ setTimeout(_applyTwConfig, 100);
       <div>
         <label class="form-label">初始密码</label>
         <input id="u-pwd" type="password" class="form-input" placeholder="留空则默认 123456" />
-        <p class="text-xs text-gray-400 mt-1">留空则使用默认密码 123456</p>
+        <p class="text-xs text-gray-400 mt-1">留空则自动生成随机密码</p>
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
@@ -5860,77 +5860,80 @@ async function saveUser() {
   }
   _submitLock = true;
 
-  const name = document.getElementById('u-name').value.trim();
-  const username = document.getElementById('u-username').value.trim();
-  const pwd = document.getElementById('u-pwd').value;
-  const role = document.getElementById('u-role').value;
-  const team = document.getElementById('u-team').value.trim();
-  const status = document.querySelector('input[name="u-status"]:checked')?.value || 'active';
-  const masterId = document.getElementById('u-master')?.value || '';
-  const managerId = document.getElementById('u-manager')?.value || '';
-  const editId = document.getElementById('u-edit-id').value;
-  const center = document.getElementById('u-center')?.value || '';
-  const dept1 = document.getElementById('u-dept1')?.value || '';
-  const dept2 = document.getElementById('u-dept2')?.value || '';
-  const position = document.getElementById('u-position')?.value || '';
-  const level = document.getElementById('u-level')?.value || '';
+  try {
+    const name = document.getElementById('u-name').value.trim();
+    const username = document.getElementById('u-username').value.trim();
+    const pwd = document.getElementById('u-pwd').value;
+    const role = document.getElementById('u-role').value;
+    const team = document.getElementById('u-team').value.trim();
+    const status = document.querySelector('input[name="u-status"]:checked')?.value || 'active';
+    const masterId = document.getElementById('u-master')?.value || '';
+    const managerId = document.getElementById('u-manager')?.value || '';
+    const editId = document.getElementById('u-edit-id').value;
+    const center = document.getElementById('u-center')?.value || '';
+    const dept1 = document.getElementById('u-dept1')?.value || '';
+    const dept2 = document.getElementById('u-dept2')?.value || '';
+    const position = document.getElementById('u-position')?.value || '';
+    const level = document.getElementById('u-level')?.value || '';
 
-  if(!name || !username || !role) { toast('姓名、账号、角色为必填项', 'error'); _submitLock = false; return; }
+    if(!name || !username || !role) { toast('姓名、账号、角色为必填项', 'error'); return; }
 
-  if(!editId) {
-    // 新增：检查账号重复
-    if(DB.users.find(u => u.username === username)) { toast('账号已存在，请换一个', 'error'); _submitLock = false; return; }
-    const newUser = {
-      id: genId('u'),
-      name, username, role, team, status,
-      password: await encodePassword(pwd || '123456'),
-      masterId: role==='trainee' ? masterId : '',
-      managerId: (role==='trainee'||role==='master') ? managerId : '',
-      lastLogin: '',
-      center, dept1, dept2, position, level,
-    };
-    DB.users.push(newUser);
-  } else {
-    // 编辑
-    const idx = DB.users.findIndex(u => u.id === editId);
-    if(idx < 0) { toast('用户不存在', 'error'); _submitLock = false; return; }
-    DB.users[idx].name = name;
-    DB.users[idx].team = team;
-    // 安全：角色变更确认（防止意外提权）
-    const oldRole = DB.users[idx].role;
-    if(oldRole !== role) {
-      if(DB.users[idx].username === currentUser?.username) {
-        if(!confirm('确认将自己的角色从「'+getRoleLabel(oldRole)+'」变更为「'+getRoleLabel(role)+'」？')) { _submitLock = false; return; }
+    if(!editId) {
+      // 新增：检查账号重复
+      if(DB.users.find(u => u.username === username)) { toast('账号已存在，请换一个', 'error'); return; }
+      const newUser = {
+        id: genId('u'),
+        name, username, role, team, status,
+        password: await encodePassword(pwd || '123456'),
+        masterId: role==='trainee' ? masterId : '',
+        managerId: (role==='trainee'||role==='master') ? managerId : '',
+        lastLogin: '',
+        center, dept1, dept2, position, level,
+      };
+      DB.users.push(newUser);
+    } else {
+      // 编辑
+      const idx = DB.users.findIndex(u => u.id === editId);
+      if(idx < 0) { toast('用户不存在', 'error'); return; }
+      DB.users[idx].name = name;
+      DB.users[idx].team = team;
+      // 安全：角色变更确认（防止意外提权）
+      const oldRole = DB.users[idx].role;
+      if(oldRole !== role) {
+        if(DB.users[idx].username === currentUser?.username) {
+          if(!confirm('确认将自己的角色从「'+getRoleLabel(oldRole)+'」变更为「'+getRoleLabel(role)+'」？')) { return; }
+        }
+      }
+      DB.users[idx].role = role;
+      DB.users[idx].status = status;
+      DB.users[idx].masterId = role==='trainee' ? masterId : '';
+      DB.users[idx].managerId = (role==='trainee'||role==='master') ? managerId : '';
+      DB.users[idx].center = center;
+      DB.users[idx].dept1 = dept1;
+      DB.users[idx].dept2 = dept2;
+      DB.users[idx].position = position;
+      DB.users[idx].level = level;
+      if(pwd) DB.users[idx].password = await encodePassword(pwd);
+      // 如果编辑的是当前登录用户，同步更新
+      if(currentUser && currentUser.username === username) {
+        currentUser.displayName = name;
+        currentUser.config = getEffectiveRoleConfig(role);
+        currentUser.orgCenter = center || '';
+        currentUser.orgDept1 = dept1 || '';
+        currentUser.orgDept2 = dept2 || '';
+        currentUser.orgPosition = position || '';
+        currentUser.orgLevel = level || '';
+        localStorage.setItem('zf_user', JSON.stringify(currentUser));
       }
     }
-    DB.users[idx].role = role;
-    DB.users[idx].status = status;
-    DB.users[idx].masterId = role==='trainee' ? masterId : '';
-    DB.users[idx].managerId = (role==='trainee'||role==='master') ? managerId : '';
-    DB.users[idx].center = center;
-    DB.users[idx].dept1 = dept1;
-    DB.users[idx].dept2 = dept2;
-    DB.users[idx].position = position;
-    DB.users[idx].level = level;
-    if(pwd) DB.users[idx].password = await encodePassword(pwd);
-    // 如果编辑的是当前登录用户，同步更新
-    if(currentUser && currentUser.username === username) {
-      currentUser.displayName = name;
-      currentUser.config = getEffectiveRoleConfig(role);
-      currentUser.orgCenter = center || '';
-      currentUser.orgDept1 = dept1 || '';
-      currentUser.orgDept2 = dept2 || '';
-      currentUser.orgPosition = position || '';
-      currentUser.orgLevel = level || '';
-      localStorage.setItem('zf_user', JSON.stringify(currentUser));
-    }
-  }
 
-  if(!persistDB(DB)) return;
-  closeModal('modal-user');
-  renderUsers();
-  toast(editId ? '用户信息已更新' : '用户添加成功（默认密码123456）');
-  _submitLock = false;
+    if(!persistDB(DB)) return;
+    closeModal('modal-user');
+    renderUsers();
+    toast(editId ? '用户信息已更新' : '用户添加成功');
+  } finally {
+    _submitLock = false;
+  }
 }
 
 function toggleUserStatus(id) {
@@ -8385,7 +8388,7 @@ function viewRecord(id) {
       html += '<div class="font-semibold text-gray-700 text-sm mb-2">表单内容</div>';
       html += '<div class="space-y-2">';
       Object.entries(rec.data).forEach(([key, val]) => {
-        if(key==='scores' || key==='d1' || key==='d2' || key==='d3') return; // 已特殊处理
+        if(['scores','d1','d2','d3','f02Week','f02Mentor','f02Joindate','f02Step','f02MentorScores','f02TraineeScores','f02ManagerScores','autoLevel','wfStep','wfRejectStep','masterId','managerId'].includes(key)) return; // 内部字段，跳过
         const label = labelMap[key] || key.replace(/^sf-/, '').replace(/^f\d+-/, '');
         let displayVal = val;
         if(typeof val==='boolean') displayVal = val ? '是' : '否';
