@@ -5686,7 +5686,7 @@ function renderSettingsInfo() {
     }
     if (storageEl) {
       const apiMode = window.apiAdapter && window.apiAdapter.mode === 'api';
-      storageEl.textContent = apiMode ? '后端API (多人协作)' : (modeLabels[da.mode] || 'localStorage');
+      storageEl.textContent = apiMode ? '后端API (多人协作)' : (modeLabels[da.mode] || '本地存储');
       storageEl.style.color = apiMode ? '#059669' : '';
     }
     const wecomConfig = getWecomConfig();
