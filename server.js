@@ -265,12 +265,12 @@ async function deleteRecords(docId, sheetId, recordIds) {
 }
 
 // ── Sheet ID 缓存 ──────────────────────────────────────────
-let sheetIdCache = {};
+let sheetIdCache = new Map();
 const SHEET_ID_CACHE_TTL = 5 * 60 * 1000; // 5分钟
 
 async function resolveSheetId(docId, sheetPath) {
   const cacheKey = `${docId}:${sheetPath}`;
-  const cached = sheetIdCache[cacheKey];
+  const cached = sheetIdCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < SHEET_ID_CACHE_TTL) {
     return cached.sheetId;
   }
@@ -284,7 +284,7 @@ async function resolveSheetId(docId, sheetPath) {
   if (!matched) {
     throw new Error(`未找到子表: ${sheetPath}`);
   }
-  sheetIdCache[cacheKey] = { sheetId: matched.sheet_id, timestamp: Date.now() };
+  sheetIdCache.set(cacheKey, { sheetId: matched.sheet_id, timestamp: Date.now() });
   return matched.sheet_id;
 }
 
@@ -477,7 +477,12 @@ const server = http.createServer(async (req, res) => {
     if (e && e.status) {
       jsonResponse(res, { error: e.message }, e.status, origin);
     } else {
-      console.error('[Server] 请求处理错误:', e);
+      const isDev = (process.env.NODE_ENV || 'development') !== 'production';
+      if (isDev) {
+        console.error('[Server] 请求处理错误:', e);
+      } else {
+        console.error('[Server] 请求处理错误:', e.message);
+      }
       jsonResponse(res, { error: '服务器内部错误' }, 500, origin);
     }
   }
