@@ -80,10 +80,12 @@ app.use((req, res, next) => {
 
 // ── 静态文件（仅暴露前端页面，不暴露源码/配置/数据）──
 app.get('/', (req, res) => {
+  res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 // 前端依赖的 JS 文件
 app.get('/api-adapter.js', (req, res) => {
+  res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.sendFile(path.join(__dirname, 'api-adapter.js'));
 });
 app.get('/logo.png', (req, res) => {
