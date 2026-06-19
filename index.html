@@ -4790,18 +4790,18 @@ function renderProgressView() {
     cycleOverview.innerHTML = cycleCodes.map(({code, label}) => {
       const cfg = FORM_CYCLE_CONFIG[code];
       if(!cfg) return '';
-      let totalDone = 0, totalSessions = 0;
+      let totalDone = 0, totalExpected = 0;
       allSessions.forEach(s => {
         totalDone += s.cycleCounts?.[code] || 0;
-        totalSessions += cfg.total;
+        totalExpected += cfg.total;
       });
-      const pct2 = totalSessions > 0 ? Math.round(totalDone / totalSessions * 100) : 0;
+      const pct2 = totalExpected > 0 ? Math.round(totalDone / totalExpected * 100) : 0;
       const color = pct2 >= 75 ? '#10b981' : pct2 >= 40 ? '#3b82f6' : '#f59e0b';
       const barClass = pct2 >= 75 ? '' : pct2 >= 40 ? 'bg-blue' : 'bg-amber';
       return `<div class="flex items-center gap-3 text-xs" style="white-space:nowrap;">
         <div style="min-width:80px;color:#6b7280;flex-shrink:0;">${label}</div>
         <div style="flex:1;min-width:0;"><div class="progress-bar"><div class="progress-fill ${barClass}" style="width:${pct2}%"></div></div></div>
-        <div style="min-width:64px;text-align:right;flex-shrink:0;font-weight:600;color:${color};">${totalDone} / ${totalSessions} 次</div>
+        <div style="min-width:64px;text-align:right;flex-shrink:0;font-weight:600;color:${color};">${totalDone} / ${totalExpected} 次</div>
       </div>`;
     }).join('');
   }
@@ -6955,7 +6955,7 @@ function renderFormList(page) {
             </div>
             <div>
               <div style="font-size:15px;font-weight:600;color:#1e3a5f;">待我审核</div>
-              <div style="font-size:12px;color:#6b7280;">共 ${totalPending} 条表单等待您的审核</div>
+              <div style="font-size:12px;color:#6b7280;">共 ${totalPending} 条表单等待您的审核（全部门统计）</div>
             </div>
           </div>
           <div style="font-size:28px;font-weight:700;color:#2563eb;">${totalPending}</div>
@@ -7005,9 +7005,12 @@ function renderFormList(page) {
     batchToolbar.classList.toggle('hidden', !hasPending && !hasRejected);
     // 动态显示/隐藏按钮
     const btns = batchToolbar.querySelectorAll('button');
-    if (btns[0]) btns[0].classList.toggle('hidden', !hasPending);
-    if (btns[1]) btns[1].classList.toggle('hidden', !hasPending);
-    if (btns[2]) btns[2].classList.toggle('hidden', !hasRejected);
+    const btnApprove = batchToolbar.querySelector('[data-action="approve"]') || btns[0];
+    const btnBatchApprove = batchToolbar.querySelector('[data-action="batch-approve"]') || btns[1];
+    const btnReject = batchToolbar.querySelector('[data-action="reject"]') || btns[2];
+    if (btnApprove) btnApprove.classList.toggle('hidden', !hasPending);
+    if (btnBatchApprove) btnBatchApprove.classList.toggle('hidden', !hasPending);
+    if (btnReject) btnReject.classList.toggle('hidden', !hasRejected);
   }
 
   // 分页切片
@@ -8186,8 +8189,9 @@ function renderGantt() {
     const diffDays = Math.floor((today - join) / 86400000);
     const progress = Math.min(Math.max(diffDays, 0), 30);
     const progressPct = (progress / 30 * 100).toFixed(1);
+    const actualDays = Math.max(diffDays, 0);  // 实际天数（不截断）
     const isComplete = t.status === '已出师';
-    const barColor = isComplete ? '#10b981' : '#1e3a5f';
+    const barColor = isComplete ? '#10b981' : diffDays > 30 ? '#dc2626' : '#1e3a5f';
 
     // 关键节点位置（含60天/90天延伸标注）
     const marks = [
@@ -8215,7 +8219,7 @@ function renderGantt() {
           `).join('')}
         </div>
         <div style="width:70px;text-align:right;font-size:12px;color:#6b7280;padding-left:8px;">
-          ${isComplete ? '<span class="badge badge-green">已出师</span>' : `<span class="text-blue-600 font-medium">${Math.min(progress,30)}/${30}</span>`}
+          ${isComplete ? '<span class="badge badge-green">已出师</span>' : `<span class="text-blue-600 font-medium">${actualDays}/${30}${actualDays>30?' <span class="text-red-500">超期</span>':''}</span>`}
         </div>
       </div>
     `;
