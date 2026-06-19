@@ -7744,6 +7744,12 @@ function canUserApproveStep(code, stepId, rec) {
       if (stepId === 'trainee') {
         return rec.traineeName === myName;
       }
+      if (stepId === 'manager') {
+        // 主管必须是该学员的指定主管
+        const db = typeof loadDataSafe === 'function' ? loadDataSafe() : {trainees:[]};
+        const t = db.trainees?.find(t => t.name === rec.traineeName);
+        return (t && t.supervisor === myName) || currentUser?.role === 'admin';
+      }
     }
     // 通用校验：如果记录指定了审核人，必须匹配（admin 除外）
     if (rec.reviewer && rec.reviewer !== myName && currentUser?.role !== 'admin') {
@@ -9283,6 +9289,7 @@ function validateForm(code) {
     const step = document.getElementById('f01-step-indicator')?.dataset?.step || 'new';
     if(step==='new') {
       if(!_req('f01-name','请填写新员工姓名')) return false;
+      if(!_req('f01-mentor','请填写带教师傅姓名')) return false;
       // 徒弟提交时只需自己的签字确认
       if(!document.getElementById('f01-sign2')?.checked) { toast('请勾选新员工已确认协议内容','error'); return false; }
     }

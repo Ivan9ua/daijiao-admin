@@ -110,7 +110,7 @@ async function initDB() {
   });
   // 测试连接
   const conn = await pool.getConnection();
-  console.log(`✅ MySQL 已连接: ${process.env.DB_HOST}:${process.env.DB_PORT}/${process.env.DB_DATABASE}`);
+  console.log('✅ MySQL 已连接');
   conn.release();
 }
 
