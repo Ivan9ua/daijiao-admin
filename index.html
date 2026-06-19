@@ -6192,12 +6192,25 @@ if(localStorage.getItem('zf_auth') === '1') {
 // 组织架构筛选辅助
 // ============================================================
 function getOrgFilteredTrainees(trainees) {
-  const fc = document.getElementById('org-filter-center')?.value || '';
-  const fd1 = document.getElementById('org-filter-dept1')?.value || '';
+  const scope = currentUser?.config?.dataScope || 'self';
+
+  // self 角色: 只返回与自己相关的学员
+  if (scope === 'self') {
+    const myName = currentUser?.displayName || currentUser?.username || '';
+    return trainees.filter(t => t.name === myName || t.mentor === myName || t.supervisor === myName);
+  }
+
+  // department 角色: 按分中心+一级部门过滤
+  const myCenter = currentUser?.orgCenter || '';
+  const myDept1 = currentUser?.orgDept1 || '';
+
+  const fc = document.getElementById('org-filter-center')?.value || (scope === 'department' ? myCenter : '');
+  const fd1 = document.getElementById('org-filter-dept1')?.value || (scope === 'department' ? myDept1 : '');
   const fd2 = document.getElementById('org-filter-dept2')?.value || '';
   const fg = document.getElementById('org-filter-group')?.value || '';
   const fp = document.getElementById('org-filter-position')?.value || '';
   const fl = document.getElementById('org-filter-level')?.value || '';
+
   return trainees.filter(t => {
     if(fc && t.center !== fc) return false;
     if(fd1 && t.dept1 !== fd1) return false;
@@ -6223,27 +6236,62 @@ function populateOrgFilterSelects() {
   const posSel = document.getElementById('org-filter-position');
   const levelSel = document.getElementById('org-filter-level');
   if(!centerSel) return;
-  
+
+  // ── 根据用户 dataScope 锁定筛选条件 ──
+  const scope = currentUser?.config?.dataScope || 'self';
+  const myCenter = currentUser?.orgCenter || '';
+  const myDept1 = currentUser?.orgDept1 || '';
+  const filterBar = document.getElementById('org-filter-bar');
+
+  if (scope === 'self') {
+    // 自己的数据：隐藏筛选器，不显示任何筛选选项
+    if (filterBar) filterBar.style.display = 'none';
+    return;
+  }
+
+  if (scope === 'department' && myCenter) {
+    // 本部门：锁定分中心，预选一级部门
+    centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+    centerSel.disabled = true;
+    centerSel.style.opacity = '0.6';
+
+    if (myDept1 && dept1Sel) {
+      dept1Sel.innerHTML = `<option value="${escHtml(myDept1)}" selected>${escHtml(myDept1)}</option>`;
+      dept1Sel.disabled = true;
+      dept1Sel.style.opacity = '0.6';
+    }
+    // dept2/group 仍可选（在本部门内进一步筛选）
+  } else {
+    // admin: 全部可选，恢复默认
+    centerSel.disabled = false;
+    centerSel.style.opacity = '';
+    if (dept1Sel) { dept1Sel.disabled = false; dept1Sel.style.opacity = ''; }
+  }
+
   const curCenter = centerSel.value;
-  const curDept1 = dept1Sel.value;
+  const curDept1 = dept1Sel?.value || '';
   const curDept2 = dept2Sel?.value || '';
   const curGroup = groupSel?.value || '';
-  
-  // Centers
-  centerSel.innerHTML = '<option value="">全部分中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}" ${c===curCenter?'selected':''}>${c}</option>`).join('');
-  
+
+  // Centers (admin 才填充全部)
+  if (!centerSel.disabled) {
+    centerSel.innerHTML = '<option value="">全部分中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}" ${c===curCenter?'selected':''}>${c}</option>`).join('');
+  }
+
   // Dept1 - 根据选择的中心筛选
   const centers = curCenter ? [curCenter] : ORG_STRUCTURE.centers;
   const dept1Options = [...new Set(centers.flatMap(c => ORG_STRUCTURE.dept1Map[c] || []))];
   const validDept1 = dept1Options.includes(curDept1) ? curDept1 : '';
-  dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + dept1Options.map(d => `<option value="${d}" ${d===validDept1?'selected':''}>${d}</option>`).join('');
-  
+  if (dept1Sel && !dept1Sel.disabled) {
+    dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + dept1Options.map(d => `<option value="${d}" ${d===validDept1?'selected':''}>${d}</option>`).join('');
+  }
+
   // Dept2 - 根据选择的一级部门筛选
   const dept1s = validDept1 ? [validDept1] : dept1Options;
   const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.dept2Map[d] || []))];
   const validDept2 = dept2Options.includes(curDept2) ? curDept2 : '';
   if(dept2Sel) dept2Sel.innerHTML = '<option value="">全部二级部门</option>' + dept2Options.map(d => `<option value="${d}" ${d===validDept2?'selected':''}>${d}</option>`).join('');
-  
+
   // Group - 根据选择的二级部门筛选
   if(groupSel) {
     const dept2s = validDept2 ? [validDept2] : dept2Options;
@@ -6251,12 +6299,12 @@ function populateOrgFilterSelects() {
     const validGroup = groupOptions.includes(curGroup) ? curGroup : '';
     groupSel.innerHTML = '<option value="">全部队列/组别</option>' + groupOptions.map(g => `<option value="${g}" ${g===validGroup?'selected':''}>${g}</option>`).join('');
   }
-  
+
   // Position
-  posSel.innerHTML = '<option value="">全部职位</option>' + ORG_STRUCTURE.positions.map(p => `<option value="${p}">${p}</option>`).join('');
-  
+  if(posSel) posSel.innerHTML = '<option value="">全部职位</option>' + ORG_STRUCTURE.positions.map(p => `<option value="${p}">${p}</option>`).join('');
+
   // Level
-  levelSel.innerHTML = '<option value="">全部职级</option>' + ORG_STRUCTURE.levels.map(l => `<option value="${l}">${l}</option>`).join('');
+  if(levelSel) levelSel.innerHTML = '<option value="">全部职级</option>' + ORG_STRUCTURE.levels.map(l => `<option value="${l}">${l}</option>`).join('');
 }
 
 function onOrgFilterChange() {
@@ -6323,9 +6371,24 @@ function clearOrgFilterItem(id) {
 
 // Progress view org filter helpers
 function getProgFilteredSessions(sessions) {
-  const fc = document.getElementById('prog-org-center')?.value || '';
-  const fd1 = document.getElementById('prog-org-dept1')?.value || '';
+  const scope = currentUser?.config?.dataScope || 'self';
+
+  // self 角色: 只返回与自己相关的 session
+  if (scope === 'self') {
+    const myName = currentUser?.displayName || currentUser?.username || '';
+    return sessions.filter(s => {
+      const t = findTraineeByName(s.traineeName);
+      return s.traineeName === myName || (t && (t.mentor === myName || t.supervisor === myName));
+    });
+  }
+
+  // department 角色: 按分中心+一级部门过滤
+  const myCenter = currentUser?.orgCenter || '';
+  const myDept1 = currentUser?.orgDept1 || '';
+  const fc = document.getElementById('prog-org-center')?.value || (scope === 'department' ? myCenter : '');
+  const fd1 = document.getElementById('prog-org-dept1')?.value || (scope === 'department' ? myDept1 : '');
   const fd2 = document.getElementById('prog-org-dept2')?.value || '';
+
   return sessions.filter(s => {
     const t = findTraineeByName(s.traineeName);
     if(!t) return true;
@@ -6341,17 +6404,48 @@ function populateProgOrgFilterSelects() {
   const dept1Sel = document.getElementById('prog-org-dept1');
   const dept2Sel = document.getElementById('prog-org-dept2');
   if(!centerSel) return;
+
+  // ── 根据用户 dataScope 锁定筛选条件 ──
+  const scope = currentUser?.config?.dataScope || 'self';
+  const myCenter = currentUser?.orgCenter || '';
+  const myDept1 = currentUser?.orgDept1 || '';
+  const progFilterBar = document.getElementById('prog-filter-bar');
+
+  if (scope === 'self') {
+    if (progFilterBar) progFilterBar.style.display = 'none';
+    return;
+  }
+
+  if (scope === 'department' && myCenter) {
+    centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+    centerSel.disabled = true;
+    centerSel.style.opacity = '0.6';
+    if (myDept1 && dept1Sel) {
+      dept1Sel.innerHTML = `<option value="${escHtml(myDept1)}" selected>${escHtml(myDept1)}</option>`;
+      dept1Sel.disabled = true;
+      dept1Sel.style.opacity = '0.6';
+    }
+  } else {
+    centerSel.disabled = false;
+    centerSel.style.opacity = '';
+    if (dept1Sel) { dept1Sel.disabled = false; dept1Sel.style.opacity = ''; }
+  }
+
   const curCenter = centerSel.value;
   const curDept1 = dept1Sel?.value || '';
   // 填充中心选项
-  centerSel.innerHTML = '<option value="">全部分中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}">${c}</option>`).join('');
-  centerSel.value = ORG_STRUCTURE.centers.includes(curCenter) ? curCenter : '';
+  if (!centerSel.disabled) {
+    centerSel.innerHTML = '<option value="">全部分中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}">${c}</option>`).join('');
+    centerSel.value = ORG_STRUCTURE.centers.includes(curCenter) ? curCenter : '';
+  }
   const centers = curCenter ? [curCenter] : ORG_STRUCTURE.centers;
   const dept1Options = [...new Set(centers.flatMap(c => ORG_STRUCTURE.dept1Map[c] || []))];
   const prevDept1 = curDept1;
-  dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + dept1Options.map(d => `<option value="${d}">${d}</option>`).join('');
-  dept1Sel.value = dept1Options.includes(prevDept1) ? prevDept1 : '';
-  const dept1s = dept1Sel.value ? [dept1Sel.value] : dept1Options;
+  if (dept1Sel && !dept1Sel.disabled) {
+    dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + dept1Options.map(d => `<option value="${d}">${d}</option>`).join('');
+    dept1Sel.value = dept1Options.includes(prevDept1) ? prevDept1 : '';
+  }
+  const dept1s = dept1Sel?.value ? [dept1Sel.value] : dept1Options;
   const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.dept2Map[d] || []))];
   if(dept2Sel) {
     const prevDept2 = dept2Sel.value;
@@ -6404,8 +6498,35 @@ function populateFlOrgSelects() {
   const dept1Sel = document.getElementById('fl-org-dept1');
   const dept2Sel = document.getElementById('fl-org-dept2');
   if(!centerSel || !dept1Sel || !dept2Sel) return;
-  centerSel.innerHTML = '<option value="">全部分中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}">${c}</option>`).join('');
-  dept1Sel.innerHTML = '<option value="">全部一级部门</option>';
+
+  // ── 根据用户 dataScope 锁定筛选条件 ──
+  const scope = currentUser?.config?.dataScope || 'self';
+  const myCenter = currentUser?.orgCenter || '';
+  const myDept1 = currentUser?.orgDept1 || '';
+  const flFilterBar = document.getElementById('fl-org-filter-bar');
+
+  if (scope === 'self') {
+    if (flFilterBar) flFilterBar.style.display = 'none';
+    return;
+  }
+
+  if (scope === 'department' && myCenter) {
+    centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+    centerSel.disabled = true;
+    centerSel.style.opacity = '0.6';
+    if (myDept1) {
+      dept1Sel.innerHTML = `<option value="${escHtml(myDept1)}" selected>${escHtml(myDept1)}</option>`;
+      dept1Sel.disabled = true;
+      dept1Sel.style.opacity = '0.6';
+    }
+  } else {
+    centerSel.innerHTML = '<option value="">全部分中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}">${c}</option>`).join('');
+    centerSel.disabled = false;
+    centerSel.style.opacity = '';
+    dept1Sel.disabled = false;
+    dept1Sel.style.opacity = '';
+  }
+
   dept2Sel.innerHTML = '<option value="">全部二级部门</option>';
 }
 
@@ -7166,8 +7287,8 @@ function renderFormList(page) {
     // 按表单类型过滤
     if(canViewForms.length > 0 && !canViewForms.includes(r.code)) return false;
 
-    // 按数据范围过滤（all模式和review模式跳过此过滤）
-    if(!isAllMode && !isReviewMode) {
+    // 按数据范围过滤（仅 admin 的 all 模式跳过此过滤）
+    if(!(isAllMode && getDataScope() === 'all')) {
       const scope = getDataScope();
       if(scope === 'self') {
         if(r.traineeName !== currentUser?.displayName && r.submitterName !== currentUser?.displayName) return false;
