@@ -2884,7 +2884,7 @@ async function sha256(str) {
 
 async function encodePassword(pwd) {
   if (!pwd) return '';
-  if (pwd.startsWith(PASSWORD_SHA256) || pwd.startsWith(PASSWORD_LEGACY)) return pwd;
+  // 安全：总是重新哈希，不信任已哈希的输入
   const hash = await sha256(PASSWORD_SALT + ':' + pwd);
   return PASSWORD_SHA256 + hash;
 }
@@ -2904,8 +2904,7 @@ function isLegacyEncoded(val) {
 }
 
 async function verifyPassword(input, stored) {
-  if (!stored) return true;                         // 无密码（兼容）
-  if (input === stored) return true;                // 明文兼容
+  if (!stored) return false;                        // 无密码：拒绝登录
   if (isSha256Password(stored)) {
     try {
       const hash = await sha256(PASSWORD_SALT + ':' + input);
@@ -5001,14 +5000,16 @@ const ROLE_CONFIG = {
 };
 
 // 演示快捷登录（从 DEFAULT_USERS 中选取示例）
-const DEMO_USERS = {
+// 演示账号仅在本地开发环境可用
+const _isLocalDev = location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.protocol === 'file:';
+const DEMO_USERS = _isLocalDev ? {
   admin:     { username: 'admin',       password: '123456', displayName: '管理员' },
   trainee:   { username: 'zhangxiao',   password: '123456', displayName: '张小明' },
   master:    { username: 'lijianguo',   password: '123456', displayName: '李建国' },
   manager:   { username: 'liuxia',     password: '123456', displayName: '刘霞' },
   trainer:   { username: 'xiaoli',     password: '123456', displayName: '小李' },
   candidate: { username: 'wanglei',    password: '123456', displayName: '王磊' },
-};
+} : {};
 
 // 当前登录用户信息
 let currentUser = null;
@@ -5166,9 +5167,11 @@ function doWechatLogin() {
 
 function doWechatSelect(username) {
   closeModal('modal-wx-login');
+  // 安全：不硬编码密码，要求用户输入
   document.getElementById('login-user').value = username;
-  document.getElementById('login-pass').value = '123456';
-  doLogin();
+  document.getElementById('login-pass').value = '';
+  document.getElementById('login-pass').focus();
+  toast('请输入密码登录', 'info');
 }
 
 function doLogout() {
@@ -5188,8 +5191,14 @@ function restoreSession() {
   if(localStorage.getItem('zf_auth') !== '1' || !saved) return;
   try {
     const parsed = JSON.parse(saved);
-    if(!parsed || !parsed.username) return; // 数据损坏，跳过但不清除
-    // 补全缺失字段（兼容旧版本数据）
+    if(!parsed || !parsed.username) return;
+    // 安全：从 DB 验证用户角色，不信任 localStorage 中的 role
+    const db = loadDataSafe();
+    const dbUser = (db.users || []).find(u => u.username === parsed.username && u.status === 'active');
+    if(dbUser) {
+      parsed.role = dbUser.role;  // 以 DB 中的角色为准
+      parsed.displayName = dbUser.displayName || dbUser.name || parsed.displayName;
+    }
     if(!parsed.config) parsed.config = getEffectiveRoleConfig(parsed.role || 'trainee');
     if(!parsed.displayName) parsed.displayName = parsed.username;
     currentUser = parsed;
@@ -5608,6 +5617,13 @@ async function saveUser() {
     if(idx < 0) { toast('用户不存在', 'error'); return; }
     DB.users[idx].name = name;
     DB.users[idx].team = team;
+    // 安全：角色变更确认（防止意外提权）
+    const oldRole = DB.users[idx].role;
+    if(oldRole !== role) {
+      if(DB.users[idx].username === currentUser?.username) {
+        if(!confirm('确认将自己的角色从「'+getRoleLabel(oldRole)+'」变更为「'+getRoleLabel(role)+'」？')) return;
+      }
+    }
     DB.users[idx].role = role;
     DB.users[idx].status = status;
     DB.users[idx].masterId = role==='trainee' ? masterId : '';
@@ -7449,6 +7465,10 @@ function canUserApproveStep(code, stepId, rec) {
         return rec.traineeName === myName;
       }
     }
+    // 通用校验：如果记录指定了审核人，必须匹配（admin 除外）
+    if (rec.reviewer && rec.reviewer !== myName && currentUser?.role !== 'admin') {
+      return false;
+    }
   }
 
   return true;
@@ -7470,7 +7490,8 @@ function getWorkflowStepIndex(code, stepId) {
  */
 function advanceWorkflow(rec, comment, action) {
   if (!rec || !rec.code) return false;
-  const wf = getWorkflowConfig(rec.code);
+  if (rec.wfStep === 'completed') return false;  // 已完成的工作流不可重复推进
+  var wf = getWorkflowConfig(rec.code);
   if (!wf) return false;
 
   const currentStep = getWorkflowStep(rec.code, rec.wfStep);
@@ -9051,6 +9072,12 @@ function submitForm(code) {
         DB = loadData();
         const rec = DB.records.find(r => r.id === currentEditingRecord.id);
         if(!rec) { toast('记录不存在','error'); return; }
+        // 安全：校验当前用户是否有权审批此步骤
+        if(!canUserApproveStep(rec.code, rec.wfStep, rec)) {
+          const _step = getWorkflowStep(rec.code, rec.wfStep);
+          toast('您无权执行此操作，需要 '+getRoleLabel(_step?.role)+' 审批', 'error');
+          return;
+        }
         // 保存当前角色的签字状态
         if(!rec.data) rec.data = {};
         rec.data.sign1 = document.getElementById('f01-sign1')?.checked || false;
