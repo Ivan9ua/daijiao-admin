@@ -3014,12 +3014,9 @@ function persistDB(DB) {
     if (window.apiAdapter && window.apiAdapter.isAvailable && currentUser) {
       window.apiAdapter.saveDB(DB).catch(e => {
         console.warn('[persistDB] API保存失败，回退到localStorage:', e);
-        _persistToLocal(DB);
       });
-    } else {
-      _persistToLocal(DB);
     }
-    // 同时保留 localStorage 作为离线降级
+    // 始终写入 localStorage 作为离线缓存
     _persistToLocal(DB);
     return true;
   } catch (e) {
@@ -5200,7 +5197,7 @@ const ROLE_CONFIG = {
 
 // 演示快捷登录（从 DEFAULT_USERS 中选取示例）
 // 演示账号仅在本地开发环境可用
-const _isLocalDev = location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.protocol === 'file:';
+const _isLocalDev = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 const DEMO_USERS = _isLocalDev ? {
   admin:     { username: 'admin',       password: '123456', displayName: '管理员' },
   trainee:   { username: 'zhangxiao',   password: '123456', displayName: '张小明' },
@@ -5474,8 +5471,16 @@ async function restoreSession() {
     applyRoleMenu();
     initApp();
   } catch(e) {
-    console.warn('[restoreSession] 恢复失败，保留登录状态供重试:', e);
-    // 不清除 zf_auth/zf_user，避免刷新丢失登录
+    console.warn('[restoreSession] 恢复失败:', e);
+    // 连续失败超过 3 次则清除登录状态，防止无限循环
+    const failCount = parseInt(sessionStorage.getItem('_restoreFailCount') || '0') + 1;
+    sessionStorage.setItem('_restoreFailCount', String(failCount));
+    if (failCount >= 3) {
+      console.warn('[restoreSession] 连续失败 3 次，清除登录状态');
+      localStorage.removeItem('zf_auth');
+      localStorage.removeItem('zf_user');
+      sessionStorage.removeItem('_restoreFailCount');
+    }
   }
 }
 restoreSession();
@@ -6391,7 +6396,7 @@ function getProgFilteredSessions(sessions) {
 
   return sessions.filter(s => {
     const t = findTraineeByName(s.traineeName);
-    if(!t) return true;
+    if(!t) return false; // 孤儿会话（学员已删除）不返回
     if(fc && t.center !== fc) return false;
     if(fd1 && t.dept1 !== fd1) return false;
     if(fd2 && t.dept2 !== fd2) return false;
@@ -6883,7 +6888,7 @@ function renderDashboard() {
         const dd = escHtml(r.dueDate||'—');
         return `<tr><td>${sn}</td><td>${escHtml(r.code)} ${fn}</td><td class="text-gray-400">${dd}</td>
           <td><span class="badge badge-red blink">${days}</span></td>
-          <td><button class="btn btn-sm btn-secondary" onclick="sendReminder('${r.id}')">催办</button></td></tr>`;
+          <td><button class="btn btn-sm btn-secondary" onclick="sendReminder('${escHtml(r.id)}')">催办</button></td></tr>`;
       }).join('');
     }
   }
@@ -9570,6 +9575,11 @@ function submitForm(code) {
         if(action === 'approve' && rec.traineeName) checkAndAutoGraduate(rec.traineeName, rec.sessionId);
         return;
       }
+      // F02 审批：委托给 submitReview 处理多阶段工作流
+      else if(code === 'F02') {
+        submitReview();
+        return;
+      }
     }
   }
 
@@ -10701,7 +10711,7 @@ function calcF02Score() {
     }
   }
 
-  if(allMentor.length===0) { return; }
+  if(allMentor.length===0) { return { step, finalScore: null, grade: null }; }
   const avg = arr => arr.reduce((a,b)=>a+b,0)/arr.length;
 
   // 计算当前阶段的得分
