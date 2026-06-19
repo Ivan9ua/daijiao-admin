@@ -7856,8 +7856,8 @@ const WORKFLOW_CONFIG = {
   'F01': {
     steps: [
       { id: 'trainee', label: '徒弟填写', status: '待师傅审批', role: 'trainee', action: 'submit', next: 'master' },
-      { id: 'master',  label: '师傅审批', status: '待主管审批', role: 'master',  action: 'approve', next: 'manager' },
-      { id: 'manager', label: '主管审批', status: '待主管最终审批', role: 'manager', action: 'approve', next: null },
+      { id: 'master',  label: '师傅审批', status: '待师傅审批', role: 'master',  action: 'approve', next: 'manager' },
+      { id: 'manager', label: '主管审批', status: '待主管审批', role: 'manager', action: 'approve', next: null },
     ],
     onComplete: 'createTraineeAndUnlock',
   },
@@ -9666,11 +9666,11 @@ function submitForm(code) {
 
         // 师傅评分阶段：按周次提交
         if(currentF02Step === 'new' || currentF02Step === 'mentor') {
-          // 合并本周评分到总评分数组
+          // 合并本周评分到总评分数组（使用 collectF02Scores 避免 DOM 索引偏移）
           if(!rec.f02MentorScores) rec.f02MentorScores = [];
           const weekStart = (currentF02Week - 1) * 4;
-          formData.scores.forEach((s, i) => {
-            rec.f02MentorScores[weekStart + i] = s.mentor;
+          scores.mentorScores.forEach((s, i) => {
+            rec.f02MentorScores[weekStart + i] = s;
           });
           rec.f02Week = currentF02Week;
 
@@ -9809,8 +9809,8 @@ function submitForm(code) {
         if(currentF02Step === 'new' || currentF02Step === 'mentor') {
           if(!rec.f02MentorScores) rec.f02MentorScores = [];
           const weekStart = (currentF02Week - 1) * 4;
-          formData.scores.forEach((s, i) => {
-            rec.f02MentorScores[weekStart + i] = s.mentor;
+          scores.mentorScores.forEach((s, i) => {
+            rec.f02MentorScores[weekStart + i] = s;
           });
           rec.f02Week = currentF02Week;
 
@@ -9905,8 +9905,8 @@ function submitForm(code) {
   }
 
   // ── 其他表单：创建新记录 ──
-  // F06/F07 提交后自动审核（徒弟填写，师傅查看即可）
-  const autoReviewCodes = ['F06', 'F07'];
+  // F04/F06/F07/F11 提交后自动审核（徒弟/候选人填写，师傅/系统自动审核）
+  const autoReviewCodes = ['F04', 'F06', 'F07', 'F11'];
   const isAutoReview = autoReviewCodes.includes(code);
   
   const newRec = {
@@ -9953,6 +9953,11 @@ function submitForm(code) {
         toast(`🎉 ${cfg.label} 全部 ${total} 次已完成！`);
       }
     }
+  }
+
+  // ── F11 自动审核提示 ──
+  if(code === 'F11' && isAutoReview) {
+    toast('✅ 师傅资格认证已自动审核通过！', 'success');
   }
 
   if(!persistDB(DB)) return;
@@ -10118,11 +10123,11 @@ function submitForm(code) {
   // 关闭模态框
   closeModal('modal-'+code);
 
-  // 根据表单类型显示不同的提示信息（F01/F06/F07 已在上方单独提示，不重复）
+  // 根据表单类型显示不同的提示信息（F01/F04/F06/F07/F11 已在上方单独提示，不重复）
   const toastMessages = {
     'default': '表单已提交，等待审核'
   };
-  if (!['F01','F06','F07'].includes(code)) {
+  if (!['F01','F04','F06','F07','F11'].includes(code)) {
     toast(toastMessages[code] || toastMessages['default']);
   }
   renderFormList();
@@ -10727,16 +10732,38 @@ function calcF02Score() {
 
   // 按周计算（每4项为一周）
   let allMentor=[], allSelf=[], allSuper=[];
+
+  // completed 阶段无 DOM input，从存储数据读取
+  const useStoredData = (step === 'completed' || step === 'manager') && allMentorInputs.length === 0 && currentF02Record;
+  let storedMentor=[], storedSelf=[], storedSuper=[];
+  if(useStoredData) {
+    storedMentor = currentF02Record.f02MentorScores || [];
+    storedSelf   = currentF02Record.f02TraineeScores || [];
+    storedSuper  = currentF02Record.f02ManagerScores || [];
+  }
+
   for(let w=0;w<4;w++){
     let wm=[], ws=[], wu=[];
     for(let j=0;j<4;j++){
       const idx=w*4+j;
-      const mv=safeNum(allMentorInputs[idx]?.value, 0);
-      const sv=safeNum(allSelfInputs[idx]?.value, 0);
-      const uv=safeNum(allSuperInputs[idx]?.value, 0);
+      let mv, sv, uv;
+      if(useStoredData) {
+        mv = safeNum(storedMentor[idx], 0);
+        sv = safeNum(storedSelf[idx], 0);
+        uv = safeNum(storedSuper[idx], 0);
+      } else {
+        mv = safeNum(allMentorInputs[idx]?.value, 0);
+        sv = safeNum(allSelfInputs[idx]?.value, 0);
+        uv = safeNum(allSuperInputs[idx]?.value, 0);
+      }
       wm.push(mv); ws.push(sv); wu.push(uv);
     }
-    const hasData = allMentorInputs.slice(w*4,w*4+4).some(el=>el.value!=='');
+    let hasData;
+    if(useStoredData) {
+      hasData = storedMentor.slice(w*4,w*4+4).some(v => v !== '' && v !== undefined && v !== null);
+    } else {
+      hasData = allMentorInputs.slice(w*4,w*4+4).some(el=>el.value!=='');
+    }
     if(hasData) {
       const avgM=wm.reduce((a,b)=>a+b,0)/4;
       const avgS=ws.reduce((a,b)=>a+b,0)/4;
