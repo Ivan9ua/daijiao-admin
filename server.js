@@ -283,6 +283,16 @@ async function deleteRecords(docId, sheetId, recordIds) {
 let sheetIdCache = new Map();
 const SHEET_ID_CACHE_TTL = 5 * 60 * 1000; // 5分钟
 
+// 定期清理过期 sheetId 缓存（每5分钟）
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, cached] of sheetIdCache) {
+    if (now - cached.timestamp >= SHEET_ID_CACHE_TTL) {
+      sheetIdCache.delete(key);
+    }
+  }
+}, SHEET_ID_CACHE_TTL);
+
 async function resolveSheetId(docId, sheetPath) {
   const cacheKey = `${docId}:${sheetPath}`;
   const cached = sheetIdCache.get(cacheKey);
@@ -502,7 +512,7 @@ const server = http.createServer(async (req, res) => {
       if (isDev) {
         console.error('[Server] 请求处理错误:', e);
       } else {
-        console.error('[Server] 请求处理错误:', e.message);
+        console.error('[Server] 请求处理错误:', e instanceof Error ? e.message : e);
       }
       jsonResponse(res, { error: '服务器内部错误' }, 500, origin);
     }

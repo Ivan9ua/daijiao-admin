@@ -146,5 +146,5 @@ for i, line in enumerate(lines):
 - `ADMIN_PASSWORD_HASH`：SHA-256 密码哈希（必须设置）
 
 **待优化**（代码审查发现）：
-- sheetIdCache Map 需要定期清理过期条目
-- `e.message` 应改为 `e instanceof Error ? e.message : e`
+- ✅ sheetIdCache Map 需要定期清理过期条目（2026-06-19）
+- ✅ `e.message` 应改为 `e instanceof Error ? e.message : e`（2026-06-19）
