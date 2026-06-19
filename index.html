@@ -5585,15 +5585,23 @@ function showFirstLoginPwdModal() {
         <input id="first-pwd-confirm" type="password" class="form-input" placeholder="请再次输入新密码" style="width:100%;" />
       </div>
       <div style="display:flex;gap:10px;">
-        <button class="btn btn-primary" style="flex:1;background:#f59e0b;" onclick="submitFirstLoginPwd()">确认修改</button>
-        <button class="btn btn-secondary" style="flex:1;" onclick="skipFirstLoginPwd()">稍后修改</button>
+        <button id="first-pwd-submit-btn" class="btn btn-primary" style="flex:1;background:#f59e0b;">确认修改</button>
+        <button id="first-pwd-skip-btn" class="btn btn-secondary" style="flex:1;">稍后修改</button>
       </div>
       <p style="font-size:11px;color:#9ca3af;text-align:center;margin-top:12px;margin-bottom:0;">⚠️ 稍后修改将在下次登录时再次提醒</p>
     </div>
   </div>`;
   const div = document.createElement('div');
   div.innerHTML = html;
-  document.body.appendChild(div.firstElementChild);
+  const modal = div.firstElementChild;
+  document.body.appendChild(modal);
+  // 用 addEventListener 绑定（避免 CSP 阻止 inline onclick）
+  document.getElementById('first-pwd-submit-btn').addEventListener('click', submitFirstLoginPwd);
+  document.getElementById('first-pwd-skip-btn').addEventListener('click', skipFirstLoginPwd);
+  // 点击遮罩关闭
+  modal.addEventListener('click', function(e) { if(e.target === modal) skipFirstLoginPwd(); });
+  // Enter 键提交
+  document.getElementById('first-pwd-confirm').addEventListener('keydown', function(e) { if(e.key === 'Enter') submitFirstLoginPwd(); });
 }
 
 async function submitFirstLoginPwd() {
