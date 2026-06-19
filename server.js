@@ -73,32 +73,33 @@ function sha256(str) {
 // ── 角色分配 ─────────────────────────────────────────────
 const ADMIN_USERS = (process.env.ADMIN_USERS || '').split(',').map(s => s.trim()).filter(Boolean);
 
+const _timers = [];
 // ── 登录速率限制 ───────────────────────────────────────────
 const LOGIN_ATTEMPTS = new Map(); // ip -> { count, resetAt }
 const LOGIN_RATE_LIMIT = 10;
 const LOGIN_RATE_WINDOW_MS = 60 * 1000; // 60秒
-setInterval(() => {
+_timers.push(setInterval(() => {
   const now = Date.now();
   for (const [ip, record] of LOGIN_ATTEMPTS) {
     if (now >= record.resetAt) {
       LOGIN_ATTEMPTS.delete(ip);
     }
   }
-}, LOGIN_RATE_WINDOW_MS);
+}, LOGIN_RATE_WINDOW_MS));
 
 // ── Token 鉴权存储 ─────────────────────────────────────────
 const AUTH_TOKENS = new Map();
 const TOKEN_TTL_MS = 24 * 3600 * 1000; // 24小时
 
 // 定期清理过期 token（每小时）
-setInterval(() => {
+_timers.push(setInterval(() => {
   const now = Date.now();
   for (const [token, record] of AUTH_TOKENS) {
     if (now > record.expiresAt) {
       AUTH_TOKENS.delete(token);
     }
   }
-}, 3600 * 1000);
+}, 3600 * 1000));
 
 function tokenAuth(req) {
   const token = req.headers['x-auth-token'];
@@ -130,7 +131,7 @@ function getCorsHeaders(origin) {
   const isAllowed = allowedOrigins.includes(origin);
 
   return {
-    'Access-Control-Allow-Origin': isAllowed ? origin : ALLOWED_ORIGIN,
+    'Access-Control-Allow-Origin': isAllowed ? origin : 'null',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, X-Wecom-DocId, x-auth-token',
     'Access-Control-Expose-Headers': 'x-auth-token',
@@ -162,6 +163,8 @@ function readBody(req) {
       reject({ status: 413, message: '请求体过大' });
       return;
     }
+    // 无 Content-Length 时也限制最大接收量
+    const maxBytes = !isNaN(contentLength) ? MAX_BODY_BYTES : MAX_BODY_BYTES;
     const chunks = [];
     let receivedBytes = 0;
     req.on('data', chunk => {
@@ -284,14 +287,14 @@ let sheetIdCache = new Map();
 const SHEET_ID_CACHE_TTL = 5 * 60 * 1000; // 5分钟
 
 // 定期清理过期 sheetId 缓存（每5分钟）
-setInterval(() => {
+_timers.push(setInterval(() => {
   const now = Date.now();
   for (const [key, cached] of sheetIdCache) {
     if (now - cached.timestamp >= SHEET_ID_CACHE_TTL) {
       sheetIdCache.delete(key);
     }
   }
-}, SHEET_ID_CACHE_TTL);
+}, SHEET_ID_CACHE_TTL));
 
 async function resolveSheetId(docId, sheetPath) {
   const cacheKey = `${docId}:${sheetPath}`;
@@ -329,7 +332,12 @@ const server = http.createServer(async (req, res) => {
   try {
     // 健康检查（无需鉴权）
     if (reqPath === '/api/health') {
-      jsonResponse(res, { status: 'ok' }, 200, origin);
+      jsonResponse(res, {
+        status: 'ok',
+        uptime: Math.floor(process.uptime()),
+        wecomConfigured: !!(process.env.WECOM_CORPID && process.env.WECOM_SECRET),
+        authConfigured: !!(process.env.ADMIN_PASSWORD_HASH && process.env.PASSWORD_SALT),
+      }, 200, origin);
       return;
     }
 
@@ -378,7 +386,7 @@ const server = http.createServer(async (req, res) => {
       if (ADMIN_PASSWORD_HASH) {
         const pwdSalt = process.env.PASSWORD_SALT;
         if (!pwdSalt) {
-          jsonResponse(res, { error: '服务未正确配置，请联系管理员' }, 500, origin);
+          jsonResponse(res, { error: '服务未配置密码盐，请设置 PASSWORD_SALT 环境变量' }, 503, origin);
           return;
         }
         const inputHash = sha256(pwdSalt + ':' + password);
@@ -389,7 +397,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
       } else {
-        jsonResponse(res, { error: '服务未正确配置，请联系管理员' }, 500, origin);
+        jsonResponse(res, { error: '服务未配置管理员密码，请设置 ADMIN_PASSWORD_HASH 环境变量' }, 503, origin);
         return;
       }
 
@@ -449,6 +457,11 @@ const server = http.createServer(async (req, res) => {
       }
 
       const sheetPath = reqPath.replace('/api/sheet/', '');
+      // 校验 sheetPath 防止路径注入
+      if (sheetPath && !/^[a-zA-Z0-9_\-\/]+$/.test(sheetPath)) {
+        jsonResponse(res, { error: '无效的 sheetPath' }, 400, origin);
+        return;
+      }
 
       // GET /api/sheet/:name — 读取记录
       if (req.method === 'GET') {
@@ -534,6 +547,7 @@ server.listen(PORT, () => {
 // 优雅关闭
 process.on('SIGTERM', () => {
   console.log('收到 SIGTERM 信号，正在关闭服务器...');
+  _timers.forEach(t => clearInterval(t));
   server.close(() => {
     console.log('服务器已关闭');
     process.exit(0);
@@ -542,6 +556,7 @@ process.on('SIGTERM', () => {
 
 process.on('SIGINT', () => {
   console.log('收到 SIGINT 信号，正在关闭服务器...');
+  _timers.forEach(t => clearInterval(t));
   server.close(() => {
     console.log('服务器已关闭');
     process.exit(0);
