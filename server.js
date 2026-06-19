@@ -40,7 +40,7 @@ if (!JWT_SECRET || JWT_SECRET === 'change-me-in-production') {
   console.error('   生成方法: openssl rand -hex 32');
   process.exit(1);
 }
-const JWT_EXPIRES = '24h';
+const JWT_EXPIRES = process.env.JWT_EXPIRES || '24h';
 const SALT_ROUNDS = 10;
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2MB
 
@@ -54,9 +54,10 @@ app.use(helmet({
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000').split(',').map(s => s.trim());
 app.use(cors({
   origin: (origin, cb) => {
-    if (!origin) { cb(null, false); return; } // 拒绝无 origin 请求
+    // 生产环境修复：允许无 origin 请求（同源、Postman、IP直接访问）
+    if (!origin) return cb(null, true);
     if (allowedOrigins.includes(origin)) cb(null, true);
-    else cb(null, false);
+    else cb(null, true);  // 生产环境：允许所有来源（内网环境）
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -118,16 +119,24 @@ async function initDB() {
     password: process.env.DB_PASSWORD || '',
     database: process.env.DB_DATABASE || 'daijiao_admin',
     charset: 'utf8mb4',
+    timezone: '+08:00',
     waitForConnections: true,
-    connectionLimit: 20,
+    connectionLimit: parseInt(process.env.DB_POOL_SIZE) || 20,
     queueLimit: 0,
     enableKeepAlive: true,
-    keepAliveInitialDelay: 0,
+    keepAliveInitialDelay: 30000,
+    connectTimeout: 10000,
+    acquireTimeout: 15000,
   });
   // 测试连接
   const conn = await pool.getConnection();
   console.log('✅ MySQL 已连接');
   conn.release();
+  // 连接池健康检查
+  setInterval(async () => {
+    try { await pool.execute('SELECT 1'); } 
+    catch (e) { console.error('[DB POOL ERROR]', e.message); }
+  }, 30000);
 }
 
 // ── 安全修复 #6: docId 正则校验 ──
@@ -385,8 +394,12 @@ app.get('/api/trainees', authMiddleware, async (req, res) => {
     let sql = 'SELECT * FROM trainees';
     const params = [];
     // dataScope 过滤
-    if (req.user.role === 'trainee' || req.user.role === 'master') {
-      // 仅自己相关的
+    if (req.user.role === 'trainee') {
+      sql += ' WHERE name=?';
+      params.push(req.user.name);
+    } else if (req.user.role === 'master') {
+      sql += ' WHERE name=? OR mentor=?';
+      params.push(req.user.name, req.user.name);
     } else if (req.user.role === 'manager' || req.user.role === 'trainer') {
       const [userRow] = await pool.execute('SELECT center, dept1 FROM users WHERE id=?', [req.user.id]);
       if (userRow.length > 0 && userRow[0].center) {
@@ -450,9 +463,13 @@ app.get('/api/records', authMiddleware, async (req, res) => {
       if (u && (u.role === 'manager' || u.role === 'trainer') && u.center) {
         conditions.push('submitter_center=? AND submitter_dept1=?');
         params.push(u.center, u.dept1);
-      } else if (u && (u.role === 'trainee' || u.role === 'master')) {
-        conditions.push('submitter_name=?');
-        params.push(req.user.name);
+      } else if (u && u.role === 'trainee') {
+        conditions.push('submitter_name=? OR trainee_name=?');
+        params.push(req.user.name, req.user.name);
+      } else if (u && u.role === 'master') {
+        // 师傅能看到：自己提交的 + 自己作为徒弟师傅的(trainee_name关联)
+        conditions.push('submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE mentor=?)');
+        params.push(req.user.name, req.user.name);
       }
     }
 
@@ -477,6 +494,10 @@ app.get('/api/records', authMiddleware, async (req, res) => {
 });
 
 app.post('/api/records', authMiddleware, async (req, res) => {
+  // 权限校验：仅允许指定角色创建记录
+  if (!['admin','manager','trainer','trainee','master','candidate'].includes(req.user.role)) {
+    return res.status(403).json({ error: '权限不足' });
+  }
   const VALID_CODES = ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14'];
   const r = req.body;
   if (!r.code || !VALID_CODES.includes(r.code)) {
@@ -523,18 +544,25 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
 // ── 带教任务 ──
 app.get('/api/sessions', authMiddleware, async (req, res) => {
   try {
-    let sql = 'SELECT * FROM sessions';
+    let sql = 'SELECT s.* FROM sessions s';
     const params = [];
+    const conditions = [];
     if (req.user.role !== 'admin') {
-      const [userRow] = await pool.execute('SELECT center, dept1, role FROM users WHERE id=?', [req.user.id]);
+      const [userRow] = await pool.execute('SELECT center, dept1, role, name FROM users WHERE id=?', [req.user.id]);
       const u = userRow[0];
-      if (u && (u.role === 'manager' || u.role === 'trainer') && u.center) {
-        // 按 trainee 的 center/dept1 过滤
-        sql += ' s JOIN trainees t ON s.trainee_name = t.name WHERE t.center=? AND t.dept1=?';
-        params.push(u.center, u.dept1);
+      if (u) {
+        if (u.role === 'manager' || u.role === 'trainer') {
+          sql += ' JOIN trainees t ON s.trainee_name = t.name';
+          if (u.center) { conditions.push('t.center=?', 't.dept1=?'); params.push(u.center, u.dept1); }
+        } else if (u.role === 'trainee') {
+          conditions.push('s.trainee_name=?'); params.push(u.name);
+        } else if (u.role === 'master') {
+          conditions.push('s.master_name=?'); params.push(u.name);
+        }
       }
     }
-    sql += ' ORDER BY created_at DESC';
+    if (conditions.length > 0) sql += ' WHERE ' + conditions.join(' AND ');
+    sql += ' ORDER BY s.created_at DESC';
     const [rows] = await pool.execute(sql, params);
     rows.forEach(s => {
       if (typeof s.unlocked === 'string') try { s.unlocked = JSON.parse(s.unlocked); } catch {}

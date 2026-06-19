@@ -138,4 +138,4 @@ CREATE TABLE IF NOT EXISTS audit_log (
 -- ── 默认管理员账号 ──────────────────────────────────────
 -- 密码: 123456 (bcrypt hash, 部署后应立即修改)
 INSERT IGNORE INTO users (id, username, password, name, role, status, center, dept1, dept2, position, level)
-VALUES ('u0', 'admin', '$2b$10$placeholder_hash_to_be_replaced', '系统管理员', 'admin', 'active', '', '', '', '', '');
+VALUES ('u0', 'admin', '$2b$10$GT/0WgUVDiykTlq8VKkrMuNsMgxTWsMlRhUKW2BCRTTRSEHUL9pey', '系统管理员', 'admin', 'active', '', '', '', '', '');

@@ -3013,9 +3013,16 @@ function persistDB(DB) {
   try {
     // 优先: API 适配器（支持多人协作）— 仅登录后同步
     if (window.apiAdapter && window.apiAdapter.isAvailable && currentUser) {
-      window.apiAdapter.saveDB(DB).catch(e => {
-        console.warn('[persistDB] API保存失败，回退到localStorage:', e);
-      });
+      // 非admin用户：使用增量同步（单独的records/users/trainees API）
+      if (currentUser.role !== 'admin') {
+        _syncIncrementalToApi(DB);
+      } else {
+        // admin用户：使用全量同步
+        window.apiAdapter.saveDB(DB).catch(e => {
+          console.warn('[persistDB] API保存失败，回退到增量同步:', e);
+          _syncIncrementalToApi(DB);
+        });
+      }
     }
     // 始终写入 localStorage 作为离线缓存
     _persistToLocal(DB);
@@ -3023,6 +3030,60 @@ function persistDB(DB) {
   } catch (e) {
     toast('保存失败：本地存储空间可能已满，请先导出备份', 'error');
     return false;
+  }
+}
+
+// ── 增量同步到 API（非admin用户使用）──────────────────
+let _lastSyncedRecords = [];
+let _lastSyncedTrainees = [];
+let _lastSyncedSessions = [];
+
+async function _syncIncrementalToApi(DB) {
+  try {
+    // 同步新增/修改的记录
+    const currentRecordIds = DB.records.map(r => r.id);
+    for (const rec of DB.records) {
+      const prev = _lastSyncedRecords.find(r => r.id === rec.id);
+      if (!prev || JSON.stringify(prev) !== JSON.stringify(rec)) {
+        try {
+          // 尝试 POST（新建），失败则 PUT（更新）
+          const postResp = await fetch(API_BASE + '/api/records', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
+            body: JSON.stringify({
+              id: rec.id, code: rec.code, name: rec.name || FORM_NAMES[rec.code] || rec.code,
+              trainee_id: rec.traineeId || '', trainee_name: rec.traineeName || '',
+              submitter_name: rec.submitterName || '', submitter_center: rec.submitterCenter || '',
+              submitter_dept1: rec.submitterDept1 || '', submitter_dept2: rec.submitterDept2 || '',
+              submitter_position: rec.submitterPosition || '', submitter_level: rec.submitterLevel || '',
+              session_id: rec.sessionId || '', status: rec.status || '待审核',
+              data: rec.data || {}, wf_step: rec.wfStep || '', wf_reject_step: rec.wfRejectStep || '',
+              reviewer: rec.reviewer || '', review_time: rec.reviewTime || null,
+              review_comment: rec.reviewComment || '', review_logs: rec.reviewLogs || [],
+              submit_time: rec.submitTime || new Date().toISOString(),
+            }),
+          });
+          if (!postResp.ok && postResp.status === 500) {
+            // 记录已存在，尝试 PUT 更新
+            await fetch(API_BASE + '/api/records/' + rec.id, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
+              body: JSON.stringify({
+                status: rec.status || '待审核', data: rec.data || {},
+                wf_step: rec.wfStep || '', wf_reject_step: rec.wfRejectStep || '',
+                reviewer: rec.reviewer || '', review_time: rec.reviewTime || null,
+                review_comment: rec.reviewComment || '', review_logs: rec.reviewLogs || [],
+              }),
+            });
+          }
+        } catch (e) {
+          console.warn('[syncIncremental] 记录同步失败:', rec.id, e.message);
+        }
+      }
+    }
+    _lastSyncedRecords = JSON.parse(JSON.stringify(DB.records));
+  } catch (e) {
+    console.warn('[syncIncremental] 同步失败:', e.message);
   }
 }
 
@@ -5150,12 +5211,12 @@ const ROLE_CONFIG = {
     label: '带教师傅',
     avatar: '师',
     bgColor: '#10b981',
-    forms: ['F01','F02','F03','F04','F05'],
+    forms: ['F01','F02','F03','F04','F05','F09'],
     canViewTrainees: false,
     canViewAllForms: false,
     canViewProgress: true,
-    canReview: [],
-    canViewForms: ['F01','F02','F03','F04','F05'],
+    canReview: ['F01','F04','F05','F09'],  // 师傅可审核F01协议、F04/F05循环表单、F09徒评师
+    canViewForms: ['F01','F02','F03','F04','F05','F09'],
     dataScope: 'self',
   },
   manager: {
@@ -7870,6 +7931,89 @@ const WORKFLOW_CONFIG = {
     ],
     onComplete: 'calculateF02Score',
   },
+  // 单级审核表单（师傅/主管/专员）
+  'F03': {
+    steps: [
+      { id: 'submitter', label: '提交', status: '待审核', role: 'author', action: 'submit', next: 'reviewer' },
+      { id: 'reviewer',  label: '审核', status: '待审核', role: 'author', action: 'approve', next: null },
+    ],
+    onComplete: 'unlockNext',
+  },
+  'F04': { // ⚠️ 修正：话术演练应由师傅审核，不应自动审核
+    steps: [
+      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
+      { id: 'master',  label: '师傅审核', status: '待师傅审批', role: 'master',  action: 'approve', next: null },
+    ],
+    onComplete: 'unlockNext',
+  },
+  'F05': {
+    steps: [
+      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
+      { id: 'master',  label: '师傅审核', status: '待师傅审批', role: 'master',  action: 'approve', next: null },
+    ],
+    onComplete: 'unlockNext',
+  },
+  'F06': { // 新人周工作心得
+    steps: [
+      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
+      { id: 'master',  label: '师傅审核', status: '待师傅审批', role: 'master',  action: 'approve', next: null },
+    ],
+    onComplete: 'unlockNext',
+  },
+  'F07': {
+    steps: [
+      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
+      { id: 'master',  label: '师傅审核', status: '待师傅审批', role: 'master',  action: 'approve', next: null },
+    ],
+    onComplete: 'unlockNext',
+  },
+  'F08': { // 师傅师徒互评（ trainer 审核两角色评分）
+    steps: [
+      { id: 'master', label: '师傅自评', status: '待审核', role: 'master', action: 'submit', next: 'reviewer' },
+      { id: 'trainee', label: '徒弟自评', status: '待审核', role: 'trainee', action: 'submit', next: 'reviewer' },
+      { id: 'reviewer',  label: '专员审核', status: '待师傅评分', role: 'trainer',  action: 'approve', next: null },
+    ],
+    onComplete: 'unlockNext',
+    onUnlockTarget: ['F09', 'F10'],
+  },
+  'F09': { // 师傅看徒评
+    steps: [
+      { id: 'master', label: '师傅评分', status: '待师傅评分', role: 'master', action: 'submit', next: 'reviewer' },
+      { id: 'reviewer',  label: '专员审核', status: '待师傅评分', role: 'trainer', action: 'approve', next: null },
+    ],
+    onComplete: 'calculateF02Score', // 同步更新 F02 分数
+  },
+  'F10': { // 主管看徒评
+    steps: [
+      { id: 'manager', label: '主管评分', status: '待主管评分', role: 'manager', action: 'submit', next: 'reviewer' },
+      { id: 'reviewer',  label: '专员审核', status: '待师傅评分', role: 'trainer', action: 'approve', next: null },
+    ],
+    onComplete: 'calculateF02Score',
+  },
+  'F11': { // 师傅资格认证（自动审核）
+    onComplete: 'autoApprove',
+  },
+  'F12': { // 带教激励核算
+    steps: [
+      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
+      { id: 'master', label: '师傅审核', status: '待师傅审批', role: 'master', action: 'approve', next: null },
+    ],
+    onComplete: 'unlockNext',
+  },
+  'F13': { // 60天对标报告
+    steps: [
+      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
+      { id: 'master', label: '师傅审核', status: '待师傅审批', role: 'master', action: 'approve', next: null },
+    ],
+    onComplete: 'unlockNext',
+  },
+  'F14': {
+    steps: [
+      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
+      { id: 'master', label: '师傅审核', status: '待师傅审批', role: 'master', action: 'approve', next: null },
+    ],
+    onComplete: 'unlockNext',
+  },
 };
 
 function getWorkflowConfig(code) {
@@ -8821,7 +8965,15 @@ function openFormModal(code) {
       } else {
         // 新表单
         currentEditingRecord = null;
-        ['f01-name','f01-mentor','f01-start','f01-end','f01-joindate','f01-supervisor','f01-mentor-level'].forEach(id => {
+
+        // 徒弟角色自动填充自己的姓名
+        if(currentUser?.role === 'trainee') {
+          const traineeName = currentUser.displayName || currentUser.name || '';
+          const f01NameEl = document.getElementById('f01-name');
+          if(f01NameEl) f01NameEl.value = traineeName;
+        }
+
+        ['f01-mentor','f01-start','f01-end','f01-joindate','f01-supervisor','f01-mentor-level'].forEach(id => {
           const el = document.getElementById(id);
           if(el) el.value = '';
         });
@@ -9633,14 +9785,26 @@ function submitForm(code) {
   DB = loadData();
   const name = FORM_NAMES[code]||code;
   const now = fmtDate(new Date());
-  // 尝试匹配学员
+  // F01 必须使用当前登录用户作为徒弟姓名
   let traineeName = '';
   let traineeId = '';
-  const nameEl = document.getElementById(code==='F01'?'f01-name':code==='F02'?'f02-name':code==='F03'?'f03-trainee':code==='F04'?'f04-trainee':code==='F06'?'f06-name':code==='F07'?'f07-name':code==='F08'?'f08-trainee':code==='F09'?'f09-trainee':code==='F13'?'f13-trainee':'sf-trainee')||
-                 document.getElementById('sf-name')||document.getElementById('sf-trainee');
-  if(nameEl) traineeName = nameEl.value.trim();
-  const found = DB.trainees.find(t => t.name === traineeName);
-  if(found) traineeId = found.id;
+  if(code === 'F01' && currentUser?.role === 'trainee') {
+    traineeName = currentUser.displayName || currentUser.name || '';
+    const found = DB.trainees.find(t => t.name === traineeName);
+    if(found) traineeId = found.id;
+  } else {
+    // 其他表单：从表单输入框获取
+    const nameEl = document.getElementById(code==='F01'?'f01-name':code==='F02'?'f02-name':code==='F03'?'f03-trainee':code==='F04'?'f04-trainee':code==='F06'?'f06-name':code==='F07'?'f07-name':code==='F08'?'f08-trainee':code==='F09'?'f09-trainee':code==='F13'?'f13-trainee':'sf-trainee')||
+                   document.getElementById('sf-name')||document.getElementById('sf-trainee');
+    if(nameEl) traineeName = nameEl.value.trim();
+    const found = DB.trainees.find(t => t.name === traineeName);
+    if(found) traineeId = found.id;
+  }
+  // 确保 F01 的 traineeName 不为空（回退到表单输入框）
+  if(code === 'F01' && !traineeName) {
+    const nameEl = document.getElementById('f01-name');
+    if(nameEl) traineeName = nameEl.value.trim();
+  }
 
   // 收集表单字段数据（使用共享函数）
   const formData = collectFormData(code);
@@ -9905,10 +10069,15 @@ function submitForm(code) {
   }
 
   // ── 其他表单：创建新记录 ──
-  // F04/F06/F07/F11 提交后自动审核（徒弟/候选人填写，师傅/系统自动审核）
-  const autoReviewCodes = ['F04', 'F06', 'F07', 'F11'];
+  // F06/F07/F11 提交后自动审核（F04改为师傅审核）
+  const autoReviewCodes = ['F06', 'F07', 'F11'];
   const isAutoReview = autoReviewCodes.includes(code);
   
+  // 确保 F01 的 data.trainee 与 traineeName 同步
+  if(code === 'F01') {
+    formData.trainee = traineeName;
+  }
+
   const newRec = {
     id: genId('r'),
     traineeId, traineeName: traineeName || '—',

@@ -79,17 +79,16 @@ ok(r1.status==='待师傅审批','初始: 待师傅审批');
 // trainee 提交 → master
 advanceWorkflow(r1,'','approve');
 ok(r1.wfStep==='master','trainee提交后 wfStep=master');
-ok(r1.status==='待主管审批','trainee提交后 status=待主管审批');
-// 注: advanceWorkflow 将 status 设为 nextStep.status，master步骤的status='待主管审批'
-// 这意味着显示"待主管审批"而非"待师傅审批"，语义有些混淆但这是实际行为
+ok(r1.status==='待师傅审批','trainee提交后 status=待师傅审批');
+// advanceWorkflow 将 status 设为 nextStep.status，master步骤的status='待师傅审批'（正确：等待师傅审批）
 
 // master 审批 → manager
 setUser('master','师傅A');
 ok(canUserApproveStep('F01','master',r1),'师傅可审批');
 advanceWorkflow(r1,'同意','approve');
 ok(r1.wfStep==='manager','master审批后 wfStep=manager');
-ok(r1.status==='待主管最终审批','master审批后 status=待主管最终审批');
-// 注: manager步骤的status='已完成'，意味着manager审批前就显示"已完成"
+ok(r1.status==='待主管审批','master审批后 status=待主管审批');
+// manager步骤的status='待主管审批'（正确：等待主管审批）
 
 setUser('trainee','学员A');
 ok(!canUserApproveStep('F01','manager',r1),'trainee不能审批manager步骤');
@@ -131,7 +130,7 @@ ok(r1b.wfRejectStep==='manager','驳回步骤=manager');
 
 setUser('trainee','学员B');
 resubmitWorkflowRecord(r1b,'已补充');
-ok(r1b.status==='待主管最终审批','重提→待主管最终审批（manager step status）');
+ok(r1b.status==='待主管审批','重提→待主管审批（manager step status）');
 ok(r1b.wfRejectStep===null,'清除驳回标记');
 
 // 4. F02 四步协同
