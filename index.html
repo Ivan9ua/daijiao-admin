@@ -4716,26 +4716,21 @@ function checkAndAutoGraduate(traineeName, sessionId) {
 
 // ── 进度追踪页面渲染 ──────────────────────────────────────
 function renderProgressView() {
-  console.log('[DEBUG] renderProgressView 开始执行');
   try {
     DB = loadData();
-    console.log('[DEBUG] DB数据加载完成, sessions数量:', DB.sessions?.length || 0);
 
     populateProgOrgFilterSelects();
     const overviewList = document.getElementById('session-overview-list');
     const cycleOverview = document.getElementById('cycle-overview');
 
     if(!overviewList) {
-      console.error('[DEBUG] session-overview-list 元素不存在');
       return;
     }
-    console.log('[DEBUG] session-overview-list 元素存在');
 
     // 仅显示有效学员的 session（traineeName 在 trainees 表中）
     const validTraineeNames = new Set((DB.trainees || []).map(t => t.name));
     const activeSessions = DB.sessions.filter(s => s.status === 'active' && validTraineeNames.has(s.traineeName));
     const completedSessions = DB.sessions.filter(s => s.status === 'completed' && validTraineeNames.has(s.traineeName));
-    console.log('[DEBUG] 活跃session:', activeSessions.length, '已完成session:', completedSessions.length);
 
     // 按状态分组
     let allSessions = [
@@ -5376,30 +5371,25 @@ async function changePwd() {
 }
 
 function renderSettingsInfo() {
-  console.log('[DEBUG] renderSettingsInfo 开始执行');
   try {
     if(!currentUser) {
-      console.error('[DEBUG] currentUser 未定义，无法渲染设置页面');
       const settingsView = document.getElementById('view-settings');
       if(settingsView) {
         settingsView.innerHTML = '<div class="card p-8 text-center"><p class="text-gray-500">请先登录系统</p></div>';
       }
       return;
     }
-    console.log('[DEBUG] currentUser:', currentUser.username, currentUser.role);
     const cfg = currentUser.config || getEffectiveRoleConfig(currentUser.role || 'trainee');
 
     const usernameEl = document.getElementById('cfg-username');
     const roleEl = document.getElementById('cfg-role');
 
     if (!usernameEl || !roleEl) {
-      console.error('[DEBUG] 设置页面元素不存在:', { usernameEl, roleEl });
       return;
     }
 
     usernameEl.value = currentUser.username;
     roleEl.value = cfg.label + '（' + currentUser.displayName + '）';
-    console.log('[DEBUG] 设置页面基本信息已填充');
     // 更新企业微信模式信息
     const da = window.dataAdapter || { mode: 'local', isOnline: true };
     const modeLabels = { local: '本地存储', 'wecom-mcp': '企业微信(MCP)', 'wecom-http': '企业微信(HTTP)' };
@@ -5596,11 +5586,11 @@ async function saveUser() {
   const position = document.getElementById('u-position')?.value || '';
   const level = document.getElementById('u-level')?.value || '';
 
-  if(!name || !username || !role) { toast('姓名、账号、角色为必填项', 'error'); return; }
+  if(!name || !username || !role) { toast('姓名、账号、角色为必填项', 'error'); _submitLock = false; return; }
 
   if(!editId) {
     // 新增：检查账号重复
-    if(DB.users.find(u => u.username === username)) { toast('账号已存在，请换一个', 'error'); return; }
+    if(DB.users.find(u => u.username === username)) { toast('账号已存在，请换一个', 'error'); _submitLock = false; return; }
     const newUser = {
       id: genId('u'),
       name, username, role, team, status,
@@ -5862,7 +5852,6 @@ function navTo(viewId, extra) {
     if(viewId === 'form-list' && extra) localStorage.setItem('zf_form_list_mode', extra);
   } catch(e) {}
   // 渲染内容（添加错误处理，避免白屏）
-  console.log('[DEBUG] navTo 开始渲染:', viewId);
   try {
     if(viewId==='dashboard') renderDashboard();
     if(viewId==='users') renderUsers();
@@ -5873,13 +5862,10 @@ function navTo(viewId, extra) {
       renderFormList();
     }
     if(viewId==='progress') {
-      console.log('[DEBUG] 调用 renderProgressView');
       renderProgressView();
-      console.log('[DEBUG] 调用 renderGantt');
       renderGantt();
     }
     if(viewId==='settings') renderSettingsInfo();
-    console.log('[DEBUG] navTo 渲染完成:', viewId);
   } catch (renderError) {
     console.error('页面渲染错误:', renderError);
     // ⚠️ 不要替换 page-content 的 innerHTML，否则会销毁所有 view div
@@ -5991,7 +5977,6 @@ function populateOrgFilterSelects() {
 
 function onOrgFilterChange() {
   populateOrgFilterSelects();
-  updateOrgFilterUI();
   updateOrgFilterUI();
   renderDashboard();
 }
@@ -6595,7 +6580,7 @@ function renderTrainees() {
     }
 
     let list = DB.trainees.filter(t => {
-      const matchSearch = !search || t.name.includes(search) || t.mentor.includes(search);
+      const matchSearch = !search || t.name.includes(search) || t.mentor.includes(search) || (t.team||'').includes(search) || (t.center||'').includes(search) || (t.dept1||'').includes(search);
       const matchStatus = !statusFilter || t.status === statusFilter;
       const matchCenter = !orgCenter || t.center === orgCenter;
       const matchDept1 = !orgDept1 || t.dept1 === orgDept1;
@@ -6607,7 +6592,7 @@ function renderTrainees() {
     if(list.length === 0) {
       tbody.innerHTML = '<tr><td colspan="11" class="text-center text-gray-400 py-6">暂无数据</td></tr>';
       return;
-  }
+    }
 
   tbody.innerHTML = list.map(t => {
     const scoreNum = t.score || 0;
@@ -6818,7 +6803,10 @@ function deleteTrainee(id) {
 // ============================================================
 // 表单中心
 // ============================================================
-function renderFormList(page=1) {
+let _formListPage = 1;
+function renderFormList(page) {
+  if(page) _formListPage = page;
+  page = _formListPage;
   refreshOrgSelectHighlights();
   const PAGE_SIZE = 20;
   DB = loadDataSafe();
