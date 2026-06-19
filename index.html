@@ -7761,7 +7761,7 @@ function renderRoleMatrix() {
       html += `<td class="text-center">
         <div class="flex flex-col items-center gap-0.5">
           <label class="flex items-center gap-0.5 cursor-pointer" title="可查看">
-            <input type="checkbox" id="rc-view-${r.key}-${f.code}" ${canView?'checked':''} class="w-3 h-3" onchange="var rev=document.getElementById('rc-review-'+this.id.split('rc-view-')[1]);if(rev){rev.disabled=!this.checked;if(!this.checked)rev.checked=false;}}" />
+            <input type="checkbox" id="rc-view-${r.key}-${f.code}" ${canView?'checked':''} class="w-3 h-3" onchange="var rev=document.getElementById('rc-review-'+this.id.split('rc-view-')[1]);if(rev){rev.disabled=!this.checked;if(!this.checked)rev.checked=false;}" />
             <span class="text-[10px]"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span></span>
           </label>
           <label class="flex items-center gap-0.5 cursor-pointer" title="可审核">
