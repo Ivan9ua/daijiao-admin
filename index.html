@@ -1511,9 +1511,9 @@ setTimeout(_applyTwConfig, 100);
         <!-- 批量操作工具栏 -->
         <div id="batch-toolbar" class="hidden" style="display:flex;align-items:center;gap:10px;margin-bottom:16px;padding:10px 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;">
           <span style="font-size:13px;color:#374151;">已选 <strong id="batch-count" style="color:#059669;">0</strong> 条</span>
-          <button class="btn btn-sm" style="background:#059669;color:#fff;padding:5px 12px;font-size:12px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;" onclick="batchReview('approve')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> 批量通过</button>
-          <button class="btn btn-sm" style="background:#dc2626;color:#fff;padding:5px 12px;font-size:12px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;" onclick="batchReview('reject')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> 批量驳回</button>
-          <button class="btn btn-sm" style="background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;padding:5px 12px;font-size:12px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;" onclick="batchResubmit()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg> 批量重提</button>
+          <button class="btn btn-sm" data-action="approve" style="background:#059669;color:#fff;padding:5px 12px;font-size:12px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;" onclick="batchReview('approve')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> 批量通过</button>
+          <button class="btn btn-sm" data-action="reject" style="background:#dc2626;color:#fff;padding:5px 12px;font-size:12px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;" onclick="batchReview('reject')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> 批量驳回</button>
+          <button class="btn btn-sm" data-action="resubmit" style="background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;padding:5px 12px;font-size:12px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;" onclick="batchResubmit()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg> 批量重提</button>
           <span style="font-size:11px;color:#9ca3af;">单次最多 20 条</span>
         </div>
 
@@ -7274,11 +7274,9 @@ function renderFormList(page) {
     batchToolbar.classList.toggle('hidden', !hasPending && !hasRejected);
     // 动态显示/隐藏按钮
     const btns = batchToolbar.querySelectorAll('button');
-    const btnApprove = batchToolbar.querySelector('[data-action="approve"]') || btns[0];
-    const btnBatchApprove = batchToolbar.querySelector('[data-action="batch-approve"]') || btns[1];
-    const btnReject = batchToolbar.querySelector('[data-action="reject"]') || btns[2];
+    const btnApprove = batchToolbar.querySelector('[data-action="approve"]');
+    const btnReject = batchToolbar.querySelector('[data-action="reject"]');
     if (btnApprove) btnApprove.classList.toggle('hidden', !hasPending);
-    if (btnBatchApprove) btnBatchApprove.classList.toggle('hidden', !hasPending);
     if (btnReject) btnReject.classList.toggle('hidden', !hasRejected);
   }
 
@@ -9388,7 +9386,8 @@ function submitForm(code) {
         currentEditingRecord = null;
         renderFormList();
         updatePendingBadge();
-        toast(action === 'reject' ? '已驳回' : '已审核通过');
+        // toast 由 handleWorkflowComplete → createTraineeFromF01 触发，此处不重复
+        if(action === 'reject') toast('已驳回', 'info');
         if(action === 'approve' && rec.traineeName) checkAndAutoGraduate(rec.traineeName, rec.sessionId);
         return;
       }
@@ -9694,10 +9693,7 @@ function submitForm(code) {
     // 工作流引擎字段
     wfStep: (() => {
       const wf = getWorkflowConfig(code);
-      if (wf) return wf.steps[0]?.id || '';
-      if (code === 'F01') return 'trainee';
-      if (code === 'F02') return 'master';
-      return '';
+      return wf ? (wf.steps[0]?.id || '') : '';
     })(),
     // F01审批流程字段（向后兼容）
     ...(code === 'F01' && {
