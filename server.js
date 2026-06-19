@@ -490,7 +490,7 @@ app.post('/api/records', authMiddleware, async (req, res) => {
        r.submitter_center||'', r.submitter_dept1||'', r.submitter_dept2||'', r.submitter_position||'', r.submitter_level||'',
        r.session_id||'', r.status||'待审核', JSON.stringify(r.data||{}),
        r.wf_step||'', r.wf_reject_step||'', r.reviewer||'', r.review_time||null, r.review_comment||'',
-       JSON.stringify(r.review_logs||[]), r.submit_time||new Date().toISOString()]
+       JSON.stringify(r.review_logs||[]), (r.submit_time||new Date().toISOString()).replace('T',' ').slice(0,19)]
     );
     auditLog(req.user, 'create', 'record', r.id, { code: r.code, trainee: r.trainee_name }, req.ip);
     res.json({ success: true });
