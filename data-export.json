@@ -1,0 +1,60 @@
+{
+  "users": [
+    {"id":"u0","name":"系统管理员","username":"admin","password":"123456","role":"admin","team":"系统管理","status":"active","lastLogin":"","center":"","dept1":"","dept2":"","position":"系统管理员","level":"管理员"},
+    {"id":"u1","name":"房航宇","username":"fanghangyu","password":"123456","role":"trainee","team":"服务一组","masterId":"u3","managerId":"u5","status":"active","lastLogin":"","center":"太原分中心","dept1":"太原业务运营部","dept2":"太原客服管理","position":"客服专员","level":"专员"},
+    {"id":"u2","name":"赵晓峰","username":"zhaoxiaofeng","password":"123456","role":"trainee","team":"服务二组","masterId":"u4","managerId":"u5","status":"active","lastLogin":"","center":"太原分中心","dept1":"太原业务运营部","dept2":"太原客服管理","position":"客服专员","level":"专员"},
+    {"id":"u3","name":"李建国","username":"lijianguo","password":"123456","role":"master","team":"服务一组","managerId":"u5","status":"active","lastLogin":"","center":"太原分中心","dept1":"太原业务运营部","dept2":"太原客服管理","position":"高级客服专员","level":"高级"},
+    {"id":"u4","name":"王丽华","username":"wanglihua","password":"123456","role":"master","team":"服务二组","managerId":"u5","status":"active","lastLogin":"","center":"太原分中心","dept1":"太原业务运营部","dept2":"太原客服管理","position":"高级客服专员","level":"高级"},
+    {"id":"u5","name":"刘霞","username":"liuxia","password":"123456","role":"manager","team":"太原客服管理","status":"active","lastLogin":"","center":"太原分中心","dept1":"太原业务运营部","dept2":"太原客服管理","position":"客服主管","level":"主管"},
+    {"id":"u6","name":"陈思远","username":"chensiyuan","password":"123456","role":"trainee","team":"电销一组","masterId":"u7","managerId":"u8","status":"active","lastLogin":"","center":"太原分中心","dept1":"太原业务运营部","dept2":"太原电销管理","position":"电销专员","level":"专员"},
+    {"id":"u7","name":"张伟","username":"zhangwei","password":"123456","role":"master","team":"电销一组","managerId":"u8","status":"active","lastLogin":"","center":"太原分中心","dept1":"太原业务运营部","dept2":"太原电销管理","position":"高级电销专员","level":"高级"},
+    {"id":"u8","name":"赵明","username":"zhaoming","password":"123456","role":"manager","team":"太原电销管理","status":"active","lastLogin":"","center":"太原分中心","dept1":"太原业务运营部","dept2":"太原电销管理","position":"电销主管","level":"主管"},
+    {"id":"u9","name":"小李","username":"xiaoli","password":"123456","role":"trainer","team":"培训","status":"active","lastLogin":"","center":"太原分中心","dept1":"太原综合管理部","dept2":"培训人才发展","position":"培训专员","level":"专员"},
+    {"id":"u10","name":"孙丽","username":"sunli","password":"123456","role":"candidate","team":"服务一组","status":"active","lastLogin":"","center":"太原分中心","dept1":"太原业务运营部","dept2":"太原客服管理","position":"客服专员","level":"专员"}
+  ],
+  "trainees": [
+    {"id":"t1","name":"房航宇","team":"服务一组","mentor":"李建国","supervisor":"刘霞","joinDate":"2026-06-10","score":0,"status":"在训","week":1,"center":"太原分中心","dept1":"太原业务运营部","dept2":"太原客服管理","position":"客服专员","level":"专员","f01Signed":true},
+    {"id":"t2","name":"赵晓峰","team":"服务二组","mentor":"王丽华","supervisor":"刘霞","joinDate":"2026-06-10","score":0,"status":"在训","week":1,"center":"太原分中心","dept1":"太原业务运营部","dept2":"太原客服管理","position":"客服专员","level":"专员","f01Signed":true},
+    {"id":"t3","name":"陈思远","team":"电销一组","mentor":"张伟","supervisor":"赵明","joinDate":"2026-06-10","score":0,"status":"在训","week":1,"center":"太原分中心","dept1":"太原业务运营部","dept2":"太原电销管理","position":"电销专员","level":"专员","f01Signed":true}
+  ],
+  "sessions": [
+    {"id":"s1","traineeName":"房航宇","masterName":"李建国","startDate":"2026-06-10","status":"active","unlocked":["F01","F02","F03","F04","F05","F06","F07"],"cycleCounts":{"F04":3,"F05":2,"F06":1}},
+    {"id":"s2","traineeName":"赵晓峰","masterName":"王丽华","startDate":"2026-06-10","status":"active","unlocked":["F01","F02","F03","F04","F05","F06","F07"],"cycleCounts":{"F04":2,"F05":1}},
+    {"id":"s3","traineeName":"陈思远","masterName":"张伟","startDate":"2026-06-10","status":"active","unlocked":["F01","F02","F03","F04","F05","F06","F07"],"cycleCounts":{"F04":1}}
+  ],
+  "records": [
+    {"id":"r_f01_1","code":"F01","name":"带教协议书","traineeId":"t1","traineeName":"房航宇","submitterName":"房航宇","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原客服管理","submitterPosition":"客服专员","submitterLevel":"专员","sessionId":"s1","status":"已完成","data":{"master":"李建国","supervisor":"刘霞","startDate":"2026-06-10","endDate":"2026-07-10","sign1":true,"sign2":true,"sign3":true},"wfStep":"completed","wfRejectStep":"","reviewer":"刘霞","reviewTime":"2026-06-11T10:00:00","reviewComment":"同意","reviewLogs":[{"action":"approve","step":"manager","stepLabel":"主管审批","reviewer":"刘霞","reviewTime":"2026-06-11T10:00:00","comment":"同意"},{"action":"approve","step":"master","stepLabel":"师傅审批","reviewer":"李建国","reviewTime":"2026-06-10T14:00:00","comment":"同意"},{"action":"approve","step":"trainee","stepLabel":"徒弟填写","reviewer":"房航宇","reviewTime":"2026-06-10T09:00:00","comment":""}],"submitTime":"2026-06-10T09:00:00"},
+
+    {"id":"r_f01_2","code":"F01","name":"带教协议书","traineeId":"t2","traineeName":"赵晓峰","submitterName":"赵晓峰","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原客服管理","submitterPosition":"客服专员","submitterLevel":"专员","sessionId":"s2","status":"已完成","data":{"master":"王丽华","supervisor":"刘霞","startDate":"2026-06-10","endDate":"2026-07-10","sign1":true,"sign2":true,"sign3":true},"wfStep":"completed","reviewer":"刘霞","reviewTime":"2026-06-11T11:00:00","reviewComment":"","reviewLogs":[],"submitTime":"2026-06-10T09:30:00"},
+
+    {"id":"r_f01_3","code":"F01","name":"带教协议书","traineeId":"t3","traineeName":"陈思远","submitterName":"陈思远","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原电销管理","submitterPosition":"电销专员","submitterLevel":"专员","sessionId":"s3","status":"已完成","data":{"master":"张伟","supervisor":"赵明","startDate":"2026-06-10","endDate":"2026-07-10","sign1":true,"sign2":true,"sign3":true},"wfStep":"completed","reviewer":"赵明","reviewTime":"2026-06-11T14:00:00","reviewComment":"","reviewLogs":[],"submitTime":"2026-06-10T10:00:00"},
+
+    {"id":"r_f02_1","code":"F02","name":"学习考核评分","traineeId":"t1","traineeName":"房航宇","submitterName":"李建国","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原客服管理","sessionId":"s1","status":"已完成","data":{"f02Mentor":"李建国","total":85.5},"wfStep":"completed","reviewer":"小李","reviewTime":"2026-06-15T16:00:00","reviewComment":"","reviewLogs":[],"submitTime":"2026-06-12T09:00:00"},
+
+    {"id":"r_f03_1","code":"F03","name":"带教过程评估","traineeId":"t1","traineeName":"房航宇","submitterName":"李建国","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原客服管理","sessionId":"s1","status":"已审核","data":{"dimension1":18,"dimension2":17,"dimension3":16,"total":51,"comment":"第一阶段表现良好"},"wfStep":"","reviewer":"系统管理员","reviewTime":"2026-06-14T10:00:00","reviewComment":"","reviewLogs":[],"submitTime":"2026-06-13T09:00:00"},
+
+    {"id":"r_f04_1","code":"F04","name":"话术演练","traineeId":"t1","traineeName":"房航宇","submitterName":"房航宇","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原客服管理","sessionId":"s1","status":"已审核","data":{"scenario":"产品介绍","score":88,"feedback":"话术流畅"},"wfStep":"","reviewer":"系统自动审核","reviewTime":"2026-06-12T15:00:00","reviewComment":"","reviewLogs":[],"submitTime":"2026-06-12T14:00:00"},
+
+    {"id":"r_f04_2","code":"F04","name":"话术演练","traineeId":"t1","traineeName":"房航宇","submitterName":"房航宇","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原客服管理","sessionId":"s1","status":"已审核","data":{"scenario":"异议处理","score":82,"feedback":"需加强异议应对"},"wfStep":"","reviewer":"系统自动审核","reviewTime":"2026-06-13T15:00:00","reviewComment":"","reviewLogs":[],"submitTime":"2026-06-13T14:00:00"},
+
+    {"id":"r_f05_1","code":"F05","name":"周带教复盘","traineeId":"t1","traineeName":"房航宇","submitterName":"李建国","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原客服管理","sessionId":"s1","status":"已审核","data":{"week":"第1周","progress":"已掌握M1话术","improvement":"异议处理语速需放慢"},"wfStep":"","reviewer":"系统管理员","reviewTime":"2026-06-14T16:00:00","reviewComment":"","reviewLogs":[],"submitTime":"2026-06-14T15:00:00"},
+
+    {"id":"r_f06_1","code":"F06","name":"新人周心得","traineeId":"t1","traineeName":"房航宇","submitterName":"房航宇","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原客服管理","sessionId":"s1","status":"已审核","data":{"week":"第1周","收获":"掌握了基础话术","困难":"复杂产品讲解不够自信","下周目标":"完成3次独立话术演练"},"wfStep":"","reviewer":"系统自动审核","reviewTime":"2026-06-14T18:00:00","reviewComment":"","reviewLogs":[],"submitTime":"2026-06-14T17:00:00"},
+
+    {"id":"r_f07_1","code":"F07","name":"录音心得","traineeId":"t1","traineeName":"房航宇","submitterName":"房航宇","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原客服管理","sessionId":"s1","status":"已审核","data":{"audioId":"2026-06-13-001","goodPoints":"开场白自然","improvements":"异议处理时语速过快","practice":"已练习5遍"},"wfStep":"","reviewer":"系统自动审核","reviewTime":"2026-06-13T19:00:00","reviewComment":"","reviewLogs":[],"submitTime":"2026-06-13T18:00:00"},
+
+    {"id":"r_f08_1","code":"F08","name":"话术评分卡","traineeId":"t1","traineeName":"房航宇","submitterName":"李建国","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原客服管理","sessionId":"s1","status":"待审核","data":{"fluency":22,"productKnowledge":23,"objectionHandling":20,"compliance":24,"total":89},"wfStep":"","reviewer":"小李","reviewTime":null,"reviewComment":"","reviewLogs":[],"submitTime":"2026-06-15T09:00:00"},
+
+    {"id":"r_f09_1","code":"F09","name":"徒弟评师傅","traineeId":"t1","traineeName":"房航宇","submitterName":"房航宇","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原客服管理","sessionId":"s1","status":"待审核","data":{"enthusiasm":9,"professionalism":8,"patience":9,"comment":"师傅非常负责"},"wfStep":"","reviewer":"小李","reviewTime":null,"reviewComment":"","reviewLogs":[],"submitTime":"2026-06-15T10:00:00"},
+
+    {"id":"r_f10_1","code":"F10","name":"主管评师傅","traineeId":"t1","traineeName":"房航宇","submitterName":"刘霞","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原客服管理","sessionId":"s1","status":"待审核","data":{"completion":9,"growth":8,"compliance":9,"comment":"带教效果良好"},"wfStep":"","reviewer":"小李","reviewTime":null,"reviewComment":"","reviewLogs":[],"submitTime":"2026-06-15T11:00:00"},
+
+    {"id":"r_f11_1","code":"F11","name":"师傅资格认证","traineeId":"","traineeName":"孙丽","submitterName":"孙丽","submitterCenter":"太原分中心","submitterDept1":"太原业务运营部","submitterDept2":"太原客服管理","sessionId":"","status":"已审核","data":{"level":"中级","months":6,"traineeCount":3,"selfAssessment":"带教经验丰富"},"wfStep":"","reviewer":"系统自动审核","reviewTime":"2026-06-10T12:00:00","reviewComment":"","reviewLogs":[],"submitTime":"2026-06-10T11:00:00"},
+
+    {"id":"r_f12_1","code":"F12","name":"带教激励核算","traineeId":"","traineeName":"","submitterName":"小李","submitterCenter":"太原分中心","submitterDept1":"太原综合管理部","submitterDept2":"培训人才发展","sessionId":"","status":"待审核","data":{"month":"2026-06","mentorCount":2,"qualifiedCount":2,"total":"¥1200"},"wfStep":"","reviewer":"小李","reviewTime":null,"reviewComment":"","reviewLogs":[],"submitTime":"2026-06-15T14:00:00"},
+
+    {"id":"r_f13_1","code":"F13","name":"60天对标报告","traineeId":"t1","traineeName":"房航宇","submitterName":"小李","submitterCenter":"太原分中心","submitterDept1":"太原综合管理部","submitterDept2":"培训人才发展","sessionId":"s1","status":"待审核","data":{"joinDate":"2026-06-10","performance":"完成目标业绩的85%","capability":"话术从60分提升至85分","assessment":"合格"},"wfStep":"","reviewer":"小李","reviewTime":null,"reviewComment":"","reviewLogs":[],"submitTime":"2026-06-15T15:00:00"},
+
+    {"id":"r_f14_1","code":"F14","name":"汇总台账","traineeId":"","traineeName":"","submitterName":"小李","submitterCenter":"太原分中心","submitterDept1":"太原综合管理部","submitterDept2":"培训人才发展","sessionId":"","status":"待审核","data":{"period":"2026年6月","batch":"2026春招第一批","inTraining":3,"graduated":0,"avgScore":"--"},"wfStep":"","reviewer":"小李","reviewTime":null,"reviewComment":"","reviewLogs":[],"submitTime":"2026-06-15T16:00:00"}
+  ]
+}
