@@ -3010,8 +3010,8 @@ function loadDataSafe() {
 
 function persistDB(DB) {
   try {
-    // 优先: API 适配器（支持多人协作）
-    if (window.apiAdapter && window.apiAdapter.isAvailable) {
+    // 优先: API 适配器（支持多人协作）— 仅登录后同步
+    if (window.apiAdapter && window.apiAdapter.isAvailable && currentUser) {
       window.apiAdapter.saveDB(DB).catch(e => {
         console.warn('[persistDB] API保存失败，回退到localStorage:', e);
         _persistToLocal(DB);
@@ -3038,6 +3038,8 @@ function _persistToLocal(DB) {
 // ── API → localStorage 同步（启动时调用）──────────────────
 async function syncFromApi() {
   if (!window.apiAdapter || !window.apiAdapter.isAvailable) return false;
+  // 未登录时不同步
+  if (!currentUser) return false;
   try {
     const apiData = await window.apiAdapter.loadDB();
     if (apiData && apiData.users) {
