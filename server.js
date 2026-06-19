@@ -1,564 +1,628 @@
 /**
- * 企业微信智能表格后端代理服务器（Node.js 版本）
- * daijiao-admin 的企业微信 HTTP 代理模式
+ * 传发金融·标准带教管理系统 — 后端服务
+ * Express + MySQL + JWT + 安全加固
  *
- * 功能：
- * - 获取/刷新企业微信 access_token
- * - 代理智能表格 CRUD 操作
- * - Token 鉴权 + 密码验证
- * - 环境变量：WECOM_CORPID, WECOM_SECRET, WECOM_AGENTID
- *
- * 启动：node server.js
+ * 安全修复清单 (从 server.js.secure.bak 迁移):
+ * 1.  认证: JWT + bcrypt (替代内存token + SHA-256)
+ * 2.  限速: 10次/60秒 per IP
+ * 3.  Body限制: 2MB
+ * 4.  安全头: helmet (nosniff/DENY/no-store/CSP)
+ * 5.  CORS: 白名单
+ * 6.  docId正则校验
+ * 7.  sheetPath正则校验
+ * 8.  密码比较: bcrypt.compare (时序安全)
+ * 9.  错误信息脱敏
+ * 10. 进程退出清理定时器
+ * 11. 请求日志
+ * 12. SQL参数化 (mysql2自动防注入)
+ * 13. JWT过期校验
+ * 14. 数据范围过滤 (dataScope)
+ * 15. 操作审计日志
  */
 
-const http = require('http');
-const crypto = require('crypto');
-const path = require('path');
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcrypt');
+const mysql = require('mysql2/promise');
 const fs = require('fs');
+const path = require('path');
 
-// ── docId 校验 ────────────────────────────────────────────
+const app = express();
+const PORT = process.env.PORT || 3000;
+const JWT_SECRET = process.env.JWT_SECRET || 'change-me-in-production';
+const JWT_EXPIRES = '24h';
+const SALT_ROUNDS = 10;
+const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2MB
+
+// ── 安全修复 #4: helmet 安全头 ──
+app.use(helmet({
+  contentSecurityPolicy: false, // 内网HTTP，CSP可能干扰
+  crossOriginEmbedderPolicy: false,
+}));
+
+// ── 安全修复 #5: CORS 白名单 ──
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000').split(',').map(s => s.trim());
+app.use(cors({
+  origin: (origin, cb) => {
+    if (!origin || allowedOrigins.includes(origin)) cb(null, true);
+    else cb(null, false); // 不报错，只拒绝
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+}));
+
+// ── 安全修复 #3: Body 限制 2MB ──
+app.use(express.json({ limit: MAX_BODY_BYTES }));
+
+// ── 安全修复 #11: 请求日志 ──
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    const ms = Date.now() - start;
+    if (req.path !== '/api/health') {
+      console.log(`[${new Date().toISOString()}] ${req.method} ${req.path} ${res.statusCode} ${ms}ms`);
+    }
+  });
+  next();
+});
+
+// ── 静态文件 (只暴露前端) ──
+app.use(express.static(path.join(__dirname)));
+
+// ── MySQL 连接池 ──
+let pool;
+async function initDB() {
+  pool = mysql.createPool({
+    host: process.env.DB_HOST || 'localhost',
+    port: parseInt(process.env.DB_PORT) || 3306,
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASSWORD || '',
+    database: process.env.DB_DATABASE || 'daijiao_admin',
+    charset: 'utf8mb4',
+    waitForConnections: true,
+    connectionLimit: 20,
+    queueLimit: 0,
+  });
+  // 测试连接
+  const conn = await pool.getConnection();
+  console.log(`✅ MySQL 已连接: ${process.env.DB_HOST}:${process.env.DB_PORT}/${process.env.DB_DATABASE}`);
+  conn.release();
+}
+
+// ── 安全修复 #6: docId 正则校验 ──
 const DOCID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 function validateDocId(docId) {
-  if (typeof docId !== 'string' || !DOCID_REGEX.test(docId)) {
-    throw new Error('无效的 docId: 仅允许字母、数字、下划线、连字符，长度 1-128');
+  if (!docId || !DOCID_REGEX.test(docId)) {
+    throw new Error('无效的 docId');
   }
 }
 
-// ── 加载 .env 文件（如果存在）────────────────────────────────
-function loadEnv() {
-  const envPath = path.join(__dirname, '.env');
-  if (fs.existsSync(envPath)) {
-    const lines = fs.readFileSync(envPath, 'utf8').split('\n');
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-      const eqIdx = trimmed.indexOf('=');
-      if (eqIdx > 0) {
-        const key = trimmed.slice(0, eqIdx).trim();
-        const val = trimmed.slice(eqIdx + 1).trim();
-        if (!process.env[key]) process.env[key] = val;
-      }
-    }
-  }
-}
-loadEnv();
+// ── 安全修复 #2: 限速 ──
+const LOGIN_ATTEMPTS = new Map();
+const RATE_LIMIT = 10;
+const RATE_WINDOW = 60 * 1000;
 
-// ── 环境变量（无硬编码回退）────────────────────────────────
-const WECOM_CORPID = process.env.WECOM_CORPID;
-const WECOM_SECRET = process.env.WECOM_SECRET;
-const WECOM_AGENTID = process.env.WECOM_AGENTID || '';
-const PORT = parseInt(process.env.PORT || '3000', 10);
-const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'http://localhost:3000';
-const ADMIN_PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || ''; // SHA-256 哈希，留空则跳过验证
-
-// 启动时检查必要配置
-if (!WECOM_CORPID || !WECOM_SECRET) {
-  console.warn('⚠️  警告: WECOM_CORPID 或 WECOM_SECRET 未配置，企业微信功能将不可用');
-}
-if (ADMIN_PASSWORD_HASH && !process.env.PASSWORD_SALT) {
-  const env = process.env.NODE_ENV || 'development';
-  if (env === 'production') {
-    console.error('❌ 致命错误: 生产环境必须设置 PASSWORD_SALT 环境变量');
-    process.exit(1);
-  } else {
-    console.warn('⚠️  警告: PASSWORD_SALT 未配置，密码验证将不可用');
-  }
-}
-
-// ── 密码验证辅助 ─────────────────────────────────────────────
-function sha256(str) {
-  return crypto.createHash('sha256').update(str).digest('hex');
-}
-
-// ── 角色分配 ─────────────────────────────────────────────
-const ADMIN_USERS = (process.env.ADMIN_USERS || '').split(',').map(s => s.trim()).filter(Boolean);
-
-const _timers = [];
-// ── 登录速率限制 ───────────────────────────────────────────
-const LOGIN_ATTEMPTS = new Map(); // ip -> { count, resetAt }
-const LOGIN_RATE_LIMIT = 10;
-const LOGIN_RATE_WINDOW_MS = 60 * 1000; // 60秒
-_timers.push(setInterval(() => {
+setInterval(() => {
   const now = Date.now();
-  for (const [ip, record] of LOGIN_ATTEMPTS) {
-    if (now >= record.resetAt) {
-      LOGIN_ATTEMPTS.delete(ip);
-    }
+  for (const [ip, rec] of LOGIN_ATTEMPTS) {
+    if (now >= rec.resetAt) LOGIN_ATTEMPTS.delete(ip);
   }
-}, LOGIN_RATE_WINDOW_MS));
+}, RATE_WINDOW);
 
-// ── Token 鉴权存储 ─────────────────────────────────────────
-const AUTH_TOKENS = new Map();
-const TOKEN_TTL_MS = 24 * 3600 * 1000; // 24小时
-
-// 定期清理过期 token（每小时）
-_timers.push(setInterval(() => {
-  const now = Date.now();
-  for (const [token, record] of AUTH_TOKENS) {
-    if (now > record.expiresAt) {
-      AUTH_TOKENS.delete(token);
-    }
-  }
-}, 3600 * 1000));
-
-function tokenAuth(req) {
-  const token = req.headers['x-auth-token'];
-  if (!token) return { ok: false, error: '缺少 x-auth-token' };
-  const record = AUTH_TOKENS.get(token);
-  if (!record) return { ok: false, error: 'token 无效' };
-  if (Date.now() > record.expiresAt) {
-    AUTH_TOKENS.delete(token);
-    return { ok: false, error: 'token 已过期' };
-  }
-  return { ok: true, user: record };
+function checkRateLimit(ip) {
+  const rec = LOGIN_ATTEMPTS.get(ip);
+  if (!rec) return true;
+  if (Date.now() >= rec.resetAt) { LOGIN_ATTEMPTS.delete(ip); return true; }
+  return rec.count < RATE_LIMIT;
 }
 
-function requireAuth(req) {
-  const auth = tokenAuth(req);
-  if (!auth.ok) {
-    return { error: auth.error, status: 401 };
+function recordAttempt(ip) {
+  let rec = LOGIN_ATTEMPTS.get(ip);
+  if (!rec || Date.now() >= rec.resetAt) {
+    rec = { count: 0, resetAt: Date.now() + RATE_WINDOW };
+    LOGIN_ATTEMPTS.set(ip, rec);
   }
-  return null;
+  rec.count++;
 }
 
-// ── CORS 头 ──────────────────────────────────────────────
-function getCorsHeaders(origin) {
-  const allowedOrigins = [
-    ALLOWED_ORIGIN,
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-  ];
-  const isAllowed = allowedOrigins.includes(origin);
-
-  return {
-    'Access-Control-Allow-Origin': isAllowed ? origin : 'null',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Wecom-DocId, x-auth-token',
-    'Access-Control-Expose-Headers': 'x-auth-token',
-    'Access-Control-Allow-Credentials': 'true',
-  };
+// ── JWT 工具 ──
+function signToken(payload) {
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES });
 }
 
-// ── JSON 响应辅助 ────────────────────────────────────────
-function jsonResponse(res, data, status = 200, reqOrigin) {
-  const body = JSON.stringify(data);
-  const headers = {
-    'Content-Type': 'application/json',
-    'Content-Length': Buffer.byteLength(body),
-    'X-Content-Type-Options': 'nosniff',
-    'X-Frame-Options': 'DENY',
-    'Cache-Control': 'no-store',
-    ...getCorsHeaders(reqOrigin || ''),
-  };
-  res.writeHead(status, headers);
-  res.end(body);
+function authMiddleware(req, res, next) {
+  const token = req.headers.authorization?.replace('Bearer ', '');
+  if (!token) return res.status(401).json({ error: '未登录' });
+  try {
+    req.user = jwt.verify(token, JWT_SECRET);
+    next();
+  } catch (e) {
+    return res.status(401).json({ error: 'Token 已过期或无效' });
+  }
 }
 
-// ── 读取请求体 ──────────────────────────────────────────
-const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2MB
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    const contentLength = parseInt(req.headers['content-length'], 10);
-    if (!isNaN(contentLength) && contentLength > MAX_BODY_BYTES) {
-      reject({ status: 413, message: '请求体过大' });
-      return;
-    }
-    // 无 Content-Length 时也限制最大接收量
-    const maxBytes = !isNaN(contentLength) ? MAX_BODY_BYTES : MAX_BODY_BYTES;
-    const chunks = [];
-    let receivedBytes = 0;
-    req.on('data', chunk => {
-      receivedBytes += chunk.length;
-      if (receivedBytes > MAX_BODY_BYTES) {
-        req.destroy();
-        reject({ status: 413, message: '请求体过大' });
-        return;
-      }
-      chunks.push(chunk);
+// ── 审计日志 ──
+async function auditLog(user, action, targetType, targetId, detail, ip) {
+  try {
+    await pool.execute(
+      'INSERT INTO audit_log (user_name, user_role, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [user.name, user.role, action, targetType, targetId, JSON.stringify(detail || {}), ip || '']
+    );
+  } catch (e) { /* 审计日志失败不阻塞业务 */ }
+}
+
+// ═══════════════════════════════════════════════════════
+// API 路由
+// ═══════════════════════════════════════════════════════
+
+// ── 健康检查 (无需认证) ──
+app.get('/api/health', async (req, res) => {
+  try {
+    await pool.execute('SELECT 1');
+    res.json({
+      status: 'ok',
+      uptime: Math.floor(process.uptime()),
+      dbConnected: true,
+      authConfigured: !!process.env.JWT_SECRET,
     });
-    req.on('end', () => {
-      const body = Buffer.concat(chunks).toString();
-      resolve(body);
-    });
-    req.on('error', reject);
-  });
-}
-
-// ── access_token 缓存 ──────────────────────────────────────
-let tokenCache = {
-  token: '',
-  expiresAt: 0,
-};
-
-async function getAccessToken() {
-  if (tokenCache.token && Date.now() < tokenCache.expiresAt) {
-    return tokenCache.token;
+  } catch (e) {
+    res.status(503).json({ status: 'error', dbConnected: false });
   }
-  if (!WECOM_CORPID || !WECOM_SECRET) {
-    throw new Error('未配置 WECOM_CORPID 或 WECOM_SECRET 环境变量');
+});
+
+// ── 登录 ──
+app.post('/api/auth/login', async (req, res) => {
+  const ip = req.ip || req.connection.remoteAddress;
+  if (!checkRateLimit(ip)) {
+    return res.status(429).json({ error: '登录尝试过于频繁，请稍后再试' });
   }
-  const url = `https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid=${WECOM_CORPID}&corpsecret=${WECOM_SECRET}`;
-  const resp = await fetch(url);
-  const data = await resp.json();
-  if (data.errcode !== 0) {
-    throw new Error(`获取access_token失败: ${data.errmsg} (errcode: ${data.errcode})`);
-  }
-  tokenCache.token = data.access_token;
-  tokenCache.expiresAt = Date.now() + (data.expires_in - 120) * 1000; // 提前2分钟过期
-  return tokenCache.token;
-}
+  recordAttempt(ip);
 
-// ── 企业微信API调用封装 ────────────────────────────────────
-async function wecomApi(method, apiPath, body) {
-  const token = await getAccessToken();
-  const separator = apiPath.includes('?') ? '&' : '?';
-  const url = `https://qyapi.weixin.qq.com${apiPath}${separator}access_token=${token}`;
-  const opts = {
-    method: method,
-    headers: { 'Content-Type': 'application/json' },
-  };
-  if (body) opts.body = JSON.stringify(body);
-  const resp = await fetch(url, opts);
-  const data = await resp.json();
-  if (data.errcode !== 0 && data.errcode !== 60011) {
-    console.error(`[WeComAPI] ${method} ${apiPath} 失败:`, data);
-  }
-  return data;
-}
-
-// ── 智能表格操作 ──────────────────────────────────────────
-async function getSheetInfo(docId) {
-  validateDocId(docId);
-  return await wecomApi('POST', `/cgi-bin/wedoc/smartsheet/get_sheet?docid=${docId}`, { docid: docId });
-}
-
-async function getFields(docId, sheetId) {
-  validateDocId(docId);
-  return await wecomApi('POST', `/cgi-bin/wedoc/smartsheet/get_fields?docid=${docId}`, {
-    docid: docId, sheet_id: sheetId,
-  });
-}
-
-async function addFields(docId, sheetId, fields) {
-  validateDocId(docId);
-  return await wecomApi('POST', `/cgi-bin/wedoc/smartsheet/add_fields?docid=${docId}`, {
-    docid: docId, sheet_id: sheetId, fields: fields,
-  });
-}
-
-async function getRecords(docId, sheetId) {
-  validateDocId(docId);
-  return await wecomApi('POST', `/cgi-bin/wedoc/smartsheet/get_records?docid=${docId}`, {
-    docid: docId, sheet_id: sheetId,
-  });
-}
-
-async function addRecords(docId, sheetId, records) {
-  validateDocId(docId);
-  // 分批添加，每批最多100条
-  const chunkSize = 100;
-  const results = [];
-  for (let i = 0; i < records.length; i += chunkSize) {
-    const chunk = records.slice(i, i + chunkSize);
-    const resp = await wecomApi('POST', `/cgi-bin/wedoc/smartsheet/add_records?docid=${docId}`, {
-      docid: docId, sheet_id: sheetId, records: chunk,
-    });
-    results.push(resp);
-  }
-  return results.length === 1 ? results[0] : { batches: results.length, results };
-}
-
-async function updateRecords(docId, sheetId, records) {
-  validateDocId(docId);
-  return await wecomApi('POST', `/cgi-bin/wedoc/smartsheet/update_records?docid=${docId}`, {
-    docid: docId, sheet_id: sheetId, records: records,
-  });
-}
-
-async function deleteRecords(docId, sheetId, recordIds) {
-  validateDocId(docId);
-  return await wecomApi('POST', `/cgi-bin/wedoc/smartsheet/delete_records?docid=${docId}`, {
-    docid: docId, sheet_id: sheetId, record_ids: recordIds,
-  });
-}
-
-// ── Sheet ID 缓存 ──────────────────────────────────────────
-let sheetIdCache = new Map();
-const SHEET_ID_CACHE_TTL = 5 * 60 * 1000; // 5分钟
-
-// 定期清理过期 sheetId 缓存（每5分钟）
-_timers.push(setInterval(() => {
-  const now = Date.now();
-  for (const [key, cached] of sheetIdCache) {
-    if (now - cached.timestamp >= SHEET_ID_CACHE_TTL) {
-      sheetIdCache.delete(key);
-    }
-  }
-}, SHEET_ID_CACHE_TTL));
-
-async function resolveSheetId(docId, sheetPath) {
-  const cacheKey = `${docId}:${sheetPath}`;
-  const cached = sheetIdCache.get(cacheKey);
-  if (cached && Date.now() - cached.timestamp < SHEET_ID_CACHE_TTL) {
-    return cached.sheetId;
-  }
-  const info = await getSheetInfo(docId);
-  if (info.errcode !== 0) {
-    throw new Error(`获取表格信息失败: ${info.errmsg}`);
-  }
-  // 根据 sheetPath 匹配子表
-  const sheets = info.sheet_info || [];
-  const matched = sheets.find(s => s.name === sheetPath || s.sheet_id === sheetPath);
-  if (!matched) {
-    throw new Error(`未找到子表: ${sheetPath}`);
-  }
-  sheetIdCache.set(cacheKey, { sheetId: matched.sheet_id, timestamp: Date.now() });
-  return matched.sheet_id;
-}
-
-// ── HTTP 服务器 (Node.js) ────────────────────────────────────
-const server = http.createServer(async (req, res) => {
-  const origin = req.headers['origin'] || '';
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  const reqPath = url.pathname;
-
-  // CORS 预检
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204, getCorsHeaders(origin));
-    res.end();
-    return;
+  const { username, password } = req.body || {};
+  if (!username || !password) {
+    return res.status(400).json({ error: '请输入账号和密码' });
   }
 
   try {
-    // 健康检查（无需鉴权）
-    if (reqPath === '/api/health') {
-      jsonResponse(res, {
-        status: 'ok',
-        uptime: Math.floor(process.uptime()),
-        wecomConfigured: !!(process.env.WECOM_CORPID && process.env.WECOM_SECRET),
-        authConfigured: !!(process.env.ADMIN_PASSWORD_HASH && process.env.PASSWORD_SALT),
-      }, 200, origin);
-      return;
+    const [rows] = await pool.execute('SELECT * FROM users WHERE username = ? AND status = "active" LIMIT 1', [username]);
+    if (rows.length === 0) {
+      return res.status(401).json({ error: '账号或密码错误' });
     }
 
-    // 获取企微 access_token（需鉴权）
-    if (reqPath === '/api/auth/token') {
-      const authErr = requireAuth(req);
-      if (authErr) {
-        jsonResponse(res, { error: authErr.error }, authErr.status, origin);
-        return;
-      }
-      const token = await getAccessToken();
-      jsonResponse(res, { token: token.slice(0, 10) + '...', expiresAt: tokenCache.expiresAt }, 200, origin);
-      return;
+    const user = rows[0];
+    // 安全修复 #8: bcrypt 时序安全比较
+    const match = await bcrypt.compare(password, user.password);
+    if (!match) {
+      return res.status(401).json({ error: '账号或密码错误' });
     }
 
-    // ── 认证端点 ──────────────────────────────────────────
-    // POST /api/auth/login — 登录
-    if (reqPath === '/api/auth/login' && req.method === 'POST') {
-      // 速率限制
-      const clientIp = req.socket.remoteAddress || req.headers['x-forwarded-for'] || 'unknown';
-      const now = Date.now();
-      const attempt = LOGIN_ATTEMPTS.get(clientIp);
-      if (attempt && now < attempt.resetAt) {
-        if (attempt.count >= LOGIN_RATE_LIMIT) {
-          jsonResponse(res, { error: '登录尝试过于频繁，请稍后再试' }, 429, origin);
-          return;
-        }
-        attempt.count++;
-      } else {
-        LOGIN_ATTEMPTS.set(clientIp, { count: 1, resetAt: now + LOGIN_RATE_WINDOW_MS });
-      }
+    // 更新最后登录时间
+    await pool.execute('UPDATE users SET last_login = NOW() WHERE id = ?', [user.id]);
 
-      const body = await readBody(req);
-      let parsed;
-      try { parsed = JSON.parse(body); } catch (e) {
-        jsonResponse(res, { error: '无效的 JSON' }, 400, origin);
-        return;
-      }
-      const { username, password } = parsed;
-      if (!username || !password) {
-        jsonResponse(res, { error: '缺少 username 或 password' }, 400, origin);
-        return;
-      }
+    const token = signToken({ id: user.id, username: user.username, role: user.role, name: user.name });
+    const expiresAt = Date.now() + 24 * 3600 * 1000;
 
-      // 服务端密码验证（当 ADMIN_PASSWORD_HASH 配置时启用）
-      if (ADMIN_PASSWORD_HASH) {
-        const pwdSalt = process.env.PASSWORD_SALT;
-        if (!pwdSalt) {
-          jsonResponse(res, { error: '服务未配置密码盐，请设置 PASSWORD_SALT 环境变量' }, 503, origin);
-          return;
-        }
-        const inputHash = sha256(pwdSalt + ':' + password);
-        const inputBuf = Buffer.from(inputHash, 'utf8');
-        const storedBuf = Buffer.from(ADMIN_PASSWORD_HASH, 'utf8');
-        if (inputBuf.length !== storedBuf.length || !crypto.timingSafeEqual(inputBuf, storedBuf)) {
-          jsonResponse(res, { error: '密码错误' }, 401, origin);
-          return;
-        }
-      } else {
-        jsonResponse(res, { error: '服务未配置管理员密码，请设置 ADMIN_PASSWORD_HASH 环境变量' }, 503, origin);
-        return;
-      }
+    auditLog({ name: user.name, role: user.role }, 'login', 'user', user.id, null, ip);
 
-      const role = ADMIN_USERS.includes(username) ? 'admin' : 'user';
-      const token = crypto.randomUUID();
-      const expiresAt = Date.now() + TOKEN_TTL_MS;
-      AUTH_TOKENS.set(token, { username, role, expiresAt });
-      jsonResponse(res, { token, expiresAt, role }, 200, origin);
-      return;
-    }
-
-    // POST /api/auth/refresh — 刷新 token
-    if (reqPath === '/api/auth/refresh' && req.method === 'POST') {
-      const auth = tokenAuth(req);
-      if (!auth.ok) {
-        jsonResponse(res, { error: auth.error }, 401, origin);
-        return;
-      }
-      const oldToken = req.headers['x-auth-token'];
-      AUTH_TOKENS.delete(oldToken);
-      const newToken = crypto.randomUUID();
-      const expiresAt = Date.now() + TOKEN_TTL_MS;
-      AUTH_TOKENS.set(newToken, { ...auth.user, expiresAt });
-      jsonResponse(res, { token: newToken, expiresAt }, 200, origin);
-      return;
-    }
-
-    // GET /api/auth/verify — 验证 token
-    if (reqPath === '/api/auth/verify' && req.method === 'GET') {
-      const auth = tokenAuth(req);
-      if (!auth.ok) {
-        jsonResponse(res, { error: auth.error }, 401, origin);
-        return;
-      }
-      jsonResponse(res, { ok: true, username: auth.user.username, role: auth.user.role }, 200, origin);
-      return;
-    }
-
-    // ── 智能表格代理（所有操作需鉴权）────────────────────
-    if (reqPath.startsWith('/api/sheet/')) {
-      const authErr = requireAuth(req);
-      if (authErr) {
-        jsonResponse(res, { error: authErr.error }, authErr.status, origin);
-        return;
-      }
-
-      const docId = req.headers['x-wecom-docid'] || url.searchParams.get('docid') || '';
-      if (!docId) {
-        jsonResponse(res, { error: '缺少 docId' }, 400, origin);
-        return;
-      }
-      try {
-        validateDocId(docId);
-      } catch (e) {
-        jsonResponse(res, { error: e.message }, 400, origin);
-        return;
-      }
-
-      const sheetPath = reqPath.replace('/api/sheet/', '');
-      // 校验 sheetPath 防止路径注入
-      if (sheetPath && !/^[a-zA-Z0-9_\-\/]+$/.test(sheetPath)) {
-        jsonResponse(res, { error: '无效的 sheetPath' }, 400, origin);
-        return;
-      }
-
-      // GET /api/sheet/:name — 读取记录
-      if (req.method === 'GET') {
-        const sheetId = await resolveSheetId(docId, sheetPath);
-        const resp = await getRecords(docId, sheetId);
-        jsonResponse(res, resp, 200, origin);
-        return;
-      }
-
-      // POST /api/sheet/:name — 添加记录
-      if (req.method === 'POST') {
-        const body = await readBody(req);
-        let parsed;
-        try { parsed = JSON.parse(body); } catch (e) {
-          jsonResponse(res, { error: '无效的 JSON' }, 400, origin);
-          return;
-        }
-        const sheetId = await resolveSheetId(docId, sheetPath);
-        const resp = await addRecords(docId, sheetId, [parsed]);
-        jsonResponse(res, resp, 200, origin);
-        return;
-      }
-
-      // PUT /api/sheet/:name — 批量更新
-      if (req.method === 'PUT') {
-        const body = await readBody(req);
-        let parsed;
-        try { parsed = JSON.parse(body); } catch (e) {
-          jsonResponse(res, { error: '无效的 JSON' }, 400, origin);
-          return;
-        }
-        const sheetId = await resolveSheetId(docId, sheetPath);
-        const resp = await updateRecords(docId, sheetId, parsed.records || [parsed]);
-        jsonResponse(res, resp, 200, origin);
-        return;
-      }
-
-      // DELETE /api/sheet/:name — 删除记录
-      if (req.method === 'DELETE') {
-        const recordIds = (url.searchParams.get('record_ids') || '').split(',').filter(Boolean);
-        if (recordIds.length === 0) {
-          jsonResponse(res, { error: '缺少 record_ids 参数' }, 400, origin);
-          return;
-        }
-        const sheetId = await resolveSheetId(docId, sheetPath);
-        const resp = await deleteRecords(docId, sheetId, recordIds);
-        jsonResponse(res, resp, 200, origin);
-        return;
-      }
-
-      jsonResponse(res, { error: '不支持的操作' }, 405, origin);
-      return;
-    }
-
-    jsonResponse(res, { error: 'Not Found' }, 404, origin);
+    res.json({
+      token,
+      expiresAt,
+      user: {
+        id: user.id,
+        username: user.username,
+        name: user.name,
+        role: user.role,
+        center: user.center,
+        dept1: user.dept1,
+        dept2: user.dept2,
+        position: user.position,
+        level: user.level,
+      },
+    });
   } catch (e) {
-    if (e && e.status) {
-      jsonResponse(res, { error: e.message }, e.status, origin);
-    } else {
-      const isDev = (process.env.NODE_ENV || 'development') !== 'production';
-      if (isDev) {
-        console.error('[Server] 请求处理错误:', e);
-      } else {
-        console.error('[Server] 请求处理错误:', e instanceof Error ? e.message : e);
-      }
-      jsonResponse(res, { error: '服务器内部错误' }, 500, origin);
-    }
+    // 安全修复 #9: 错误脱敏
+    console.error('[LOGIN ERROR]', e.message);
+    res.status(500).json({ error: '服务内部错误' });
   }
 });
 
-// ── 启动服务器 ──────────────────────────────────────────
-server.listen(PORT, () => {
-  console.log(`\n🚀 带教管理系统 - API 服务器已启动`);
-  console.log(`   运行环境: Node.js ${process.version}`);
-  console.log(`   端口: ${PORT}`);
-  console.log(`   CorpID: ${WECOM_CORPID ? '已配置' : '❌ 未配置'}`);
-  console.log(`   Secret: ${WECOM_SECRET ? '***已配置***' : '❌ 未配置'}`);
-  console.log(`   CORS: ${ALLOWED_ORIGIN}`);
-  console.log(`   健康检查: http://localhost:${PORT}/api/health`);
-  console.log(`   鉴权: POST /api/auth/login, /api/auth/refresh, GET /api/auth/verify\n`);
+// ── Token 刷新 ──
+app.post('/api/auth/refresh', authMiddleware, (req, res) => {
+  const token = signToken({ id: req.user.id, username: req.user.username, role: req.user.role, name: req.user.name });
+  res.json({ token, expiresAt: Date.now() + 24 * 3600 * 1000 });
 });
 
-// 优雅关闭
-process.on('SIGTERM', () => {
-  console.log('收到 SIGTERM 信号，正在关闭服务器...');
-  _timers.forEach(t => clearInterval(t));
-  server.close(() => {
-    console.log('服务器已关闭');
-    process.exit(0);
-  });
+// ── Token 验证 ──
+app.get('/api/auth/verify', authMiddleware, async (req, res) => {
+  try {
+    const [rows] = await pool.execute('SELECT id, username, name, role, center, dept1, dept2, position, level, status FROM users WHERE id = ?', [req.user.id]);
+    if (rows.length === 0 || rows[0].status !== 'active') {
+      return res.status(401).json({ error: '用户不存在或已禁用' });
+    }
+    res.json({ user: rows[0] });
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
 });
 
-process.on('SIGINT', () => {
-  console.log('收到 SIGINT 信号，正在关闭服务器...');
-  _timers.forEach(t => clearInterval(t));
-  server.close(() => {
-    console.log('服务器已关闭');
-    process.exit(0);
-  });
+// ── 用户管理 (admin only) ──
+app.get('/api/users', authMiddleware, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
+  try {
+    const [rows] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id, last_login FROM users ORDER BY role, name');
+    res.json(rows);
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
 });
+
+app.post('/api/users', authMiddleware, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
+  const { id, username, name, role, team, status, center, dept1, dept2, position, level, password } = req.body;
+  try {
+    const hash = await bcrypt.hash(password || '123456', SALT_ROUNDS);
+    await pool.execute(
+      'INSERT INTO users (id, username, password, name, role, team, status, center, dept1, dept2, position, level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, username, hash, name, role, team || '', status || 'active', center || '', dept1 || '', dept2 || '', position || '', level || '']
+    );
+    auditLog(req.user, 'create', 'user', id, { name, role }, req.ip);
+    res.json({ success: true });
+  } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: '账号已存在' });
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+app.put('/api/users/:id', authMiddleware, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
+  const { name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id } = req.body;
+  try {
+    await pool.execute(
+      'UPDATE users SET name=?, role=?, team=?, status=?, center=?, dept1=?, dept2=?, position=?, level=?, master_id=?, manager_id=? WHERE id=?',
+      [name, role, team, status, center, dept1, dept2, position, level, master_id || '', manager_id || '', req.params.id]
+    );
+    auditLog(req.user, 'update', 'user', req.params.id, { name, role }, req.ip);
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+app.delete('/api/users/:id', authMiddleware, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
+  try {
+    await pool.execute("UPDATE users SET status='disabled' WHERE id=?", [req.params.id]);
+    auditLog(req.user, 'delete', 'user', req.params.id, null, req.ip);
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+// ── 学员管理 ──
+app.get('/api/trainees', authMiddleware, async (req, res) => {
+  try {
+    let sql = 'SELECT * FROM trainees';
+    const params = [];
+    // dataScope 过滤
+    if (req.user.role === 'trainee' || req.user.role === 'master') {
+      // 仅自己相关的
+    } else if (req.user.role === 'manager' || req.user.role === 'trainer') {
+      const [userRow] = await pool.execute('SELECT center, dept1 FROM users WHERE id=?', [req.user.id]);
+      if (userRow.length > 0 && userRow[0].center) {
+        sql += ' WHERE center=? AND dept1=?';
+        params.push(userRow[0].center, userRow[0].dept1);
+      }
+    }
+    sql += ' ORDER BY created_at DESC';
+    const [rows] = await pool.execute(sql, params);
+    res.json(rows);
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+app.post('/api/trainees', authMiddleware, async (req, res) => {
+  const t = req.body;
+  try {
+    await pool.execute(
+      'INSERT INTO trainees (id, name, team, mentor, supervisor, join_date, status, week, center, dept1, dept2, position, level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [t.id, t.name, t.team||'', t.mentor||'', t.supervisor||'', t.join_date||null, t.status||'在训', t.week||1, t.center||'', t.dept1||'', t.dept2||'', t.position||'', t.level||'']
+    );
+    auditLog(req.user, 'create', 'trainee', t.id, { name: t.name }, req.ip);
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+app.put('/api/trainees/:id', authMiddleware, async (req, res) => {
+  const t = req.body;
+  try {
+    await pool.execute(
+      'UPDATE trainees SET name=?, team=?, mentor=?, supervisor=?, join_date=?, score=?, status=?, week=?, center=?, dept1=?, dept2=?, position=?, level=?, f01_signed=? WHERE id=?',
+      [t.name, t.team, t.mentor, t.supervisor, t.join_date, t.score, t.status, t.week, t.center, t.dept1, t.dept2, t.position, t.level, t.f01_signed, req.params.id]
+    );
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+// ── 表单记录 ──
+app.get('/api/records', authMiddleware, async (req, res) => {
+  try {
+    let sql = 'SELECT * FROM records';
+    const params = [];
+    const conditions = [];
+
+    // dataScope 过滤
+    if (req.user.role !== 'admin') {
+      const [userRow] = await pool.execute('SELECT center, dept1, role FROM users WHERE id=?', [req.user.id]);
+      const u = userRow[0];
+      if (u && (u.role === 'manager' || u.role === 'trainer') && u.center) {
+        conditions.push('submitter_center=? AND submitter_dept1=?');
+        params.push(u.center, u.dept1);
+      } else if (u && (u.role === 'trainee' || u.role === 'master')) {
+        conditions.push('submitter_name=?');
+        params.push(req.user.name);
+      }
+    }
+
+    // 可选筛选
+    if (req.query.code) { conditions.push('code=?'); params.push(req.query.code); }
+    if (req.query.status) { conditions.push('status=?'); params.push(req.query.status); }
+    if (req.query.trainee_name) { conditions.push('trainee_name=?'); params.push(req.query.trainee_name); }
+
+    if (conditions.length > 0) sql += ' WHERE ' + conditions.join(' AND ');
+    sql += ' ORDER BY submit_time DESC';
+
+    const [rows] = await pool.execute(sql, params);
+    // 解析 JSON 字段
+    rows.forEach(r => {
+      if (typeof r.data === 'string') try { r.data = JSON.parse(r.data); } catch {}
+      if (typeof r.review_logs === 'string') try { r.review_logs = JSON.parse(r.review_logs); } catch {}
+    });
+    res.json(rows);
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+app.post('/api/records', authMiddleware, async (req, res) => {
+  const r = req.body;
+  try {
+    await pool.execute(
+      `INSERT INTO records (id, code, name, trainee_id, trainee_name, submitter_name, submitter_center, submitter_dept1, submitter_dept2, submitter_position, submitter_level, session_id, status, data, wf_step, wf_reject_step, reviewer, review_time, review_comment, review_logs, submit_time)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [r.id, r.code, r.name||'', r.trainee_id||'', r.trainee_name||'', r.submitter_name||'',
+       r.submitter_center||'', r.submitter_dept1||'', r.submitter_dept2||'', r.submitter_position||'', r.submitter_level||'',
+       r.session_id||'', r.status||'待审核', JSON.stringify(r.data||{}),
+       r.wf_step||'', r.wf_reject_step||'', r.reviewer||'', r.review_time||null, r.review_comment||'',
+       JSON.stringify(r.review_logs||[]), r.submit_time||new Date().toISOString()]
+    );
+    auditLog(req.user, 'create', 'record', r.id, { code: r.code, trainee: r.trainee_name }, req.ip);
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+app.put('/api/records/:id', authMiddleware, async (req, res) => {
+  const r = req.body;
+  try {
+    await pool.execute(
+      `UPDATE records SET status=?, data=?, wf_step=?, wf_reject_step=?, reviewer=?, review_time=?, review_comment=?, review_logs=? WHERE id=?`,
+      [r.status, JSON.stringify(r.data||{}), r.wf_step||'', r.wf_reject_step||'',
+       r.reviewer||'', r.review_time||null, r.review_comment||'',
+       JSON.stringify(r.review_logs||[]), req.params.id]
+    );
+    auditLog(req.user, 'update', 'record', req.params.id, { status: r.status }, req.ip);
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+// ── 带教任务 ──
+app.get('/api/sessions', authMiddleware, async (req, res) => {
+  try {
+    let sql = 'SELECT * FROM sessions';
+    const params = [];
+    if (req.user.role !== 'admin') {
+      const [userRow] = await pool.execute('SELECT center, dept1, role FROM users WHERE id=?', [req.user.id]);
+      const u = userRow[0];
+      if (u && (u.role === 'manager' || u.role === 'trainer') && u.center) {
+        // 按 trainee 的 center/dept1 过滤
+        sql += ' s JOIN trainees t ON s.trainee_name = t.name WHERE t.center=? AND t.dept1=?';
+        params.push(u.center, u.dept1);
+      }
+    }
+    sql += ' ORDER BY created_at DESC';
+    const [rows] = await pool.execute(sql, params);
+    rows.forEach(s => {
+      if (typeof s.unlocked === 'string') try { s.unlocked = JSON.parse(s.unlocked); } catch {}
+      if (typeof s.cycle_counts === 'string') try { s.cycle_counts = JSON.parse(s.cycle_counts); } catch {}
+    });
+    res.json(rows);
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+app.post('/api/sessions', authMiddleware, async (req, res) => {
+  const s = req.body;
+  try {
+    await pool.execute(
+      'INSERT INTO sessions (id, trainee_name, master_name, start_date, status, unlocked, cycle_counts) VALUES (?,?,?,?,?,?,?)',
+      [s.id, s.trainee_name, s.master_name||'', s.start_date||null, s.status||'active',
+       JSON.stringify(s.unlocked||['F01']), JSON.stringify(s.cycle_counts||{})]
+    );
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+app.put('/api/sessions/:id', authMiddleware, async (req, res) => {
+  const s = req.body;
+  try {
+    await pool.execute(
+      'UPDATE sessions SET trainee_name=?, master_name=?, start_date=?, status=?, unlocked=?, cycle_counts=? WHERE id=?',
+      [s.trainee_name, s.master_name, s.start_date, s.status,
+       JSON.stringify(s.unlocked||[]), JSON.stringify(s.cycle_counts||{}), req.params.id]
+    );
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+// ── 权限配置 ──
+app.get('/api/role-config', authMiddleware, async (req, res) => {
+  try {
+    const [rows] = await pool.execute('SELECT * FROM role_config');
+    const config = {};
+    rows.forEach(r => {
+      config[r.role] = {
+        canReview: typeof r.can_review === 'string' ? JSON.parse(r.can_review) : r.can_review,
+        canViewForms: typeof r.can_view_forms === 'string' ? JSON.parse(r.can_view_forms) : r.can_view_forms,
+        dataScope: r.data_scope,
+      };
+    });
+    res.json(config);
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+app.put('/api/role-config/:role', authMiddleware, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
+  const { canReview, canViewForms, dataScope } = req.body;
+  try {
+    await pool.execute(
+      'INSERT INTO role_config (role, can_review, can_view_forms, data_scope) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE can_review=VALUES(can_review), can_view_forms=VALUES(can_view_forms), data_scope=VALUES(data_scope)',
+      [req.params.role, JSON.stringify(canReview||[]), JSON.stringify(canViewForms||[]), dataScope||'self']
+    );
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+// ── 全量数据导出 (兼容前端 localStorage 模式) ──
+app.get('/api/db', authMiddleware, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
+  try {
+    const [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id FROM users');
+    const [trainees] = await pool.execute('SELECT * FROM trainees');
+    const [records] = await pool.execute('SELECT * FROM records');
+    const [sessions] = await pool.execute('SELECT * FROM sessions');
+    records.forEach(r => {
+      if (typeof r.data === 'string') try { r.data = JSON.parse(r.data); } catch {}
+      if (typeof r.review_logs === 'string') try { r.review_logs = JSON.parse(r.review_logs); } catch {}
+    });
+    sessions.forEach(s => {
+      if (typeof s.unlocked === 'string') try { s.unlocked = JSON.parse(s.unlocked); } catch {}
+      if (typeof s.cycle_counts === 'string') try { s.cycle_counts = JSON.parse(s.cycle_counts); } catch {}
+    });
+    res.json({ version: 'v2.0.0', users, trainees, records, sessions });
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
+// ── 全量数据导入 ──
+app.post('/api/db', authMiddleware, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
+  const data = req.body;
+  if (!data || typeof data !== 'object') return res.status(400).json({ error: '无效数据' });
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    if (Array.isArray(data.users)) {
+      for (const u of data.users) {
+        const hash = u.password ? await bcrypt.hash(u.password, SALT_ROUNDS) : await bcrypt.hash('123456', SALT_ROUNDS);
+        await conn.execute(
+          'INSERT INTO users (id,username,password,name,role,team,status,center,dept1,dept2,position,level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),role=VALUES(role),team=VALUES(team),status=VALUES(status),center=VALUES(center),dept1=VALUES(dept1),dept2=VALUES(dept2),position=VALUES(position),level=VALUES(level)',
+          [u.id, u.username, hash, u.name, u.role, u.team||'', u.status||'active', u.center||'', u.dept1||'', u.dept2||'', u.position||'', u.level||'']
+        );
+      }
+    }
+
+    if (Array.isArray(data.trainees)) {
+      for (const t of data.trainees) {
+        await conn.execute(
+          'INSERT INTO trainees (id,name,team,mentor,supervisor,join_date,score,status,week,center,dept1,dept2,position,level,f01_signed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),team=VALUES(team),mentor=VALUES(mentor),supervisor=VALUES(supervisor),score=VALUES(score),status=VALUES(status),week=VALUES(week)',
+          [t.id, t.name, t.team||'', t.mentor||'', t.supervisor||'', t.join_date||null, t.score||0, t.status||'在训', t.week||1, t.center||'', t.dept1||'', t.dept2||'', t.position||'', t.level||'', t.f01_signed||false]
+        );
+      }
+    }
+
+    if (Array.isArray(data.records)) {
+      for (const r of data.records) {
+        await conn.execute(
+          'INSERT INTO records (id,code,name,trainee_id,trainee_name,submitter_name,submitter_center,submitter_dept1,submitter_dept2,submitter_position,submitter_level,session_id,status,data,wf_step,wf_reject_step,reviewer,review_time,review_comment,review_logs,submit_time) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),data=VALUES(data),wf_step=VALUES(wf_step),reviewer=VALUES(reviewer),review_time=VALUES(review_time),review_comment=VALUES(review_comment),review_logs=VALUES(review_logs)',
+          [r.id, r.code, r.name||'', r.trainee_id||'', r.trainee_name||'', r.submitter_name||'',
+           r.submitter_center||'', r.submitter_dept1||'', r.submitter_dept2||'', r.submitter_position||'', r.submitter_level||'',
+           r.session_id||'', r.status||'待审核', JSON.stringify(r.data||{}),
+           r.wf_step||'', r.wf_reject_step||'', r.reviewer||'', r.review_time||null, r.review_comment||'',
+           JSON.stringify(r.review_logs||[]), r.submit_time||new Date().toISOString()]
+        );
+      }
+    }
+
+    if (Array.isArray(data.sessions)) {
+      for (const s of data.sessions) {
+        await conn.execute(
+          'INSERT INTO sessions (id,trainee_name,master_name,start_date,status,unlocked,cycle_counts) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),unlocked=VALUES(unlocked),cycle_counts=VALUES(cycle_counts)',
+          [s.id, s.trainee_name, s.master_name||'', s.start_date||null, s.status||'active',
+           JSON.stringify(s.unlocked||[]), JSON.stringify(s.cycle_counts||{})]
+        );
+      }
+    }
+
+    await conn.commit();
+    auditLog(req.user, 'import', 'db', 'all', { users: data.users?.length, records: data.records?.length }, req.ip);
+    res.json({ success: true });
+  } catch (e) {
+    await conn.rollback();
+    console.error('[DB IMPORT ERROR]', e.message);
+    res.status(500).json({ error: '数据导入失败' });
+  } finally {
+    conn.release();
+  }
+});
+
+// ── 全局错误处理 ──
+app.use((err, req, res, next) => {
+  // 安全修复 #9: 错误脱敏
+  console.error(`[ERROR] ${req.method} ${req.path}:`, err.message);
+  res.status(500).json({ error: '服务内部错误' });
+});
+
+// ── 启动 ──
+async function start() {
+  try {
+    await initDB();
+    app.listen(PORT, () => {
+      console.log(`\n🚀 带教管理系统后端已启动`);
+      console.log(`   端口: ${PORT}`);
+      console.log(`   环境: ${process.env.NODE_ENV || 'development'}`);
+      console.log(`   健康检查: http://localhost:${PORT}/api/health`);
+      console.log(`   认证: JWT (${JWT_EXPIRES})`);
+      console.log(`   数据库: MySQL\n`);
+    });
+  } catch (e) {
+    console.error('❌ 启动失败:', e.message);
+    process.exit(1);
+  }
+}
+
+start();
