@@ -6804,8 +6804,8 @@ function renderDashboard() {
 
   // ── 表单完成率（排除未提交/逾期的占位记录）
   const activeRecords = records.filter(r => !['未提交','逾期'].includes(r.status));
-  const total     = activeRecords.length || records.length;
-  const submitted = records.filter(r => ['已提交','已审核','待审核','已完成'].includes(r.status)).length;
+  const total     = activeRecords.length;
+  const submitted = activeRecords.filter(r => ['已提交','已审核','待审核','已完成','待师傅评分','待主管评分','待徒弟评分','待专员汇总'].includes(r.status)).length;
   const rate = total > 0 ? Math.round(submitted/total*100) : 0;
   const formRateEl = document.getElementById('form-rate');
   const formBarEl  = document.getElementById('form-rate-bar');
@@ -7974,6 +7974,9 @@ function resubmitWorkflowRecord(rec, comment) {
   rec.wfStep = rejectStep;
   rec.status = step ? step.status : '待审核';
   rec.wfRejectStep = null;
+  rec.reviewer = ''; // 清除旧审核人，允许新的审核人操作
+  rec.reviewTime = null;
+  rec.reviewComment = '';
 
   rec.reviewLogs = rec.reviewLogs || [];
   rec.reviewLogs.unshift({

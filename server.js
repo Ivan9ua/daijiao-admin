@@ -661,7 +661,7 @@ app.use((err, req, res, next) => {
 async function start() {
   try {
     await initDB();
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
       console.log(`\n🚀 带教管理系统后端已启动`);
       console.log(`   端口: ${PORT}`);
       console.log(`   环境: ${process.env.NODE_ENV || 'development'}`);
@@ -669,6 +669,24 @@ async function start() {
       console.log(`   认证: JWT (${JWT_EXPIRES})`);
       console.log(`   数据库: MySQL\n`);
     });
+
+    // 优雅停机
+    async function shutdown(signal) {
+      console.log(`\n⏹️  收到 ${signal}，正在优雅关闭...`);
+      server.close(async () => {
+        console.log('   HTTP 服务器已关闭');
+        if (pool) {
+          await pool.end().catch(() => {});
+          console.log('   MySQL 连接池已关闭');
+        }
+        process.exit(0);
+      });
+      // 10秒后强制退出
+      setTimeout(() => { process.exit(1); }, 10000);
+    }
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT', () => shutdown('SIGINT'));
+
   } catch (e) {
     console.error('❌ 启动失败:', e.message);
     process.exit(1);

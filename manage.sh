@@ -86,7 +86,9 @@ case "${1:-help}" in
       exit 1
     fi
     # 验证 .env 必填项
-    source .env 2>/dev/null
+    # 安全读取 .env（避免 shell 注入）
+    DB_PASSWORD=$(grep -E '^DB_PASSWORD=' .env 2>/dev/null | cut -d'=' -f2- | tr -d '"' | tr -d "'")
+    JWT_SECRET=$(grep -E '^JWT_SECRET=' .env 2>/dev/null | cut -d'=' -f2- | tr -d '"' | tr -d "'")
     if [ -z "$JWT_SECRET" ] || [ "$JWT_SECRET" = "change-me-in-production" ]; then
       echo "❌ .env 中 JWT_SECRET 未设置或使用了默认值"
       echo "   生成方法: openssl rand -hex 32"
