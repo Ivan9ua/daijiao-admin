@@ -3010,8 +3010,8 @@ function loadDataSafe() {
 
 function persistDB(DB) {
   try {
-    // 优先使用API适配器（支持多人协作）
-    if (window.apiAdapter && window.apiAdapter.mode === 'api') {
+    // 优先: API 适配器（支持多人协作）
+    if (window.apiAdapter && window.apiAdapter.isAvailable) {
       window.apiAdapter.saveDB(DB).catch(e => {
         console.warn('[persistDB] API保存失败，回退到localStorage:', e);
         _persistToLocal(DB);
@@ -3019,12 +3019,8 @@ function persistDB(DB) {
     } else {
       _persistToLocal(DB);
     }
-    // 如果 DataAdapter 已初始化且非本地模式，异步同步到企业微信
-    if (window.dataAdapter && window.dataAdapter.mode !== 'local' && window.dataAdapter.strategy && window.dataAdapter.isOnline) {
-      window.dataAdapter.saveDB(DB).catch(e => {
-        console.warn('[persistDB] 企业微信同步失败:', e);
-      });
-    }
+    // 同时保留 localStorage 作为离线降级
+    _persistToLocal(DB);
     return true;
   } catch (e) {
     toast('保存失败：本地存储空间可能已满，请先导出备份', 'error');
@@ -3037,6 +3033,36 @@ function _persistToLocal(DB) {
   localStorage.setItem('zf_trainees', JSON.stringify(DB.trainees));
   localStorage.setItem('zf_records',  JSON.stringify(DB.records));
   localStorage.setItem('zf_sessions',  JSON.stringify(DB.sessions || DEFAULT_SESSIONS));
+}
+
+// ── API → localStorage 同步（启动时调用）──────────────────
+async function syncFromApi() {
+  if (!window.apiAdapter || !window.apiAdapter.isAvailable) return false;
+  try {
+    const apiData = await window.apiAdapter.loadDB();
+    if (apiData && apiData.users) {
+      // 将 API 数据写入 localStorage（作为离线缓存）
+      localStorage.setItem('zf_users', JSON.stringify(apiData.users || []));
+      localStorage.setItem('zf_trainees', JSON.stringify(apiData.trainees || []));
+      localStorage.setItem('zf_records', JSON.stringify(apiData.records || []));
+      localStorage.setItem('zf_sessions', JSON.stringify(apiData.sessions || []));
+      // 更新内存 DB
+      DB = {
+        version: 'v2.0.0',
+        users: apiData.users || [],
+        trainees: apiData.trainees || [],
+        records: apiData.records || [],
+        sessions: apiData.sessions || [],
+      };
+      _dataCache = DB;
+      _dataCacheTime = Date.now();
+      console.log('[syncFromApi] 数据已同步: users=' + DB.users.length + ', records=' + DB.records.length);
+      return true;
+    }
+  } catch (e) {
+    console.warn('[syncFromApi] API同步失败，使用本地数据:', e.message);
+  }
+  return false;
 }
 
 // ── Chart.js 懒加载 ─────────────────────────────────────────
@@ -3396,6 +3422,173 @@ function migrateRecords(records) {
     return migrated;
   });
 }
+
+// ════════════════════════════════════════════════════════════
+// ── API 适配器（Express+MySQL+JWT 后端）────────────────────
+// ════════════════════════════════════════════════════════════
+
+const API_BASE = location.origin;
+const API_TOKEN_KEY = 'zf_api_token';
+const API_USER_KEY = 'zf_api_user';
+
+class ApiAdapter {
+  constructor() {
+    this.mode = 'api';
+    this._token = localStorage.getItem(API_TOKEN_KEY) || null;
+    this._user = null;
+    try {
+      const saved = localStorage.getItem(API_USER_KEY);
+      if (saved) this._user = JSON.parse(saved);
+    } catch {}
+  }
+
+  get isAvailable() { return !!this._token; }
+  get user() { return this._user; }
+
+  _headers() {
+    const h = { 'Content-Type': 'application/json' };
+    if (this._token) h['Authorization'] = 'Bearer ' + this._token;
+    return h;
+  }
+
+  async _fetch(url, opts = {}) {
+    opts.headers = { ...this._headers(), ...opts.headers };
+    const resp = await fetch(API_BASE + url, opts);
+    if (resp.status === 401) {
+      // Token 过期，尝试刷新
+      const refreshed = await this.refreshToken();
+      if (refreshed) {
+        opts.headers['Authorization'] = 'Bearer ' + this._token;
+        return fetch(API_BASE + url, opts);
+      }
+    }
+    return resp;
+  }
+
+  async login(username, password) {
+    try {
+      const resp = await fetch(API_BASE + '/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) return { error: data.error || '登录失败' };
+      this._token = data.token;
+      this._user = data.user;
+      localStorage.setItem(API_TOKEN_KEY, data.token);
+      localStorage.setItem(API_USER_KEY, JSON.stringify(data.user));
+      return { success: true, user: data.user };
+    } catch (e) {
+      return { error: '网络连接失败' };
+    }
+  }
+
+  async refreshToken() {
+    try {
+      const resp = await fetch(API_BASE + '/api/auth/refresh', {
+        method: 'POST',
+        headers: this._headers(),
+      });
+      if (!resp.ok) { this.logout(); return false; }
+      const data = await resp.json();
+      this._token = data.token;
+      localStorage.setItem(API_TOKEN_KEY, data.token);
+      return true;
+    } catch { return false; }
+  }
+
+  async verifyToken() {
+    try {
+      const resp = await this._fetch('/api/auth/verify');
+      if (!resp.ok) return null;
+      const data = await resp.json();
+      return data.user;
+    } catch { return null; }
+  }
+
+  logout() {
+    this._token = null;
+    this._user = null;
+    localStorage.removeItem(API_TOKEN_KEY);
+    localStorage.removeItem(API_USER_KEY);
+  }
+
+  async loadDB() {
+    const resp = await this._fetch('/api/db');
+    if (!resp.ok) throw new Error('加载失败');
+    return resp.json();
+  }
+
+  async saveDB(db) {
+    const resp = await this._fetch('/api/db', {
+      method: 'POST',
+      body: JSON.stringify(db),
+    });
+    if (!resp.ok) throw new Error('保存失败');
+    return resp.json();
+  }
+
+  async getUsers() {
+    const resp = await this._fetch('/api/users');
+    if (!resp.ok) return null;
+    return resp.json();
+  }
+
+  async saveUser(user) {
+    const resp = await this._fetch('/api/users', {
+      method: 'POST',
+      body: JSON.stringify(user),
+    });
+    return resp.json();
+  }
+
+  async updateUser(id, user) {
+    const resp = await this._fetch('/api/users/' + id, {
+      method: 'PUT',
+      body: JSON.stringify(user),
+    });
+    return resp.json();
+  }
+
+  async getTrainees() {
+    const resp = await this._fetch('/api/trainees');
+    if (!resp.ok) return null;
+    return resp.json();
+  }
+
+  async getRecords(params) {
+    const qs = params ? '?' + new URLSearchParams(params).toString() : '';
+    const resp = await this._fetch('/api/records' + qs);
+    if (!resp.ok) return null;
+    return resp.json();
+  }
+
+  async saveRecord(record) {
+    const resp = await this._fetch('/api/records', {
+      method: 'POST',
+      body: JSON.stringify(record),
+    });
+    return resp.json();
+  }
+
+  async updateRecord(id, record) {
+    const resp = await this._fetch('/api/records/' + id, {
+      method: 'PUT',
+      body: JSON.stringify(record),
+    });
+    return resp.json();
+  }
+
+  async getSessions() {
+    const resp = await this._fetch('/api/sessions');
+    if (!resp.ok) return null;
+    return resp.json();
+  }
+}
+
+// 全局 API 适配器实例
+window.apiAdapter = new ApiAdapter();
 
 // ════════════════════════════════════════════════════════════
 // ── DataAdapter 适配器 + 策略模式（企业微信智能表格对接）────
@@ -5034,7 +5227,41 @@ async function doLogin() {
   if(btn) { btn.disabled = true; btn.textContent = '登录中...'; }
 
   try {
-    // 确保 DB 已加载
+    // ── 优先: API 登录 (Express+MySQL+JWT) ──
+    let apiResult = null;
+    if (window.apiAdapter) {
+      apiResult = await window.apiAdapter.login(u, p);
+    }
+
+    if (apiResult && apiResult.success) {
+      // API 登录成功
+      const user = apiResult.user;
+      currentUser = {
+        role: user.role,
+        username: user.username,
+        displayName: user.name,
+        config: getEffectiveRoleConfig(user.role),
+        userId: user.id,
+        orgCenter: user.center || '',
+        orgDept1: user.dept1 || '',
+        orgDept2: user.dept2 || '',
+        orgPosition: user.position || '',
+        orgLevel: user.level || '',
+      };
+      localStorage.setItem('zf_auth', '1');
+      localStorage.setItem('zf_user', JSON.stringify(currentUser));
+      document.getElementById('page-login').classList.add('hidden');
+      document.getElementById('page-app').classList.remove('hidden');
+      initApp();
+      renderAuditBanner();
+      // API 登录成功后同步数据到本地
+      syncFromApi().catch(e => console.warn('[Login] 数据同步失败:', e));
+      if(btn) { btn.disabled = false; btn.textContent = '登 录'; }
+      toast('登录成功');
+      return;
+    }
+
+    // ── 降级: 本地 localStorage 登录 ──
     if(!DB || !DB.users) { DB = loadData(); }
 
     let found = null;
@@ -5180,6 +5407,7 @@ function doWechatSelect(username) {
 
 function doLogout() {
   if(confirm('确认退出登录？')) {
+    if (window.apiAdapter) window.apiAdapter.logout();
     localStorage.removeItem('zf_auth');
     localStorage.removeItem('zf_user');
     location.reload();
@@ -5190,23 +5418,38 @@ function doLogout() {
 let _initAppCalled = false;
 
 // 登录状态恢复
-function restoreSession() {
+async function restoreSession() {
   const saved = localStorage.getItem('zf_user');
   if(localStorage.getItem('zf_auth') !== '1' || !saved) return;
   try {
     const parsed = JSON.parse(saved);
     if(!parsed || !parsed.username) return;
-    // 安全：从 DB 验证用户角色，不信任 localStorage 中的 role
-    const db = loadDataSafe();
-    const dbUser = (db.users || []).find(u => u.username === parsed.username && u.status === 'active');
-    if(dbUser) {
-      parsed.role = dbUser.role;  // 以 DB 中的角色为准
-      parsed.displayName = dbUser.displayName || dbUser.name || parsed.displayName;
-    } else {
-      // 安全：用户已被删除或禁用，强制重新登录
-      localStorage.removeItem('zf_auth');
-      localStorage.removeItem('zf_user');
-      return;
+    // 安全：优先从 API 验证用户状态，降级到本地 DB
+    let verified = false;
+    if (window.apiAdapter && window.apiAdapter.isAvailable) {
+      try {
+        const apiUser = await window.apiAdapter.verifyToken();
+        if (apiUser && apiUser.status === 'active') {
+          parsed.role = apiUser.role;
+          parsed.displayName = apiUser.name || parsed.displayName;
+          parsed.orgCenter = apiUser.center || '';
+          parsed.orgDept1 = apiUser.dept1 || '';
+          verified = true;
+        }
+      } catch {}
+    }
+    if (!verified) {
+      const db = loadDataSafe();
+      const dbUser = (db.users || []).find(u => u.username === parsed.username && u.status === 'active');
+      if(dbUser) {
+        parsed.role = dbUser.role;
+        parsed.displayName = dbUser.displayName || dbUser.name || parsed.displayName;
+      } else {
+        localStorage.removeItem('zf_auth');
+        localStorage.removeItem('zf_user');
+        if (window.apiAdapter) window.apiAdapter.logout();
+        return;
+      }
     }
     if(!parsed.config) parsed.config = getEffectiveRoleConfig(parsed.role || 'trainee');
     if(!parsed.displayName) parsed.displayName = parsed.username;
