@@ -341,6 +341,33 @@ app.put('/api/users/:id', authMiddleware, async (req, res) => {
   }
 });
 
+// ── 密码修改（用户自己改密码）──
+app.put('/api/users/:id/password', authMiddleware, async (req, res) => {
+  const { oldPassword, newPassword } = req.body;
+  if (!newPassword || newPassword.length < 6) {
+    return res.status(400).json({ error: '新密码不能为空且不少于6位' });
+  }
+  // 只能改自己的密码（admin 可改任何人）
+  if (req.user.role !== 'admin' && req.user.id !== req.params.id) {
+    return res.status(403).json({ error: '只能修改自己的密码' });
+  }
+  try {
+    // 非 admin 需要验证旧密码
+    if (req.user.role !== 'admin') {
+      const [rows] = await pool.execute('SELECT password FROM users WHERE id=?', [req.params.id]);
+      if (rows.length === 0) return res.status(404).json({ error: '用户不存在' });
+      const match = await bcrypt.compare(oldPassword || '', rows[0].password);
+      if (!match) return res.status(401).json({ error: '旧密码错误' });
+    }
+    const hash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+    await pool.execute('UPDATE users SET password=? WHERE id=?', [hash, req.params.id]);
+    auditLog(req.user, 'password_change', 'user', req.params.id, null, req.ip);
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
+
 app.delete('/api/users/:id', authMiddleware, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
   try {

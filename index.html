@@ -2964,7 +2964,8 @@ function escHtml(v) {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
+    .replaceAll("'", '&#39;')
+    .replaceAll('`', '&#96;');
 }
 
 // ── 生产环境日志控制 ──────────────────────────────────────────
@@ -5640,7 +5641,30 @@ function skipFirstLoginPwd() {
 async function changePwd() {
   const np = document.getElementById('new-pwd').value;
   if(!np || np.length < 6) { toast('新密码不少于6位', 'error'); return; }
-  // 实际保存密码（SHA-256 哈希存储）
+
+  // API 模式：调用后端密码修改接口
+  if (window.apiAdapter && window.apiAdapter.isAvailable && currentUser) {
+    try {
+      const resp = await fetch(API_BASE + '/api/users/' + currentUser.userId + '/password', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
+        body: JSON.stringify({ newPassword: np }),
+      });
+      const data = await resp.json();
+      if (resp.ok) {
+        toast('密码修改成功');
+        document.getElementById('new-pwd').value = '';
+        return;
+      } else {
+        toast(data.error || '密码修改失败', 'error');
+        return;
+      }
+    } catch (e) {
+      console.warn('[changePwd] API失败，降级到本地:', e);
+    }
+  }
+
+  // 本地降级
   const db = loadData();
   const me = db.users.find(u => u.username === currentUser?.username);
   if (me) {
@@ -9538,6 +9562,15 @@ function submitForm(code) {
   setTimeout(() => { _submitLock = false; }, 500);
   // 验证
   if(!validateForm(code)) { _submitLock = false; return; }
+
+  // 编辑模式：检查记录状态是否允许提交
+  if(currentEditingRecord) {
+    const rec = DB.records.find(r => r.id === currentEditingRecord.id);
+    if(rec && ['已审核','已完成'].includes(rec.status)) {
+      toast('该记录已审核完成，无法再次提交', 'error');
+      _submitLock = false; return;
+    }
+  }
 
   // F01/F02 审批操作 → 走 submitReview 工作流路径，不在此创建新记录
   if((code === 'F01' || code === 'F02') && currentEditingRecord) {
