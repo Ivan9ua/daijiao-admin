@@ -422,17 +422,14 @@ app.get('/api/trainees', authMiddleware, async (req, res) => {
 });
 
 app.post('/api/trainees', authMiddleware, async (req, res) => {
-  if (!['admin','manager','trainer'].includes(req.user.role)) {
-    return res.status(403).json({ error: '权限不足' });
-  }
   const t = req.body;
   if (!t.name) return res.status(400).json({ error: '学员姓名不能为空' });
   try {
     await pool.execute(
-      'INSERT INTO trainees (id, name, team, mentor, supervisor, join_date, status, week, center, dept1, dept2, position, level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      [t.id, t.name, t.team||'', t.mentor||'', t.supervisor||'', t.join_date||null, t.status||'在训', t.week||1, t.center||'', t.dept1||'', t.dept2||'', t.position||'', t.level||'']
+      'INSERT INTO trainees (id, name, team, mentor, supervisor, join_date, score, status, week, center, dept1, dept2, position, level, f01_signed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name), team=VALUES(team), mentor=VALUES(mentor), supervisor=VALUES(supervisor), join_date=VALUES(join_date), score=VALUES(score), status=VALUES(status), week=VALUES(week), center=VALUES(center), dept1=VALUES(dept1), dept2=VALUES(dept2), position=VALUES(position), level=VALUES(level), f01_signed=VALUES(f01_signed)',
+      [t.id, t.name, t.team||'', t.mentor||'', t.supervisor||'', t.join_date||null, t.score||0, t.status||'在训', t.week||1, t.center||'', t.dept1||'', t.dept2||'', t.position||'', t.level||'', t.f01_signed||false]
     );
-    auditLog(req.user, 'create', 'trainee', t.id, { name: t.name }, req.ip);
+    auditLog(req.user, 'create_or_update', 'trainee', t.id, { name: t.name }, req.ip);
     res.json({ success: true });
   } catch (e) {
     res.status(500).json({ error: '服务内部错误' });
@@ -598,6 +595,11 @@ app.get('/api/sessions', authMiddleware, async (req, res) => {
     rows.forEach(s => {
       if (typeof s.unlocked === 'string') try { s.unlocked = JSON.parse(s.unlocked); } catch {}
       if (typeof s.cycle_counts === 'string') try { s.cycle_counts = JSON.parse(s.cycle_counts); } catch {}
+      // camelCase映射
+      s.traineeName = s.trainee_name;
+      s.masterName = s.master_name;
+      s.startDate = s.start_date;
+      s.cycleCounts = s.cycle_counts;
     });
     res.json(rows);
   } catch (e) {
@@ -609,9 +611,9 @@ app.post('/api/sessions', authMiddleware, async (req, res) => {
   const s = req.body;
   try {
     await pool.execute(
-      'INSERT INTO sessions (id, trainee_name, master_name, start_date, status, unlocked, cycle_counts) VALUES (?,?,?,?,?,?,?)',
+      'INSERT INTO sessions (id, trainee_name, master_name, start_date, status, unlocked, cycle_counts) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE trainee_name=VALUES(trainee_name), master_name=VALUES(master_name), start_date=VALUES(start_date), status=VALUES(status), unlocked=VALUES(unlocked), cycle_counts=VALUES(cycle_counts)',
       [s.id, s.trainee_name, s.master_name||'', s.start_date||null, s.status||'active',
-       JSON.stringify(s.unlocked||['F01']), JSON.stringify(s.cycle_counts||{})]
+       JSON.stringify(s.unlocked||[]), JSON.stringify(s.cycle_counts||{})]
     );
     res.json({ success: true });
   } catch (e) {
@@ -689,6 +691,11 @@ app.get('/api/db', authMiddleware, async (req, res) => {
     sessions.forEach(s => {
       if (typeof s.unlocked === 'string') try { s.unlocked = JSON.parse(s.unlocked); } catch {}
       if (typeof s.cycle_counts === 'string') try { s.cycle_counts = JSON.parse(s.cycle_counts); } catch {}
+      // camelCase映射
+      s.traineeName = s.trainee_name;
+      s.masterName = s.master_name;
+      s.startDate = s.start_date;
+      s.cycleCounts = s.cycle_counts;
     });
     res.json({ version: 'v2.0.0', users, trainees, records, sessions });
   } catch (e) {

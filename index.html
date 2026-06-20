@@ -3082,6 +3082,47 @@ async function _syncIncrementalToApi(DB) {
       }
     }
     _lastSyncedRecords = JSON.parse(JSON.stringify(DB.records));
+    
+    // 同步 sessions
+    for (const sess of (DB.sessions || [])) {
+      const prevS = _lastSyncedSessions.find(s => s.id === sess.id);
+      if (!prevS || JSON.stringify(prevS) !== JSON.stringify(sess)) {
+        try {
+          await fetch(API_BASE + '/api/sessions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
+            body: JSON.stringify({
+              id: sess.id, trainee_name: sess.traineeName || '', master_name: sess.masterName || '',
+              start_date: sess.startDate || null, status: sess.status || 'active',
+              unlocked: sess.unlocked || [], cycle_counts: sess.cycleCounts || {},
+            }),
+          });
+        } catch (e) { console.warn('[syncIncremental] session同步失败:', sess.id, e.message); }
+      }
+    }
+    _lastSyncedSessions = JSON.parse(JSON.stringify(DB.sessions || []));
+    
+    // 同步 trainees
+    for (const t of (DB.trainees || [])) {
+      const prevT = _lastSyncedTrainees.find(x => x.id === t.id);
+      if (!prevT || JSON.stringify(prevT) !== JSON.stringify(t)) {
+        try {
+          await fetch(API_BASE + '/api/trainees', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
+            body: JSON.stringify({
+              id: t.id, name: t.name || '', team: t.team || '', mentor: t.mentor || '',
+              supervisor: t.supervisor || '', join_date: t.joinDate || null, score: t.score || 0,
+              status: t.status || '在训', week: t.week || 1, center: t.center || '',
+              dept1: t.dept1 || '', dept2: t.dept2 || '', position: t.position || '',
+              level: t.level || '', f01_signed: t.f01Signed || false,
+            }),
+          });
+        } catch (e) { console.warn('[syncIncremental] trainee同步失败:', t.id, e.message); }
+      }
+    }
+    _lastSyncedTrainees = JSON.parse(JSON.stringify(DB.trainees || []));
+    
   } catch (e) {
     console.warn('[syncIncremental] 同步失败:', e.message);
   }
