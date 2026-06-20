@@ -4869,7 +4869,7 @@ function getSessionMilestones(session) {
     .map(([code]) => code);
   const result = {};
   milestoneCodes.forEach(code => {
-    const done = recs.some(r => r.code === code && ['已提交','待审核','已审核'].includes(r.status));
+    const done = recs.some(r => r.code === code && ['已提交','待审核','已审核','已完成'].includes(r.status));
     result[code] = done;
   });
   return result;
@@ -4883,7 +4883,7 @@ function getSessionProgress(session) {
     .filter(([, cfg]) => cfg.type === 'milestone');
   let msDone = 0, msTotal = milestoneCfg.length;
   milestoneCfg.forEach(([code]) => {
-    if(recs.some(r => r.code === code && ['已提交','待审核','已审核'].includes(r.status))) msDone++;
+    if(recs.some(r => r.code === code && ['已提交','待审核','已审核','已完成'].includes(r.status))) msDone++;
   });
   // 循环表单：F04/F05/F07/F06
   const cycleCodes = ['F03','F04','F05','F06','F07'];
@@ -7007,7 +7007,7 @@ function renderDashboard() {
         const we=new Date(ws); we.setDate(ws.getDate()+6);
         const wss=ws.toISOString().slice(0,10), wes=we.toISOString().slice(0,10);
         trendLabels.push(`${ws.getMonth()+1}/${ws.getDate()}周`);
-        trendData.push(records.filter(r=>r.submitTime&&['已提交','待审核','已审核'].includes(r.status)&&r.submitTime>=wss&&r.submitTime<=wes).length);
+        trendData.push(records.filter(r=>r.submitTime&&['已提交','待审核','已审核','已完成'].includes(r.status)&&r.submitTime>=wss&&r.submitTime<=wes).length);
       }
       chartTrend = new Chart(trendCtx,{type:'line',data:{labels:trendLabels,datasets:[{
         label:'当周提交表单数',data:trendData,borderColor:'#1e3a5f',
@@ -7038,7 +7038,7 @@ function renderDashboard() {
     if(barCtx) {
       if(chartBar) chartBar.destroy();
       const tscores = filteredTrainees.map(t => {
-        const f02 = records.filter(r=>r.code==='F02'&&['已提交','待审核','已审核'].includes(r.status)&&(r.traineeId===t.id||r.traineeName===t.name));
+        const f02 = records.filter(r=>r.code==='F02'&&['已提交','待审核','已审核','已完成'].includes(r.status)&&(r.traineeId===t.id||r.traineeName===t.name));
         const sc = f02.length>0 ? parseScore(f02[f02.length-1].data?.total||0) : (t.score||0);
         return {name:t.name,score:sc};
       });
@@ -8924,7 +8924,7 @@ function openFormModal(code) {
   if(!['F01','F11'].includes(code) && currentUser?.role==='trainee') {
     const myName = currentUser.displayName;
     const f01signed = DB.records.some(r =>
-      r.code==='F01' && ['已提交','待审核','已审核'].includes(r.status) &&
+      r.code==='F01' && ['已提交','待审核','已审核','已完成'].includes(r.status) &&
       r.traineeName===myName
     );
     const traineeObj = DB.trainees.find(t=>t.name===myName);
@@ -8961,8 +8961,8 @@ function openFormModal(code) {
     // 里程碑：检查是否已提交
     const sessionId = session?.id;
     const alreadyDone = sessionId ?
-      DB.records.some(r => r.sessionId === sessionId && r.code === code && ['已提交','待审核','已审核'].includes(r.status)) :
-      DB.records.some(r => r.traineeName === currentUser?.displayName && r.code === code && ['已提交','待审核','已审核'].includes(r.status));
+      DB.records.some(r => r.sessionId === sessionId && r.code === code && ['已提交','待审核','已审核','已完成'].includes(r.status)) :
+      DB.records.some(r => r.traineeName === currentUser?.displayName && r.code === code && ['已提交','待审核','已审核','已完成'].includes(r.status));
     if(alreadyDone) {
       cycleHintHtml = `<div class="mb-3 p-2 rounded-lg bg-green-50 border border-green-200">
         <div class="text-xs font-semibold text-green-700"><span class="ico ico-sm" style="color:#10b981;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> ${cfg.label} 已完成</div>
@@ -9544,7 +9544,7 @@ function collectFormData(code) {
     formData.self=document.getElementById('f11-self')?.value||'';
     // F11等级自动计算
     const mentorName = formData.mentor;
-    const f02Recs = DB.records.filter(r => r.code==='F02' && (r.data?.mentor||'')===mentorName && ['已提交','待审核','已审核'].includes(r.status));
+    const f02Recs = DB.records.filter(r => r.code==='F02' && (r.data?.mentor||'')===mentorName && ['已提交','待审核','已审核','已完成'].includes(r.status));
     const f02Score = f02Recs.length>0 ? parseScore(f02Recs[0].data?.total) : 0;
     const traineeCount = DB.sessions?.filter(s => s.masterName===mentorName).length || 0;
     let autoLevel = '<span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg></span> 初级师傅';
@@ -10260,15 +10260,15 @@ async function submitForm(code) {
     const f02Rec = DB.records.find(r =>
       r.code === 'F02' &&
       (r.traineeName === traineeName || r.data?.trainee === traineeName) &&
-      ['已提交','待审核','已审核'].includes(r.status)
+      ['已提交','待审核','已审核','已完成'].includes(r.status)
     );
     if(f02Rec) {
       const f09Recs = DB.records.filter(r =>
-        r.code==='F09' && ['已提交','待审核','已审核'].includes(r.status) &&
+        r.code==='F09' && ['已提交','待审核','已审核','已完成'].includes(r.status) &&
         (r.data?.trainee===traineeName || r.traineeName===traineeName)
       );
       const f10Recs = DB.records.filter(r =>
-        r.code==='F10' && ['已提交','待审核','已审核'].includes(r.status) &&
+        r.code==='F10' && ['已提交','待审核','已审核','已完成'].includes(r.status) &&
         (r.data?.['sf-mentor']===mentorName || r.data?.mentor===mentorName)
       );
       if(f09Recs.length > 0) {
@@ -11261,7 +11261,7 @@ function autoFillF12() {
   if(!month) { toast('请先选择核算月份', 'info'); return; }
 
   const monthPrefix = month; // "2025-04"
-  const approved = ['已提交','待审核','已审核'];
+  const approved = ['已提交','待审核','已审核','已完成'];
 
   // 过滤该师傅/该月的提交记录
   const matchRecs = DB.records.filter(r => {
@@ -11320,7 +11320,7 @@ function autoFillF13(traineeName) {
   }
 
   DB = loadDataSafe();
-  const approved = ['已提交','待审核','已审核'];
+  const approved = ['已提交','待审核','已审核','已完成'];
   const recs = DB.records.filter(r => approved.includes(r.status) && r.traineeName === traineeName);
 
   // F02 综合得分
@@ -11436,7 +11436,7 @@ function autoFillF13(traineeName) {
 function autoFillF14(period) {
   if(!period) return;
   DB = loadData();
-  const approved = ['已提交','待审核','已审核'];
+  const approved = ['已提交','待审核','已审核','已完成'];
 
   // 从 DB.trainees 统计
   const allTrainees = DB.trainees || [];
