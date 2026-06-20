@@ -7853,9 +7853,10 @@ function renderAuditBanner() {
 
 // ── 表单解锁链（增量优化 T03）──────────────────────────────
 const UNLOCK_CHAIN_CONFIG = {
-  'F01': { unlocks: ['F02','F03','F04','F05','F06','F07'], trigger: 'onApproved' },
-  // F04(话术对练)、F05(带教跟教)、F06(新人心得)、F07(录音拆解)
-  // 均为带教关系建立后即可操作的表单，无需按时间线解锁
+  'F01': { unlocks: ['F02','F03','F04','F05','F06','F07','F08','F09','F10'], trigger: 'onApproved' },
+  // F01完成→解锁全部带教流程表单
+  // F04-F07循环表单+ F08评分卡+ F09/F10互评均在协议签订后可用
+  // F12激励/F13对标/F14台账由trainer独立操作，不需解锁链
 };
 
 function unlockSessionForms(sessionId, triggerCode) {
@@ -8068,6 +8069,16 @@ function canUserApproveStep(code, stepId, rec) {
         return (t && t.supervisor === myName) || currentUser?.role === 'admin';
       }
     }
+    // F03-F07: 师傅审核步骤需验证是指定师傅
+    if (['F03','F04','F05','F06','F07'].includes(code)) {
+      if (stepId === 'master' || step.role === 'master') {
+        const db = typeof loadDataSafe === 'function' ? loadDataSafe() : {trainees:[]};
+        const t = db.trainees?.find(t => t.name === rec.traineeName);
+        return (t && t.mentor === myName) || currentUser?.role === 'admin';
+      }
+    }
+    // F08-F10: trainer审核步骤只需角色匹配（培训专员管理整个分中心）
+    // F12-F14: trainer审核步骤只需角色匹配
     // 通用校验：仅对非工作流记录检查 reviewer（工作流记录由步骤角色控制）
     const wf = typeof getWorkflowConfig === 'function' ? getWorkflowConfig(code) : null;
     if (!wf && rec.reviewer && rec.reviewer !== myName && currentUser?.role !== 'admin') {
@@ -10242,16 +10253,22 @@ function submitForm(code) {
         (r.data?.['sf-mentor']===mentorName || r.data?.mentor===mentorName)
       );
       if(f09Recs.length > 0) {
-        const s9 = f09Recs.map(r =>
-          ((getNumVal(r.data,'s1','sf-s1') + getNumVal(r.data,'s2','sf-s2') + getNumVal(r.data,'s3','sf-s3')) / 3 * 10)
-        );
+        const s9 = f09Recs.map(r => {
+          // F09有10个维度(s1-s10)，每项满分3分，总分30
+          let sum = 0;
+          for(let i=1;i<=10;i++) { sum += getNumVal(r.data, `s${i}`, `sf-s${i}`); }
+          return sum;
+        });
         f02Rec.data = f02Rec.data || {};
         f02Rec.data.traineeScore = Math.round(s9.reduce((a,b)=>a+b,0)/s9.length * 10)/10;
       }
       if(f10Recs.length > 0) {
-        const s10 = f10Recs.map(r =>
-          ((getNumVal(r.data,'s1','sf-s1') + getNumVal(r.data,'s2','sf-s2') + getNumVal(r.data,'s3','sf-s3')) / 3 * 10)
-        );
+        const s10 = f10Recs.map(r => {
+          // F10有7个维度(s1-s7)，加权总分100
+          let sum = 0;
+          for(let i=1;i<=7;i++) { sum += getNumVal(r.data, `s${i}`, `sf-s${i}`); }
+          return sum;
+        });
         f02Rec.data.supervisorScore = Math.round(s10.reduce((a,b)=>a+b,0)/s10.length * 10)/10;
       }
       if(f02Rec.data.traineeScore || f02Rec.data.supervisorScore) {

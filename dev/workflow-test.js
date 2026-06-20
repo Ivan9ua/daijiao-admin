@@ -57,7 +57,7 @@ ok(typeof WORKFLOW_CONFIG==='object','WORKFLOW_CONFIG 存在');
 ok(WORKFLOW_CONFIG.F01?.steps?.length===3,'F01: 3步工作流');
 ok(WORKFLOW_CONFIG.F02?.steps?.length===4,'F02: 4步工作流');
 ok(!!UNLOCK_CHAIN_CONFIG.F01,'F01解锁链存在');
-ok(UNLOCK_CHAIN_CONFIG.F01.unlocks.length===6,'F01解锁6个表单');
+ok(UNLOCK_CHAIN_CONFIG.F01.unlocks.length===9,'F01解锁9个表单(F02-F10)');
 ok(!!ROLE_CONFIG.admin,'admin角色存在');
 ok(ROLE_CONFIG.admin.canReview.length===14,'admin可审全部14个表单');
 ok(ROLE_CONFIG.trainee.canReview.length===0,'trainee不可审核');
@@ -108,7 +108,7 @@ ok(sess.unlocked.includes('F04'),'解锁F04');
 ok(sess.unlocked.includes('F05'),'解锁F05');
 ok(sess.unlocked.includes('F06'),'解锁F06');
 ok(sess.unlocked.includes('F07'),'解锁F07');
-ok(!sess.unlocked.includes('F08'),'F08未解锁');
+ok(sess.unlocked.includes('F08'),'F08已解锁(F01完成后解锁)');
 
 // 学员记录
 ok(DB.trainees.some(t=>t.name==='学员A'),'创建学员记录');
@@ -244,7 +244,7 @@ ok(s9real.unlocked.includes('F04'),'解锁F04');
 ok(s9real.unlocked.includes('F05'),'解锁F05');
 ok(s9real.unlocked.includes('F06'),'解锁F06');
 ok(s9real.unlocked.includes('F07'),'解锁F07');
-ok(!s9real.unlocked.includes('F08'),'F08未解锁');
+ok(s9real.unlocked.includes('F08'),'F08已解锁(F01完成后解锁)');
 
 // 10. 审核日志
 sec('10. 审核日志完整性');
