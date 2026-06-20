@@ -535,6 +535,7 @@ app.post('/api/records', authMiddleware, async (req, res) => {
     auditLog(req.user, 'create', 'record', r.id, { code: r.code, trainee: r.trainee_name }, req.ip);
     res.json({ success: true });
   } catch (e) {
+    console.error('[RECORDS POST ERROR]', e.message, e.code);
     res.status(500).json({ error: '服务内部错误' });
   }
 });
