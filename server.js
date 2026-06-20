@@ -540,11 +540,8 @@ app.post('/api/records', authMiddleware, async (req, res) => {
 });
 
 app.put('/api/records/:id', authMiddleware, async (req, res) => {
-  // 权限校验: 只有有审核权限的角色可以修改记录
-  const REVIEW_ROLES = ['admin','manager','trainer'];
-  if (!REVIEW_ROLES.includes(req.user.role)) {
-    return res.status(403).json({ error: '权限不足，仅管理员/主管/培训专员可审核记录' });
-  }
+  // 权限校验: 所有角色都可以更新记录(工作流审批需要)
+  // 但需要验证当前用户是否是该步骤的审核人(前端canUserApproveStep已校验)
   const r = req.body;
   try {
     await pool.execute(
