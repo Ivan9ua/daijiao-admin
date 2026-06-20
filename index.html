@@ -7883,8 +7883,11 @@ function unlockSessionForms(sessionId, triggerCode) {
 // ── 审核人自动路由（增量优化 T03）──────────────────────────
 const AUTO_ROUTE_CONFIG = {
   'F01': { roles: ['master'], fallback: 'admin' },
-  'F03': { roles: ['admin'], fallback: 'admin' },
-  'F05': { roles: ['admin'], fallback: 'admin' },
+  'F03': { roles: ['trainer'], fallback: 'admin' },
+  'F05': { roles: ['master'], fallback: 'admin' },
+  'F04': { roles: ['master'], fallback: 'admin' },
+  'F06': { roles: ['master'], fallback: 'admin' },
+  'F07': { roles: ['master'], fallback: 'admin' },
   'F08': { roles: ['manager','trainer'], fallback: 'admin' },
   'F09': { roles: ['trainer'], fallback: 'admin' },
   'F10': { roles: ['trainer'], fallback: 'admin' },
@@ -7943,8 +7946,8 @@ const WORKFLOW_CONFIG = {
   // 单级审核表单（徒弟提交，师傅审核）
   'F03': {
     steps: [
-      { id: 'submitter', label: '提交', status: '待审核', role: 'trainee', action: 'submit', next: 'master' },
-      { id: 'master',  label: '师傅审核', status: '待审核', role: 'master',  action: 'approve', next: null },
+      { id: 'submitter', label: '提交', status: '待审核', role: 'master', action: 'submit', next: 'trainer' },
+      { id: 'trainer',  label: '专员审核', status: '待审核', role: 'trainer',  action: 'approve', next: null },
     ],
     onComplete: 'unlockNext',
   },
@@ -9125,7 +9128,58 @@ function openFormModal(code) {
       modal?.removeEventListener('input', saveF02Draft);
       modal?.addEventListener('input', saveF02Draft);
     } else {
-      // ── 通用表单重置（F03-F14 除 F01/F02 外）──
+      // ── 通用表单：查找当前用户可审核的待审批记录 ──
+      const pendingRecord = DB.records.find(r =>
+        r.code === code &&
+        r.wfStep && r.wfStep !== 'completed' &&
+        r.status && !['已完成','已审核'].includes(r.status) &&
+        canUserApproveStep(code, r.wfStep, r)
+      );
+
+      if (pendingRecord) {
+        currentEditingRecord = pendingRecord;
+        // 回填表单数据
+        const fm = {
+          F03: { trainee:'f03-trainee', mentor:'f03-mentor', date:'f03-date' },
+          F04: { trainee:'f04-trainee', mentor:'f04-mentor', date:'f04-date' },
+          F05: { trainee:'f05-trainee', mentor:'f05-mentor', date:'f05-date' },
+          F06: { trainee:'f06-name', week:'f06-week', date:'f06-date' },
+          F07: { trainee:'f07-name', audio:'f07-audio', date:'f07-date' },
+          F08: { trainee:'f08-trainee', mentor:'f08-mentor', date:'f08-date' },
+          F09: { trainee:'f09-trainee', mentor:'f09-mentor', date:'f09-date' },
+          F10: { supervisor:'f10-supervisor', mentor:'f10-mentor', date:'f10-date' },
+          F11: { mentor:'f11-mentor', team:'f11-team', date:'f11-date' },
+          F12: { mentor:'f12-mentor' },
+          F13: { trainee:'f13-trainee', mentor:'f13-mentor' },
+          F14: { period:'f14-period' },
+        }[code] || {};
+        for (const [field, id] of Object.entries(fm)) {
+          const el = document.getElementById(id);
+          if (el) el.value = pendingRecord.data?.[field] || pendingRecord.traineeName || '';
+        }
+        // 回填评分字段
+        if (pendingRecord.data) {
+          for (let i = 1; i <= 10; i++) {
+            const k = `s${i}`;
+            const el = document.getElementById(`${code.toLowerCase()}-${k}`);
+            if (el && pendingRecord.data[k] !== undefined) el.value = pendingRecord.data[k];
+          }
+        }
+        // 显示审核按钮
+        const modalEl = document.getElementById('modal-' + code);
+        const actionArea = modalEl?.querySelector('.flex.gap-3.justify-end');
+        if (actionArea) {
+          actionArea.innerHTML = `
+            <button class="btn btn-secondary" onclick="closeModal('modal-${code}')">取消</button>
+            <button class="btn bg-green-600 text-white hover:bg-green-700" onclick="submitForm('${code}')">通过</button>
+            <button class="btn bg-red-600 text-white hover:bg-red-700 ml-2" onclick="rejectRecord('${pendingRecord.id}')">驳回</button>
+          `;
+        }
+        return;
+      }
+
+      // ── 无待审批记录：通用表单重置（F03-F14 除 F01/F02 外）──
+      currentEditingRecord = null;
       const FIELD_MAP = {
         F03: { fields:['f03-trainee','f03-mentor','f03-date','f03-comment1','f03-comment2'],
                radios:'input[name^="f03-d1-"],input[name^="f03-d2-"],input[name^="f03-d3-"]',
@@ -9738,8 +9792,8 @@ async function submitForm(code) {
   if (!currentUser) { toast('请先登录', 'error'); return; }
   _submitLock = true;
   setTimeout(() => { _submitLock = false; }, 500);
-  // 验证
-  if(!validateForm(code)) { _submitLock = false; return; }
+  // 验证（审批模式跳过验证，因为表单字段是只读的）
+  if(!currentEditingRecord && !validateForm(code)) { _submitLock = false; return; }
 
   // 编辑模式：检查记录状态是否允许提交
   if(currentEditingRecord) {
@@ -9802,6 +9856,40 @@ async function submitForm(code) {
         return;
       }
     }
+  }
+
+  // F03-F14 审批操作 → 直接推进工作流
+  if(!['F01','F02'].includes(code) && currentEditingRecord) {
+    _submitLock = false;
+    DB = loadData();
+    const rec = DB.records.find(r => r.id === currentEditingRecord.id);
+    if(!rec) { toast('记录不存在','error'); return; }
+    if(['已完成','已审核'].includes(rec.status)) { toast('该记录已审核完成','error'); return; }
+
+    const wf = getWorkflowConfig(code);
+    if(wf && canUserApproveStep(code, rec.wfStep, rec)) {
+      advanceWorkflow(rec, '', 'approve');
+      rec.reviewer = currentUser?.displayName || currentUser?.name || '';
+      persistDB(DB);
+      try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[审批] API同步失败:', e.message); }
+      toast('✅ 审核通过', 'success');
+    } else if (!wf) {
+      // 无工作流的表单：直接标记审核通过
+      rec.status = '已审核';
+      rec.reviewer = currentUser?.displayName || currentUser?.name || '';
+      rec.reviewTime = new Date().toISOString();
+      persistDB(DB);
+      try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[审核] API同步失败:', e.message); }
+      toast('✅ 审核通过', 'success');
+    } else {
+      toast('您无权执行此操作', 'error');
+      return;
+    }
+    closeModal('modal-' + code);
+    currentEditingRecord = null;
+    renderFormList();
+    updatePendingBadge();
+    return;
   }
 
   // 添加到记录
@@ -10158,6 +10246,18 @@ async function submitForm(code) {
   }
 
   if(!persistDB(DB)) return;
+
+  // ── 推进工作流（除F01/F02有特殊处理外） ──
+  if(!['F01','F02'].includes(code)) {
+    const wf = getWorkflowConfig(code);
+    if(wf) {
+      advanceWorkflow(newRec, '', 'submit');
+      // advanceWorkflow会覆盖reviewer为当前用户，需要重新设置正确的审核者
+      newRec.reviewer = getAutoReviewer(code, formData);
+      persistDB(DB);
+      try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
+    }
+  }
 
   // ── F-01提交后：自动设置带教计时零点，更新学员状态，并创建/更新带教任务 ──
   if(code === 'F01') {
