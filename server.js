@@ -501,10 +501,19 @@ app.get('/api/records', authMiddleware, async (req, res) => {
     sql += ' ORDER BY submit_time DESC';
 
     const [rows] = await pool.execute(sql, params);
-    // 解析 JSON 字段
+    // 解析 JSON 字段 + 字段名映射(snake_case → camelCase)
     rows.forEach(r => {
       if (typeof r.data === 'string') try { r.data = JSON.parse(r.data); } catch {}
       if (typeof r.review_logs === 'string') try { r.review_logs = JSON.parse(r.review_logs); } catch {}
+      // 字段名映射
+      r.wfStep = r.wf_step;
+      r.wfRejectStep = r.wf_reject_step;
+      r.traineeName = r.trainee_name;
+      r.traineeId = r.trainee_id;
+      r.sessionId = r.session_id;
+      r.submitTime = r.submit_time;
+      r.reviewTime = r.review_time;
+      r.reviewComment = r.review_comment;
     });
     res.json(rows);
   } catch (e) {
@@ -656,7 +665,7 @@ app.put('/api/role-config/:role', authMiddleware, async (req, res) => {
 
 // ── 全量数据导出 (兼容前端 localStorage 模式) ──
 app.get('/api/db', authMiddleware, async (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
+  // 所有已登录用户都可同步数据（师傅/主管需要读取待审批记录）
   try {
     const [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id FROM users');
     const [trainees] = await pool.execute('SELECT * FROM trainees');
@@ -665,6 +674,15 @@ app.get('/api/db', authMiddleware, async (req, res) => {
     records.forEach(r => {
       if (typeof r.data === 'string') try { r.data = JSON.parse(r.data); } catch {}
       if (typeof r.review_logs === 'string') try { r.review_logs = JSON.parse(r.review_logs); } catch {}
+      // camelCase映射
+      r.wfStep = r.wf_step;
+      r.wfRejectStep = r.wf_reject_step;
+      r.traineeName = r.trainee_name;
+      r.traineeId = r.trainee_id;
+      r.sessionId = r.session_id;
+      r.submitTime = r.submit_time;
+      r.reviewTime = r.review_time;
+      r.reviewComment = r.review_comment;
     });
     sessions.forEach(s => {
       if (typeof s.unlocked === 'string') try { s.unlocked = JSON.parse(s.unlocked); } catch {}

@@ -3117,6 +3117,10 @@ async function syncFromApi() {
       };
       _dataCache = DB;
       _dataCacheTime = Date.now();
+      // 同步后更新增量同步基准
+      _lastSyncedRecords = JSON.parse(JSON.stringify(DB.records));
+      _lastSyncedTrainees = JSON.parse(JSON.stringify(DB.trainees));
+      _lastSyncedSessions = JSON.parse(JSON.stringify(DB.sessions || []));
       console.log('[syncFromApi] 数据已同步: users=' + DB.users.length + ', records=' + DB.records.length);
       return true;
     }
@@ -5493,6 +5497,9 @@ let _initAppCalled = false;
 
 // 登录状态恢复
 async function restoreSession() {
+  // 如果 currentUser 已存在（刚登录），跳过恢复避免覆盖
+  if (window.currentUser) return;
+  
   const saved = localStorage.getItem('zf_user');
   if(localStorage.getItem('zf_auth') !== '1' || !saved) return;
   try {
@@ -7918,7 +7925,7 @@ const WORKFLOW_CONFIG = {
   'F01': {
     steps: [
       { id: 'trainee', label: '徒弟填写', status: '待师傅审批', role: 'trainee', action: 'submit', next: 'master' },
-      { id: 'master',  label: '师傅审批', status: '待师傅审批', role: 'master',  action: 'approve', next: 'manager' },
+      { id: 'master',  label: '师傅审批', status: '待主管审批', role: 'master',  action: 'approve', next: 'manager' },
       { id: 'manager', label: '主管审批', status: '待主管审批', role: 'manager', action: 'approve', next: null },
     ],
     onComplete: 'createTraineeAndUnlock',
@@ -9725,7 +9732,7 @@ function validateForm(code) {
   return true;
 }
 
-function submitForm(code) {
+async function submitForm(code) {
   if (_submitLock) return;
   if (!currentUser) { toast('请先登录', 'error'); return; }
   _submitLock = true;
@@ -9756,8 +9763,10 @@ function submitForm(code) {
         const rec = DB.records.find(r => r.id === currentEditingRecord.id);
         if(!rec) { toast('记录不存在','error'); return; }
         // 安全：校验当前用户是否有权审批此步骤
-        if(!canUserApproveStep(rec.code, rec.wfStep, rec)) {
-          const _step = getWorkflowStep(rec.code, rec.wfStep);
+        // 注：wfStep是当前所在步骤，审批者应该是下一步的角色
+        const nextStepId = getNextWorkflowStep(rec.code, rec.wfStep)?.id || rec.wfStep;
+        if(!canUserApproveStep(rec.code, nextStepId, rec)) {
+          const _step = getWorkflowStep(rec.code, nextStepId);
           toast('您无权执行此操作，需要 '+getRoleLabel(_step?.role)+' 审批', 'error');
           return;
         }
@@ -9775,6 +9784,8 @@ function submitForm(code) {
           if(traineeObj) traineeObj.f01Signed = true;
         }
         persistDB(DB);
+        // 显式等待增量API同步完成，确保审批状态写入数据库
+        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[F01审批] API同步失败:', e.message); }
         closeModal('modal-F01');
         currentEditingRecord = null;
         renderFormList();
