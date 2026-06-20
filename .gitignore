@@ -15,8 +15,6 @@ data-export.json
 database.sql
 data.json
 
-# ── 部署包 ──
-dist/
 
 # ── 临时开发文件 ──
 dev/check*
