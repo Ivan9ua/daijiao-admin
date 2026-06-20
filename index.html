@@ -3321,6 +3321,7 @@ function loadData() {
     const savedVer = localStorage.getItem('zf_data_version');
     if (savedVer !== DATA_VERSION) {
       console.log('[data] 版本变更 ' + (savedVer||'无') + ' → ' + DATA_VERSION + '，清理旧数据');
+      // 只清理数据缓存，不清理登录状态
       ['zf_users','zf_trainees','zf_records','zf_sessions','zf_role_config'].forEach(k => localStorage.removeItem(k));
       localStorage.setItem('zf_data_version', DATA_VERSION);
       _dataCache = null;
@@ -5274,7 +5275,7 @@ const DEMO_USERS = _isLocalDev ? {
 } : {};
 
 // 当前登录用户信息
-let currentUser = null;
+var currentUser = null;
 
 // ── 认证 ──────────────────────────────────────────────────
 async function doLogin() {
@@ -7640,7 +7641,7 @@ function rejectRecord(id) {
   openModal('modal-review-action');
 }
 
-function submitReview() {
+async function submitReview() {
   if (_submitLock) return;
   if (!currentUser) { toast('请先登录', 'error'); return; }
   _submitLock = true;
@@ -7670,7 +7671,7 @@ function submitReview() {
       return;
     }
     advanceWorkflow(rec, comment, action);
-    persistDB(DB);
+    persistDB(DB); await _syncIncrementalToApi(DB).catch(e => console.warn('[审批] API同步失败:', e.message));
     closeModal('modal-review-action');
     renderFormList();
     if (action === 'approve') {
@@ -7925,7 +7926,7 @@ const WORKFLOW_CONFIG = {
   'F01': {
     steps: [
       { id: 'trainee', label: '徒弟填写', status: '待师傅审批', role: 'trainee', action: 'submit', next: 'master' },
-      { id: 'master',  label: '师傅审批', status: '待主管审批', role: 'master',  action: 'approve', next: 'manager' },
+      { id: 'master',  label: '师傅审批', status: '待师傅审批', role: 'master',  action: 'approve', next: 'manager' },
       { id: 'manager', label: '主管审批', status: '待主管审批', role: 'manager', action: 'approve', next: null },
     ],
     onComplete: 'createTraineeAndUnlock',
@@ -9763,10 +9764,9 @@ async function submitForm(code) {
         const rec = DB.records.find(r => r.id === currentEditingRecord.id);
         if(!rec) { toast('记录不存在','error'); return; }
         // 安全：校验当前用户是否有权审批此步骤
-        // 注：wfStep是当前所在步骤，审批者应该是下一步的角色
-        const nextStepId = getNextWorkflowStep(rec.code, rec.wfStep)?.id || rec.wfStep;
-        if(!canUserApproveStep(rec.code, nextStepId, rec)) {
-          const _step = getWorkflowStep(rec.code, nextStepId);
+        // wfStep是当前所在步骤，该步骤应该被当前用户角色审批
+        if(!canUserApproveStep(rec.code, rec.wfStep, rec)) {
+          const _step = getWorkflowStep(rec.code, rec.wfStep);
           toast('您无权执行此操作，需要 '+getRoleLabel(_step?.role)+' 审批', 'error');
           return;
         }
@@ -9784,6 +9784,7 @@ async function submitForm(code) {
           if(traineeObj) traineeObj.f01Signed = true;
         }
         persistDB(DB);
+        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
         // 显式等待增量API同步完成，确保审批状态写入数据库
         try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[F01审批] API同步失败:', e.message); }
         closeModal('modal-F01');
@@ -9875,6 +9876,7 @@ async function submitForm(code) {
 
           // 先持久化，再检测下周（确保评分数据已保存）
           persistDB(DB);
+        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
 
           // 检查是否还有下周需要评分
           const nextWeek = getF02NextWeek(traineeNameVal);
@@ -9883,6 +9885,7 @@ async function submitForm(code) {
             currentF02Week = nextWeek;
             rec.status = '待师傅评分';
             persistDB(DB);
+        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
             closeModal('modal-F02');
             toast(`✅ 第${currentF02Week - 1}周评分已保存，请继续第${nextWeek}周评分`, 'success');
             renderFormList();
@@ -9973,6 +9976,7 @@ async function submitForm(code) {
         const keepId = existingF02.id;
         DB.records = DB.records.filter(r => !(r.code === 'F02' && r.traineeName === traineeNameVal && r.id !== keepId && r.wfStep !== 'completed' && r.status !== '已完成' && r.status !== '已审核'));
         persistDB(DB);
+        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
       }
       if(existingF02) {
         // 已有待处理记录，加载并继续
@@ -10005,6 +10009,7 @@ async function submitForm(code) {
             currentF02Week = nextWeek;
             rec.status = '待师傅评分';
             persistDB(DB);
+        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
             closeModal('modal-F02');
             toast(`✅ 第${currentF02Week - 1}周评分已保存，请继续第${nextWeek}周评分`, 'success');
             renderFormList();
@@ -10044,6 +10049,7 @@ async function submitForm(code) {
         }
 
         persistDB(DB);
+        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
         clearF02Draft();
         toast(`✅ 已提交！`, 'success');
         closeModal('modal-F02');
@@ -10196,6 +10202,7 @@ async function submitForm(code) {
       if(rec && wf) {
         advanceWorkflow(rec, '', 'submit');
         persistDB(DB);
+        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
       }
       toast('带教协议已提交，等待师傅审批！', 'success');
       closeModal('modal-F01');
@@ -10229,6 +10236,7 @@ async function submitForm(code) {
 
         // 持久化（createTraineeFromF01 可能已修改 DB.trainees）
         persistDB(DB);
+        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
 
         if(action === 'approve') {
           if(isMasterApproval) {
@@ -10570,9 +10578,9 @@ function findPendingF01Record() {
       return myRecords.find(r => isStep(r, 'trainee') && r.traineeName === myName);
 
     case 'master': {
-      // 师傅查找待审批记录：匹配姓名 或 匹配带教关系
+      // 师傅查找待审批记录：记录已推进到master步骤，等待师傅审批
       return myRecords.find(r => {
-        if(!isStep(r, 'trainee') || r.status !== '待师傅审批') return false;
+        if(!isStep(r, 'master') || r.status !== '待师傅审批') return false;
         // 姓名匹配
         if(r.data?.master === myName || r.data?.f01Mentor === myName) return true;
         // 带教关系匹配：该学员的师傅是当前用户

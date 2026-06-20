@@ -538,7 +538,9 @@ app.post('/api/records', authMiddleware, async (req, res) => {
       [r.id, r.code, r.name||'', r.trainee_id||'', r.trainee_name||'', r.submitter_name||'',
        r.submitter_center||'', r.submitter_dept1||'', r.submitter_dept2||'', r.submitter_position||'', r.submitter_level||'',
        r.session_id||'', r.status||'待审核', JSON.stringify(r.data||{}),
-       r.wf_step||'', r.wf_reject_step||'', r.reviewer||'', r.review_time||null, r.review_comment||'',
+       r.wf_step||'', r.wf_reject_step||'', r.reviewer||'', 
+       r.review_time ? r.review_time.replace('T',' ').slice(0,19) : null, 
+       r.review_comment||'',
        JSON.stringify(r.review_logs||[]), (r.submit_time||new Date().toISOString()).replace('T',' ').slice(0,19)]
     );
     auditLog(req.user, 'create', 'record', r.id, { code: r.code, trainee: r.trainee_name }, req.ip);
@@ -557,7 +559,7 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
     await pool.execute(
       `UPDATE records SET status=?, data=?, wf_step=?, wf_reject_step=?, reviewer=?, review_time=?, review_comment=?, review_logs=? WHERE id=?`,
       [r.status, JSON.stringify(r.data||{}), r.wf_step||'', r.wf_reject_step||'',
-       r.reviewer||'', r.review_time||null, r.review_comment||'',
+       r.reviewer||'', r.review_time ? r.review_time.replace('T',' ').slice(0,19) : null, r.review_comment||'',
        JSON.stringify(r.review_logs||[]), req.params.id]
     );
     auditLog(req.user, 'update', 'record', req.params.id, { status: r.status }, req.ip);
