@@ -7931,38 +7931,38 @@ const WORKFLOW_CONFIG = {
     ],
     onComplete: 'calculateF02Score',
   },
-  // 单级审核表单（师傅/主管/专员）
+  // 单级审核表单（徒弟提交，师傅审核）
   'F03': {
     steps: [
-      { id: 'submitter', label: '提交', status: '待审核', role: 'author', action: 'submit', next: 'reviewer' },
-      { id: 'reviewer',  label: '审核', status: '待审核', role: 'author', action: 'approve', next: null },
+      { id: 'submitter', label: '提交', status: '待审核', role: 'trainee', action: 'submit', next: 'master' },
+      { id: 'master',  label: '师傅审核', status: '待审核', role: 'master',  action: 'approve', next: null },
     ],
     onComplete: 'unlockNext',
   },
   'F04': { // ⚠️ 修正：话术演练应由师傅审核，不应自动审核
     steps: [
-      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
+      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'trainee', action: 'submit', next: 'master' },
       { id: 'master',  label: '师傅审核', status: '待师傅审批', role: 'master',  action: 'approve', next: null },
     ],
     onComplete: 'unlockNext',
   },
   'F05': {
     steps: [
-      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
+      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'trainee', action: 'submit', next: 'master' },
       { id: 'master',  label: '师傅审核', status: '待师傅审批', role: 'master',  action: 'approve', next: null },
     ],
     onComplete: 'unlockNext',
   },
   'F06': { // 新人周工作心得
     steps: [
-      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
+      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'trainee', action: 'submit', next: 'master' },
       { id: 'master',  label: '师傅审核', status: '待师傅审批', role: 'master',  action: 'approve', next: null },
     ],
     onComplete: 'unlockNext',
   },
   'F07': {
     steps: [
-      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
+      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'trainee', action: 'submit', next: 'master' },
       { id: 'master',  label: '师傅审核', status: '待师傅审批', role: 'master',  action: 'approve', next: null },
     ],
     onComplete: 'unlockNext',
@@ -7993,24 +7993,24 @@ const WORKFLOW_CONFIG = {
   'F11': { // 师傅资格认证（自动审核）
     onComplete: 'autoApprove',
   },
-  'F12': { // 带教激励核算
+  'F12': { // 带教激励核算（trainer提交审核）
     steps: [
-      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
-      { id: 'master', label: '师傅审核', status: '待师傅审批', role: 'master', action: 'approve', next: null },
+      { id: 'submitter', label: '提交', status: '待审核', role: 'trainer', action: 'submit', next: 'reviewer' },
+      { id: 'reviewer', label: '专员审核', status: '待审核', role: 'trainer', action: 'approve', next: null },
     ],
     onComplete: 'unlockNext',
   },
-  'F13': { // 60天对标报告
+  'F13': { // 60天对标报告（trainer提交审核）
     steps: [
-      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
-      { id: 'master', label: '师傅审核', status: '待师傅审批', role: 'master', action: 'approve', next: null },
+      { id: 'submitter', label: '提交', status: '待审核', role: 'trainer', action: 'submit', next: 'reviewer' },
+      { id: 'reviewer', label: '专员审核', status: '待审核', role: 'trainer', action: 'approve', next: null },
     ],
     onComplete: 'unlockNext',
   },
-  'F14': {
+  'F14': { // 汇总台账（trainer提交审核）
     steps: [
-      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'author', action: 'submit', next: 'master' },
-      { id: 'master', label: '师傅审核', status: '待师傅审批', role: 'master', action: 'approve', next: null },
+      { id: 'submitter', label: '提交', status: '待审核', role: 'trainer', action: 'submit', next: 'reviewer' },
+      { id: 'reviewer', label: '专员审核', status: '待审核', role: 'trainer', action: 'approve', next: null },
     ],
     onComplete: 'unlockNext',
   },
@@ -10069,8 +10069,8 @@ function submitForm(code) {
   }
 
   // ── 其他表单：创建新记录 ──
-  // F06/F07/F11 提交后自动审核（F04改为师傅审核）
-  const autoReviewCodes = ['F06', 'F07', 'F11'];
+  // F11 提交后自动审核（F04/F06/F07改为师傅审核）
+  const autoReviewCodes = ['F11'];
   const isAutoReview = autoReviewCodes.includes(code);
   
   // 确保 F01 的 data.trainee 与 traineeName 同步

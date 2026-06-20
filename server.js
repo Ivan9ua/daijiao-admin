@@ -400,11 +400,17 @@ app.get('/api/trainees', authMiddleware, async (req, res) => {
     } else if (req.user.role === 'master') {
       sql += ' WHERE name=? OR mentor=?';
       params.push(req.user.name, req.user.name);
-    } else if (req.user.role === 'manager' || req.user.role === 'trainer') {
+    } else if (req.user.role === 'manager') {
       const [userRow] = await pool.execute('SELECT center, dept1 FROM users WHERE id=?', [req.user.id]);
       if (userRow.length > 0 && userRow[0].center) {
         sql += ' WHERE center=? AND dept1=?';
         params.push(userRow[0].center, userRow[0].dept1);
+      }
+    } else if (req.user.role === 'trainer') {
+      const [userRow] = await pool.execute('SELECT center FROM users WHERE id=?', [req.user.id]);
+      if (userRow.length > 0 && userRow[0].center) {
+        sql += ' WHERE center=?';
+        params.push(userRow[0].center);
       }
     }
     sql += ' ORDER BY created_at DESC';
@@ -460,9 +466,22 @@ app.get('/api/records', authMiddleware, async (req, res) => {
     if (req.user.role !== 'admin') {
       const [userRow] = await pool.execute('SELECT center, dept1, role FROM users WHERE id=?', [req.user.id]);
       const u = userRow[0];
-      if (u && (u.role === 'manager' || u.role === 'trainer') && u.center) {
-        conditions.push('submitter_center=? AND submitter_dept1=?');
-        params.push(u.center, u.dept1);
+      if (u && u.role === 'manager') {
+        // manager 按中心+部门精确过滤
+        if (u.center) {
+          conditions.push('submitter_center=? AND submitter_dept1=?');
+          params.push(u.center, u.dept1);
+        } else {
+          conditions.push('1=0');
+        }
+      } else if (u && u.role === 'trainer') {
+        // trainer 培训专员只按中心过滤，能管理整个分中心的培训任务
+        if (u.center) {
+          conditions.push('submitter_center=?');
+          params.push(u.center);
+        } else {
+          conditions.push('1=0');
+        }
       } else if (u && u.role === 'trainee') {
         conditions.push('submitter_name=? OR trainee_name=?');
         params.push(req.user.name, req.user.name);
@@ -551,9 +570,12 @@ app.get('/api/sessions', authMiddleware, async (req, res) => {
       const [userRow] = await pool.execute('SELECT center, dept1, role, name FROM users WHERE id=?', [req.user.id]);
       const u = userRow[0];
       if (u) {
-        if (u.role === 'manager' || u.role === 'trainer') {
+        if (u.role === 'manager') {
           sql += ' JOIN trainees t ON s.trainee_name = t.name';
           if (u.center) { conditions.push('t.center=?', 't.dept1=?'); params.push(u.center, u.dept1); }
+        } else if (u.role === 'trainer') {
+          sql += ' JOIN trainees t ON s.trainee_name = t.name';
+          if (u.center) { conditions.push('t.center=?'); params.push(u.center); }
         } else if (u.role === 'trainee') {
           conditions.push('s.trainee_name=?'); params.push(u.name);
         } else if (u.role === 'master') {
