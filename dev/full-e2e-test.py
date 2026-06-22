@@ -19,6 +19,15 @@ def rec(name, ok, d=""):
 def db(sql):
     return subprocess.run(MYSQL+["-e",sql], capture_output=True, text=True).stdout.strip()
 
+def cleanup_db():
+    """清理上一轮测试残留数据，确保干净的测试环境"""
+    print("  清理旧测试数据...")
+    # 清理所有测试产生的记录（全量清理，避免积累）
+    db("DELETE FROM records;")
+    db("DELETE FROM trainees;")
+    db("DELETE FROM sessions;")
+    print("  ✅ 数据库已清理")
+
 def login(pg, u, p):
     pg.set_extra_http_headers({'Cache-Control': 'no-cache, no-store, must-revalidate','Pragma':'no-cache','Expires':'0'})
     # 使用唯一时间戳确保不命中缓存
@@ -67,13 +76,15 @@ def records():
         time.sleep(3)
     return r
 
-def wait_for_record(code, timeout=20):
+def wait_for_record(code, timeout=30):
     """轮询等待指定code的记录出现在MySQL"""
-    for _ in range(timeout // 2):
+    for _ in range(timeout):
         rows = db(f"SELECT code FROM records WHERE code='{code}';")
-        if code in rows:
-            return True
-        time.sleep(2)
+        for line in rows.split('\n'):
+            p = line.strip().split('\t')
+            if p and p[0] == code:
+                return True
+        time.sleep(1)
     return False
 
 # ════════════════════════════════════════
@@ -156,7 +167,8 @@ def t04_f04(pg):
         rec("F04-打开", wm(pg,"modal-F04"))
         js(pg,"document.getElementById('f04-trainee').value='房航宇';document.getElementById('f04-mentor').value='李建国';document.getElementById('f04-date').value='2026-06-22';document.getElementById('f04-scene').value='产品介绍';document.getElementById('f04-score').value='85';document.getElementById('f04-feedback').value='演练反馈内容';")
         time.sleep(0.5)
-        jsa(pg,"await submitForm('F04')"); time.sleep(10)
+        jsa(pg,"await submitForm('F04')"); time.sleep(1)
+        jsa(pg,"await waitForSync(30000)"); time.sleep(2)
         rs = records(); f04=[r for r in rs if r['code']=='F04']
         rec("F04-徒弟提交", len(f04)>0, f"cnt={len(f04)} {[r['status'] for r in f04]}")
         logout(pg)
@@ -187,7 +199,8 @@ def t05_f06f07(pg):
             ok = wm(pg,f"modal-{code}"); rec(f"{code}-打开",ok)
             if not ok: logout(pg); continue
             js(pg,fields); time.sleep(0.5)
-            jsa(pg,f"await submitForm('{code}')"); time.sleep(8)
+            jsa(pg,f"await submitForm('{code}')"); time.sleep(1)
+            jsa(pg,"await waitForSync(30000)"); time.sleep(2)
             rs = records(); rc = [r for r in rs if r['code']==code]
             auto = any('已审核' in r['status'] or '已完成' in r['status'] for r in rc)
             rec(f"{code}-自动审核", auto, f"cnt={len(rc)} {[r['status'] for r in rc]}")
@@ -205,7 +218,8 @@ def t06_f08(pg):
         time.sleep(1)
         t = js(pg,"return document.getElementById('f08-total')?.textContent||''")
         rec("F08-计算", t=="88", f"total={t}")
-        jsa(pg,"await submitForm('F08')"); time.sleep(5)
+        jsa(pg,"await submitForm('F08')"); time.sleep(1)
+        jsa(pg,"await waitForSync(30000)"); time.sleep(2)
         rs = records(); rec("F08-提交", any(r['code']=='F08' for r in rs))
         logout(pg)
     except Exception as e:
@@ -221,10 +235,10 @@ def t07_f09f10(pg):
         time.sleep(1)
         t = js(pg,"return document.getElementById('f09-total')?.textContent||''")
         rec("F09-计算", t=="30", f"total={t}")
-        jsa(pg,"await submitForm('F09')"); time.sleep(3)
-        found = wait_for_record('F09', timeout=20)
+        jsa(pg,"await submitForm('F09')"); time.sleep(1)
+        jsa(pg,"await waitForSync(30000)"); time.sleep(2)
         rs = records(); f09=[r for r in rs if r['code']=='F09']
-        rec("F09-提交", found and len(f09)>0, f"{[r['status'] for r in f09]}")
+        rec("F09-提交", len(f09)>0, f"{[r['status'] for r in f09]}")
         logout(pg)
     except Exception as e:
         rec("F09",False,str(e)[:100]); logout(pg)
@@ -236,7 +250,8 @@ def t07_f09f10(pg):
         time.sleep(1)
         t = js(pg,"return document.getElementById('f10-total')?.textContent||''")
         rec("F10-计算", t=="89", f"total={t}")
-        jsa(pg,"await submitForm('F10')"); time.sleep(5)
+        jsa(pg,"await submitForm('F10')"); time.sleep(1)
+        jsa(pg,"await waitForSync(30000)"); time.sleep(2)
         rs = records(); f10=[r for r in rs if r['code']=='F10']
         rec("F10-提交", len(f10)>0, f"{[r['status'] for r in f10]}")
         logout(pg)
@@ -253,9 +268,9 @@ def t08_f12(pg):
         time.sleep(1)
         t = js(pg,"return document.getElementById('f12-total')?.textContent||''")
         rec("F12-计算", t!="" and t!="¥0", f"total={t}")
-        jsa(pg,"await submitForm('F12')"); time.sleep(3)
-        found = wait_for_record('F12', timeout=20)
-        rs = records(); rec("F12-提交", found and any(r['code']=='F12' for r in rs))
+        jsa(pg,"await submitForm('F12')"); time.sleep(1)
+        jsa(pg,"await waitForSync(30000)"); time.sleep(2)
+        rs = records(); rec("F12-提交", any(r['code']=='F12' for r in rs))
         logout(pg)
     except Exception as e:
         rec("F12",False,str(e)[:100]); logout(pg)
@@ -311,6 +326,7 @@ def t11_roles(pg):
 
 def main():
     print("="*60+"\n传发金融·标准带教系统 E2E测试 v4\n"+time.strftime("%Y-%m-%d %H:%M:%S")+"\n"+"="*60)
+    cleanup_db()
     with sync_playwright() as p:
         br = p.chromium.launch(headless=True, args=['--disable-application-cache','--disable-cache'])
         pg = br.new_context(viewport={"width":1400,"height":900}).new_page()

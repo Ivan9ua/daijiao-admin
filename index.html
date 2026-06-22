@@ -3037,8 +3037,41 @@ function persistDB(DB) {
 let _lastSyncedRecords = [];
 let _lastSyncedTrainees = [];
 let _lastSyncedSessions = [];
+let _syncQueue = [];
+let _syncRunning = false;
 
-async function _syncIncrementalToApi(DB) {
+async function _processSyncQueue() {
+  if (_syncRunning) return;
+  _syncRunning = true;
+  while (_syncQueue.length > 0) {
+    const DB = _syncQueue.shift();
+    try { await _doSyncToApi(DB); } catch(e) { console.warn('[syncQueue] error:', e.message); }
+  }
+  _syncRunning = false;
+}
+
+function _syncIncrementalToApi(DB) {
+  // Clone DB snapshot to avoid stale data
+  const snapshot = JSON.parse(JSON.stringify(DB));
+  _syncQueue.push(snapshot);
+  _processSyncQueue();
+}
+
+// 等待同步队列排空（供测试使用）
+function waitForSync(timeout) {
+  timeout = timeout || 30000;
+  return new Promise(function(resolve) {
+    var start = Date.now();
+    function check() {
+      if (!_syncRunning && _syncQueue.length === 0) { resolve(true); return; }
+      if (Date.now() - start > timeout) { resolve(false); return; }
+      setTimeout(check, 200);
+    }
+    check();
+  });
+}
+
+async function _doSyncToApi(DB) {
   try {
     // 同步新增/修改的记录
     const currentRecordIds = DB.records.map(r => r.id);

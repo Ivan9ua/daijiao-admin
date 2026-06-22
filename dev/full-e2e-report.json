@@ -1,8 +1,8 @@
 {
-  "ts": "2026-06-22 19:45:08",
+  "ts": "2026-06-22 21:36:26",
   "total": 64,
-  "passed": 60,
-  "failed": 4,
+  "passed": 64,
+  "failed": 0,
   "results": [
     {
       "name": "登录-admin",
@@ -186,8 +186,8 @@
     },
     {
       "name": "F09-提交",
-      "passed": false,
-      "detail": "[]"
+      "passed": true,
+      "detail": "['待师傅评分']"
     },
     {
       "name": "F10-打开",
@@ -216,7 +216,7 @@
     },
     {
       "name": "F12-提交",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
@@ -252,7 +252,7 @@
     {
       "name": "records表",
       "passed": true,
-      "detail": "共8"
+      "detail": "共10"
     },
     {
       "name": "persist-F01",
@@ -281,7 +281,7 @@
     },
     {
       "name": "persist-F09",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
@@ -291,7 +291,7 @@
     },
     {
       "name": "persist-F12",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
@@ -325,22 +325,5 @@
       "detail": "缺=无"
     }
   ],
-  "issues": [
-    {
-      "test": "F09-提交",
-      "detail": "[]"
-    },
-    {
-      "test": "F12-提交",
-      "detail": ""
-    },
-    {
-      "test": "persist-F09",
-      "detail": ""
-    },
-    {
-      "test": "persist-F12",
-      "detail": ""
-    }
-  ]
+  "issues": []
 }
