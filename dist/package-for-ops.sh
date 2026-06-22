@@ -20,6 +20,7 @@ cp index.html "$OUTPUT_DIR/"
 cp server.js "$OUTPUT_DIR/"
 cp package.json "$OUTPUT_DIR/"
 cp ecosystem.config.js "$OUTPUT_DIR/" 2>/dev/null || true
+cp init-admin.js "$OUTPUT_DIR/" 2>/dev/null || true
 
 # 复制schema
 echo "  复制数据库schema..."
@@ -124,7 +125,7 @@ cat > "$OUTPUT_DIR/README.md" << 'READMEEOF'
 
 ## 默认账号
 
-- 管理员: admin / admin123
+- 管理员: admin / 123456
 
 ## 详细文档
 
