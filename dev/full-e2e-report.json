@@ -1,8 +1,8 @@
 {
-  "ts": "2026-06-22 17:22:52",
-  "total": 58,
-  "passed": 34,
-  "failed": 24,
+  "ts": "2026-06-22 19:45:08",
+  "total": 64,
+  "passed": 60,
+  "failed": 4,
   "results": [
     {
       "name": "登录-admin",
@@ -71,52 +71,52 @@
     },
     {
       "name": "解锁链",
-      "passed": false,
-      "detail": "unlocked=[]"
+      "passed": true,
+      "detail": "unlocked=['F02', 'F03', 'F04', 'F05', 'F06', 'F07', 'F08', 'F09', 'F10']"
     },
     {
       "name": "解锁-F02",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
       "name": "解锁-F03",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
       "name": "解锁-F04",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
       "name": "解锁-F05",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
       "name": "解锁-F06",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
       "name": "解锁-F07",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
       "name": "解锁-F08",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
       "name": "解锁-F09",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
       "name": "解锁-F10",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
@@ -136,13 +136,18 @@
     },
     {
       "name": "F04-师傅审核",
-      "passed": false,
-      "detail": "['待师傅审批']"
+      "passed": true,
+      "detail": "['已完成']"
+    },
+    {
+      "name": "F06-打开",
+      "passed": true,
+      "detail": ""
     },
     {
       "name": "F06-自动审核",
-      "passed": false,
-      "detail": "Page.evaluate: ReferenceError: openFormModal is not defined\n    at eval (eval at evaluate (:302:30), <anonymous>:1:7)\n    at UtilityScript.evaluate (<"
+      "passed": true,
+      "detail": "cnt=1 ['已审核']"
     },
     {
       "name": "F07-打开",
@@ -151,8 +156,8 @@
     },
     {
       "name": "F07-自动审核",
-      "passed": false,
-      "detail": "cnt=0 []"
+      "passed": true,
+      "detail": "cnt=1 ['已审核']"
     },
     {
       "name": "F08-打开",
@@ -215,14 +220,39 @@
       "detail": ""
     },
     {
-      "name": "管理员导航",
-      "passed": false,
-      "detail": "Page.evaluate: ReferenceError: navTo is not defined\n    at eval (eval at evaluate (:302:30), <anonym"
+      "name": "导航-看板",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "导航-用户",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "导航-带教",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "导航-表单",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "导航-进度",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "导航-设置",
+      "passed": true,
+      "detail": ""
     },
     {
       "name": "records表",
       "passed": true,
-      "detail": "共6"
+      "detail": "共8"
     },
     {
       "name": "persist-F01",
@@ -236,12 +266,12 @@
     },
     {
       "name": "persist-F06",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
       "name": "persist-F07",
-      "passed": false,
+      "passed": true,
       "detail": ""
     },
     {
@@ -276,78 +306,26 @@
     },
     {
       "name": "可见-徒弟",
-      "passed": false,
-      "detail": "缺=['F01', 'F02', 'F06', 'F07', 'F09']"
+      "passed": true,
+      "detail": "缺=无"
     },
     {
       "name": "可见-师傅",
-      "passed": false,
-      "detail": "缺=['F01', 'F02', 'F03', 'F04', 'F05', 'F09']"
+      "passed": true,
+      "detail": "缺=无"
     },
     {
       "name": "可见-主管",
-      "passed": false,
-      "detail": "缺=['F01', 'F02', 'F08', 'F10']"
+      "passed": true,
+      "detail": "缺=无"
     },
     {
       "name": "可见-专员",
-      "passed": false,
-      "detail": "缺=['F01', 'F02', 'F08', 'F09', 'F10', 'F12', 'F13', 'F14']"
+      "passed": true,
+      "detail": "缺=无"
     }
   ],
   "issues": [
-    {
-      "test": "解锁链",
-      "detail": "unlocked=[]"
-    },
-    {
-      "test": "解锁-F02",
-      "detail": ""
-    },
-    {
-      "test": "解锁-F03",
-      "detail": ""
-    },
-    {
-      "test": "解锁-F04",
-      "detail": ""
-    },
-    {
-      "test": "解锁-F05",
-      "detail": ""
-    },
-    {
-      "test": "解锁-F06",
-      "detail": ""
-    },
-    {
-      "test": "解锁-F07",
-      "detail": ""
-    },
-    {
-      "test": "解锁-F08",
-      "detail": ""
-    },
-    {
-      "test": "解锁-F09",
-      "detail": ""
-    },
-    {
-      "test": "解锁-F10",
-      "detail": ""
-    },
-    {
-      "test": "F04-师傅审核",
-      "detail": "['待师傅审批']"
-    },
-    {
-      "test": "F06-自动审核",
-      "detail": "Page.evaluate: ReferenceError: openFormModal is not defined\n    at eval (eval at evaluate (:302:30), <anonymous>:1:7)\n    at UtilityScript.evaluate (<"
-    },
-    {
-      "test": "F07-自动审核",
-      "detail": "cnt=0 []"
-    },
     {
       "test": "F09-提交",
       "detail": "[]"
@@ -357,40 +335,12 @@
       "detail": ""
     },
     {
-      "test": "管理员导航",
-      "detail": "Page.evaluate: ReferenceError: navTo is not defined\n    at eval (eval at evaluate (:302:30), <anonym"
-    },
-    {
-      "test": "persist-F06",
-      "detail": ""
-    },
-    {
-      "test": "persist-F07",
-      "detail": ""
-    },
-    {
       "test": "persist-F09",
       "detail": ""
     },
     {
       "test": "persist-F12",
       "detail": ""
-    },
-    {
-      "test": "可见-徒弟",
-      "detail": "缺=['F01', 'F02', 'F06', 'F07', 'F09']"
-    },
-    {
-      "test": "可见-师傅",
-      "detail": "缺=['F01', 'F02', 'F03', 'F04', 'F05', 'F09']"
-    },
-    {
-      "test": "可见-主管",
-      "detail": "缺=['F01', 'F02', 'F08', 'F10']"
-    },
-    {
-      "test": "可见-专员",
-      "detail": "缺=['F01', 'F02', 'F08', 'F09', 'F10', 'F12', 'F13', 'F14']"
     }
   ]
 }

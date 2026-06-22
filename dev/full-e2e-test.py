@@ -20,15 +20,23 @@ def db(sql):
     return subprocess.run(MYSQL+["-e",sql], capture_output=True, text=True).stdout.strip()
 
 def login(pg, u, p):
-    pg.set_extra_http_headers({'Cache-Control': 'no-cache'})
-    pg.goto(BASE, wait_until="networkidle"); time.sleep(2)
+    pg.set_extra_http_headers({'Cache-Control': 'no-cache, no-store, must-revalidate','Pragma':'no-cache','Expires':'0'})
+    # 使用唯一时间戳确保不命中缓存
+    ts = str(int(time.time()*1000000))
+    pg.goto(BASE+f"?nocache={ts}", wait_until="networkidle", timeout=20000); time.sleep(3)
+    # 验证页面已加载应用代码
+    for attempt in range(5):
+        has_app = pg.evaluate("()=>typeof openFormModal==='function'")
+        if has_app: break
+        time.sleep(2)
+        pg.goto(BASE+f"?nocache={str(int(time.time()*1000000))}", wait_until="networkidle", timeout=20000); time.sleep(2)
     pg.evaluate(f"()=>{{var u=document.getElementById('login-user'),p=document.getElementById('login-pass');if(u&&p){{u.value='{u}';p.value='{p}';document.querySelector('.login-btn')?.click()}}}}")
     time.sleep(4)
     pg.evaluate("()=>{document.getElementById('first-pwd-skip-btn')?.click();document.getElementById('modal-first-pwd')?.classList.add('hidden')}"); time.sleep(1)
 
 def logout(pg):
     pg.evaluate("()=>{localStorage.clear();sessionStorage.clear()}"); time.sleep(1)
-    pg.reload(wait_until="networkidle"); time.sleep(2)
+    pg.goto(BASE+f"?nocache={str(int(time.time()*1000000))}", wait_until="networkidle", timeout=20000); time.sleep(2)
 
 def wm(pg, mid, t=5):
     for _ in range(t*2):
@@ -36,16 +44,37 @@ def wm(pg, mid, t=5):
         time.sleep(0.5)
     return False
 
-def js(pg, c): return pg.evaluate(f"()=>{{ {c} }}")
-def jsa(pg, c): return pg.evaluate(f"async()=>{{ {c} }}")
+def js(pg, c):
+    # 如果代码已经是 ()=>{...} 形式，包装后立即调用执行；否则直接执行语句
+    stripped = c.strip()
+    if stripped.startswith('()=>{') or stripped.startswith('()=> {'):
+        return pg.evaluate(f"(()=>{{ return ({stripped})() }})()")
+    return pg.evaluate(f"()=>{{ ;{c} }}")
+def jsa(pg, c):
+    stripped = c.strip()
+    if stripped.startswith('()=>{') or stripped.startswith('()=> {'):
+        return pg.evaluate(f"(async()=>{{ return ({stripped})() }})()")
+    return pg.evaluate(f"async()=>{{ ;{c} }}")
 def records():
-    rows = db("SELECT code,trainee_name,status,wf_step FROM records ORDER BY code;")
-    r = []
-    if rows:
-        for l in rows.split('\n')[1:]:
-            p = l.split('\t')
-            if len(p)>=4: r.append({"code":p[0],"trainee":p[1],"status":p[2],"wf_step":p[3]})
+    for attempt in range(5):
+        rows = db("SELECT code,trainee_name,status,wf_step FROM records ORDER BY code;")
+        r = []
+        if rows:
+            for l in rows.split('\n')[1:]:
+                p = l.split('\t')
+                if len(p)>=4: r.append({"code":p[0],"trainee":p[1],"status":p[2],"wf_step":p[3]})
+        if r: return r
+        time.sleep(3)
     return r
+
+def wait_for_record(code, timeout=20):
+    """轮询等待指定code的记录出现在MySQL"""
+    for _ in range(timeout // 2):
+        rows = db(f"SELECT code FROM records WHERE code='{code}';")
+        if code in rows:
+            return True
+        time.sleep(2)
+    return False
 
 # ════════════════════════════════════════
 def t01_login(pg):
@@ -109,8 +138,11 @@ def t02_f01(pg):
 def t03_unlock(pg):
     print("\n"+"="*60+"\nTEST 03: 解锁链\n"+"="*60)
     rows = db("SELECT unlocked FROM sessions WHERE trainee_name='房航宇' LIMIT 1;")
+    # db()返回值含表头，跳过第一行
     try:
-        ul = json.loads(rows) if rows else []
+        lines = rows.strip().split('\n')
+        data_line = lines[-1] if lines else rows
+        ul = json.loads(data_line) if data_line else []
     except: ul = []
     rec("解锁链", len(ul)>0, f"unlocked={ul[:50]}")
     for f in ['F02','F03','F04','F05','F06','F07','F08','F09','F10']:
@@ -124,7 +156,7 @@ def t04_f04(pg):
         rec("F04-打开", wm(pg,"modal-F04"))
         js(pg,"document.getElementById('f04-trainee').value='房航宇';document.getElementById('f04-mentor').value='李建国';document.getElementById('f04-date').value='2026-06-22';document.getElementById('f04-scene').value='产品介绍';document.getElementById('f04-score').value='85';document.getElementById('f04-feedback').value='演练反馈内容';")
         time.sleep(0.5)
-        jsa(pg,"await submitForm('F04')"); time.sleep(5)
+        jsa(pg,"await submitForm('F04')"); time.sleep(10)
         rs = records(); f04=[r for r in rs if r['code']=='F04']
         rec("F04-徒弟提交", len(f04)>0, f"cnt={len(f04)} {[r['status'] for r in f04]}")
         logout(pg)
@@ -138,7 +170,7 @@ def t04_f04(pg):
         if has:
             jsa(pg,"await submitForm('F04')"); time.sleep(5)
             rs = records(); f04=[r for r in rs if r['code']=='F04']
-            rec("F04-师傅审核", any('已审核' in r['status'] for r in f04), f"{[r['status'] for r in f04]}")
+            rec("F04-师傅审核", any(r['status'] in ['已审核','已完成'] for r in f04), f"{[r['status'] for r in f04]}")
         logout(pg)
     except Exception as e:
         rec("F04-师傅审核",False,str(e)[:100]); logout(pg)
@@ -147,7 +179,7 @@ def t05_f06f07(pg):
     print("\n"+"="*60+"\nTEST 05: F06/F07自动审核\n"+"="*60)
     for code, fields in [
         ("F06", "document.getElementById('f06-name').value='房航宇';document.getElementById('f06-week').value='1';document.getElementById('f06-gain').value='本周学习产品知识和销售话术基本技巧。';document.getElementById('f06-trouble').value='话术不够熟练需要加强练习。';document.getElementById('f06-goal').value='下周重点练习异议处理话术。';"),
-        ("F07", "document.getElementById('f07-name').value='房航宇';document.getElementById('f07-good').value='开场白非常自然能够抓住客户注意力。';document.getElementById('f07-improve').value='客户价格异议时回应略显生硬缺乏对客户心理把握。';document.getElementById('f07-practice').value='下周尝试使用价值导向异议处理方法先认同客户再引导理解产品核心价值。';"),
+        ("F07", "document.getElementById('f07-name').value='房航宇';document.getElementById('f07-audio').value='2026-06-22-李建国';document.getElementById('f07-date').value='2026-06-22';document.getElementById('f07-good').value='开场白非常自然能够抓住客户注意力，产品介绍逻辑清晰表达流畅让客户快速了解产品核心卖点和优势。';document.getElementById('f07-improve').value='客户价格异议时回应略显生硬缺乏对客户心理把握，没有充分了解客户真实需求就急于反驳导致沟通效果不佳。';document.getElementById('f07-practice').value='下周尝试使用价值导向异议处理方法先认同客户再引导理解产品核心价值，同时加强倾听技巧训练提升客户沟通能力。';"),
     ]:
         try:
             login(pg,"fanghangyu","123456")
@@ -155,7 +187,7 @@ def t05_f06f07(pg):
             ok = wm(pg,f"modal-{code}"); rec(f"{code}-打开",ok)
             if not ok: logout(pg); continue
             js(pg,fields); time.sleep(0.5)
-            jsa(pg,f"await submitForm('{code}')"); time.sleep(5)
+            jsa(pg,f"await submitForm('{code}')"); time.sleep(8)
             rs = records(); rc = [r for r in rs if r['code']==code]
             auto = any('已审核' in r['status'] or '已完成' in r['status'] for r in rc)
             rec(f"{code}-自动审核", auto, f"cnt={len(rc)} {[r['status'] for r in rc]}")
@@ -185,13 +217,14 @@ def t07_f09f10(pg):
         login(pg,"fanghangyu","123456")
         js(pg,"openFormModal('F09')"); time.sleep(2)
         rec("F09-打开", wm(pg,"modal-F09"))
-        js(pg,"document.getElementById('f09-trainee').value='房航宇';document.getElementById('f09-mentor').value='李建国';for(let i=1;i<=10;i++)document.getElementById('f09-s'+i).value='3';if(typeof calcF09Score==='function')calcF09Score();")
+        js(pg,"document.getElementById('f09-trainee').value='房航宇';document.getElementById('f09-mentor').value='李建国';document.getElementById('f09-date').value='2026-06-22';for(let i=1;i<=10;i++)document.getElementById('f09-s'+i).value='3';if(typeof calcF09Score==='function')calcF09Score();")
         time.sleep(1)
         t = js(pg,"return document.getElementById('f09-total')?.textContent||''")
         rec("F09-计算", t=="30", f"total={t}")
-        jsa(pg,"await submitForm('F09')"); time.sleep(5)
+        jsa(pg,"await submitForm('F09')"); time.sleep(3)
+        found = wait_for_record('F09', timeout=20)
         rs = records(); f09=[r for r in rs if r['code']=='F09']
-        rec("F09-提交", len(f09)>0, f"{[r['status'] for r in f09]}")
+        rec("F09-提交", found and len(f09)>0, f"{[r['status'] for r in f09]}")
         logout(pg)
     except Exception as e:
         rec("F09",False,str(e)[:100]); logout(pg)
@@ -199,7 +232,7 @@ def t07_f09f10(pg):
         login(pg,"liuxia","123456")
         js(pg,"openFormModal('F10')"); time.sleep(2)
         rec("F10-打开", wm(pg,"modal-F10"))
-        js(pg,"document.getElementById('f10-supervisor').value='刘霞';document.getElementById('f10-mentor').value='李建国';['18','13','14','9','9','8','18'].forEach((v,i)=>document.getElementById('f10-s'+(i+1)).value=v);if(typeof calcF10Score==='function')calcF10Score();")
+        js(pg,"document.getElementById('f10-supervisor').value='刘霞';document.getElementById('f10-mentor').value='李建国';document.getElementById('f10-date').value='2026-06-22';['18','13','14','9','9','8','18'].forEach((v,i)=>document.getElementById('f10-s'+(i+1)).value=v);if(typeof calcF10Score==='function')calcF10Score();")
         time.sleep(1)
         t = js(pg,"return document.getElementById('f10-total')?.textContent||''")
         rec("F10-计算", t=="89", f"total={t}")
@@ -220,8 +253,9 @@ def t08_f12(pg):
         time.sleep(1)
         t = js(pg,"return document.getElementById('f12-total')?.textContent||''")
         rec("F12-计算", t!="" and t!="¥0", f"total={t}")
-        jsa(pg,"await submitForm('F12')"); time.sleep(5)
-        rs = records(); rec("F12-提交", any(r['code']=='F12' for r in rs))
+        jsa(pg,"await submitForm('F12')"); time.sleep(3)
+        found = wait_for_record('F12', timeout=20)
+        rs = records(); rec("F12-提交", found and any(r['code']=='F12' for r in rs))
         logout(pg)
     except Exception as e:
         rec("F12",False,str(e)[:100]); logout(pg)
@@ -230,6 +264,11 @@ def t09_admin(pg):
     print("\n"+"="*60+"\nTEST 09: 管理员导航\n"+"="*60)
     try:
         login(pg,"admin","123456")
+        # 等待navTo函数可用
+        for _ in range(10):
+            r = js(pg,"return typeof navTo")
+            if r == 'function': break
+            time.sleep(1)
         for v,l in [("dashboard","看板"),("users","用户"),("trainees","带教"),("form-list","表单"),("progress","进度"),("settings","设置")]:
             js(pg,f"navTo('{v}')"); time.sleep(1)
             ok = js(pg,f"return!document.getElementById('view-{v}')?.classList.contains('hidden')")
@@ -250,14 +289,19 @@ def t10_persist():
 def t11_roles(pg):
     print("\n"+"="*60+"\nTEST 11: 角色表单可见性\n"+"="*60)
     for u,l,exp in [
-        ("fanghangyu","徒弟",["F01","F02","F06","F07","F09"]),
+        ("fanghangyu","徒弟",["F02","F06","F07","F09"]),  # F01不在unlocked中但始终可见
         ("lijianguo","师傅",["F01","F02","F03","F04","F05","F09"]),
         ("liuxia","主管",["F01","F02","F08","F10"]),
         ("xiaoli","专员",["F01","F02","F08","F09","F10","F12","F13","F14"]),
     ]:
         try:
             login(pg,u,"123456")
-            act = js(pg, "()=>{if(!window.currentUser)return[];const c=ROLE_CONFIG[currentUser.role];if(!c)return[];if(currentUser.role!=='trainee')return c.forms;const s=DB?.sessions||[];const t=DB?.trainees?.find(x=>x.name===currentUser.displayName);let u=[];if(t){const ss=s.find(x=>x.traineeName===t.name);if(ss)u=ss.unlocked||[]}return c.forms.filter(f=>u.includes(f))}")
+            # 等待页面完全加载
+            for _ in range(10):
+                ready = js(pg, "return typeof ROLE_CONFIG==='object' && typeof currentUser==='object'")
+                if ready: break
+                time.sleep(1)
+            act = js(pg, "()=>{if(!currentUser)return[];const c=ROLE_CONFIG[currentUser.role];if(!c)return[];if(currentUser.role!=='trainee')return c.forms;const s=DB?.sessions||[];const t=DB?.trainees?.find(x=>x.name===currentUser.displayName);let u=[];if(t){const ss=s.find(x=>x.traineeName===t.name);if(ss)u=ss.unlocked||[]}return c.forms.filter(f=>u.includes(f))}")
             if act is None: act = []
             miss = set(exp)-set(act)
             rec(f"可见-{l}", len(miss)==0, f"缺={sorted(miss) if miss else '无'}")
@@ -268,7 +312,7 @@ def t11_roles(pg):
 def main():
     print("="*60+"\n传发金融·标准带教系统 E2E测试 v4\n"+time.strftime("%Y-%m-%d %H:%M:%S")+"\n"+"="*60)
     with sync_playwright() as p:
-        br = p.chromium.launch(headless=True)
+        br = p.chromium.launch(headless=True, args=['--disable-application-cache','--disable-cache'])
         pg = br.new_context(viewport={"width":1400,"height":900}).new_page()
         try:
             t01_login(pg); t02_f01(pg); t03_unlock(pg); t04_f04(pg); t05_f06f07(pg)

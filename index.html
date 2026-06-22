@@ -10304,8 +10304,8 @@ async function submitForm(code) {
 
   if(!persistDB(DB)) return;
 
-  // ── 推进工作流（除F01/F02有特殊处理外） ──
-  if(!['F01','F02'].includes(code)) {
+  // ── 推进工作流（除F01/F02有特殊处理外；自动审核表单跳过advanceWorkflow） ──
+  if(!['F01','F02'].includes(code) && !isAutoReview) {
     const wf = getWorkflowConfig(code);
     if(wf) {
       advanceWorkflow(newRec, '', 'submit');
