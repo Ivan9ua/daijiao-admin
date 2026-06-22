@@ -3073,6 +3073,7 @@ async function _syncIncrementalToApi(DB) {
                 wf_step: rec.wfStep || '', wf_reject_step: rec.wfRejectStep || '',
                 reviewer: rec.reviewer || '', review_time: rec.reviewTime || null,
                 review_comment: rec.reviewComment || '', review_logs: rec.reviewLogs || [],
+                session_id: rec.sessionId || '',
               }),
             });
           }
@@ -7909,16 +7910,30 @@ const UNLOCK_CHAIN_CONFIG = {
 };
 
 function unlockSessionForms(sessionId, triggerCode) {
-  const db = loadDataSafe();
-  const session = db.sessions.find(s => s.id === sessionId);
+  // 关键修复：必须使用全局 DB 而非 loadDataSafe() 副本
+  const session = DB.sessions.find(s => s.id === sessionId);
   if (!session) return;
   const cfg = UNLOCK_CHAIN_CONFIG[triggerCode];
   if (!cfg || !cfg.unlocks) return;
   session.unlocked = session.unlocked || [];
+  let changed = false;
   cfg.unlocks.forEach(code => {
-    if (!session.unlocked.includes(code)) session.unlocked.push(code);
+    if (!session.unlocked.includes(code)) { session.unlocked.push(code); changed = true; }
   });
-  persistDB(db);
+  // 直接同步 session 到 API，确保 unlocked 数据持久化
+  if (changed) {
+    const token = localStorage.getItem('zf_api_token') || '';
+    fetch(API_BASE + '/api/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({
+        id: session.id, trainee_name: session.traineeName || '', master_name: session.masterName || '',
+        start_date: session.startDate || null, status: session.status || 'active',
+        unlocked: session.unlocked || [], cycle_counts: session.cycleCounts || {},
+      }),
+    }).then(r => r.json()).then(d => console.log('[unlockSessionForms] sync ok:', d))
+      .catch(e => console.warn('[unlockSessionForms] sync failed:', e.message));
+  }
 }
 
 // ── 审核人自动路由（增量优化 T03）──────────────────────────
@@ -10227,7 +10242,8 @@ async function submitForm(code) {
 
   // ── 其他表单：创建新记录 ──
   // F11 提交后自动审核（F04/F06/F07改为师傅审核）
-  const autoReviewCodes = ['F11'];
+  // F06/F07 提交后自动审核（PRD要求）；F11 师傅资格认证自动审核
+  const autoReviewCodes = ['F06', 'F07', 'F11'];
   const isAutoReview = autoReviewCodes.includes(code);
   
   // 确保 F01 的 data.trainee 与 traineeName 同步
@@ -10326,7 +10342,7 @@ async function submitForm(code) {
         if(!session) {
           session = {
             id: genId('s'),
-            traineeId: found?.id || '',
+            traineeId: '',
             traineeName: f01TraineeName,
             masterName: masterName || '',
             startDate,
@@ -10337,6 +10353,10 @@ async function submitForm(code) {
         } else {
           session.startDate = startDate;
           if(masterName) session.masterName = masterName;
+        }
+        // 关键修复：将 session.id 链接到 record，否则完成时无法触发解锁链
+        if(rec && session.id) {
+          rec.sessionId = session.id;
         }
       }
       // 推进工作流：trainee → master

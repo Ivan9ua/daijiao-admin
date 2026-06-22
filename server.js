@@ -554,11 +554,59 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
   const r = req.body;
   try {
     await pool.execute(
-      `UPDATE records SET status=?, data=?, wf_step=?, wf_reject_step=?, reviewer=?, review_time=?, review_comment=?, review_logs=? WHERE id=?`,
+      `UPDATE records SET status=?, data=?, wf_step=?, wf_reject_step=?, reviewer=?, review_time=?, review_comment=?, review_logs=?, session_id=IFNULL(NULLIF(?,\'\'),session_id) WHERE id=?`,
       [r.status, JSON.stringify(r.data||{}), r.wf_step||'', r.wf_reject_step||'',
        r.reviewer||'', r.review_time ? r.review_time.replace('T',' ').slice(0,19) : null, r.review_comment||'',
-       JSON.stringify(r.review_logs||[]), req.params.id]
+       JSON.stringify(r.review_logs||[]), r.session_id||'', req.params.id]
     );
+
+    // ── 服务端解锁链 + F01学员创建：工作流完成后自动处理 ──
+    if (r.wf_step === 'completed') {
+      const UNLOCK_MAP = { 'F01': ['F02','F03','F04','F05','F06','F07','F08','F09','F10'] };
+      try {
+        const [recRow] = await pool.execute('SELECT session_id, code, trainee_name, submitter_center, submitter_dept1, submitter_dept2 FROM records WHERE id=?', [req.params.id]);
+        const dbRec = recRow[0] || {};
+        const code = r.code || dbRec.code;
+
+        // 解锁链
+        const unlocks = UNLOCK_MAP[code];
+        if (unlocks && dbRec.session_id) {
+          const [sessRows] = await pool.execute('SELECT unlocked FROM sessions WHERE id=?', [dbRec.session_id]);
+          if (sessRows.length) {
+            let existing = [];
+            try { existing = JSON.parse(sessRows[0].unlocked || '[]'); } catch {}
+            const merged = [...new Set([...existing, ...unlocks])];
+            await pool.execute('UPDATE sessions SET unlocked=? WHERE id=?', [JSON.stringify(merged), dbRec.session_id]);
+          }
+        }
+
+        // F01完成后自动创建学员记录
+        if (code === 'F01') {
+          const data = typeof r.data === 'string' ? JSON.parse(r.data) : (r.data || {});
+          const traineeName = dbRec.trainee_name || data.trainee || data.master || '';
+          const mentorName = data.master || data.f01Mentor || '';
+          const supervisorName = data.supervisor || data.f01Supervisor || '';
+          if (traineeName) {
+            const [existing] = await pool.execute('SELECT id FROM trainees WHERE name=?', [traineeName]);
+            if (!existing.length) {
+              await pool.execute(
+                'INSERT INTO trainees (id, name, mentor, supervisor, join_date, status, week, f01_signed, center, dept1, dept2) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                ['t' + Date.now(), traineeName, mentorName, supervisorName, data.startDate || data.f01Start || null,
+                 '在训', 1, true, dbRec.submitter_center || '', dbRec.submitter_dept1 || '', dbRec.submitter_dept2 || '']
+              );
+            } else {
+              await pool.execute('UPDATE trainees SET f01_signed=true, mentor=IFNULL(NULLIF(?,\'\'),mentor), supervisor=IFNULL(NULLIF(?,\'\'),supervisor) WHERE name=?',
+                [mentorName, supervisorName, traineeName]);
+            }
+            if (dbRec.session_id && mentorName) {
+              await pool.execute('UPDATE sessions SET master_name=IFNULL(NULLIF(?,\'\'),master_name), trainee_name=IFNULL(NULLIF(?,\'\'),trainee_name) WHERE id=?',
+                [mentorName, traineeName, dbRec.session_id]);
+            }
+          }
+        }
+      } catch (e) { console.warn('[server-unlock] 失败:', e.message); }
+    }
+
     auditLog(req.user, 'update', 'record', req.params.id, { status: r.status }, req.ip);
     res.json({ success: true });
   } catch (e) {
