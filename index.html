@@ -7396,13 +7396,12 @@ function openTraineeModal(id) {
 function saveTrainee() {
   if (_submitLock) return;
   _submitLock = true;
-  setTimeout(() => { _submitLock = false; }, 500);
-
-  const name = document.getElementById('t-name').value.trim();
-  if(!name) { toast('请填写姓名', 'error'); return; }
-  DB = loadData();
-  const editId = document.getElementById('t-edit-id').value;
-  const trainee = {
+  try {
+    const name = document.getElementById('t-name').value.trim();
+    if(!name) { toast('请填写姓名', 'error'); return; }
+    DB = loadData();
+    const editId = document.getElementById('t-edit-id').value;
+    const trainee = {
     id: editId || 't'+Date.now(),
     name, team: document.getElementById('t-team').value.trim(),
     mentor: document.getElementById('t-mentor').value.trim(),
@@ -7415,19 +7414,21 @@ function saveTrainee() {
     dept2: document.getElementById('t-dept2').value,
     position: document.getElementById('t-position').value,
     level: document.getElementById('t-level').value,
-  };
-  if(editId) {
+    };
+    if(editId) {
     const idx = DB.trainees.findIndex(t => t.id===editId);
-    if(idx>=0) DB.trainees[idx] = {...DB.trainees[idx], ...trainee};
-  } else {
-    trainee.week = 1;
-    DB.trainees.push(trainee);
+      if(idx>=0) DB.trainees[idx] = {...DB.trainees[idx], ...trainee};
+    } else {
+      trainee.week = 1;
+      DB.trainees.push(trainee);
+    }
+    if(!persistDB(DB)) return;
+    closeModal('modal-trainee');
+    renderTrainees();
+    toast(editId ? '学员信息已更新' : '学员已新增');
+  } finally {
+    _submitLock = false;
   }
-  if(!persistDB(DB)) return;
-  closeModal('modal-trainee');
-  renderTrainees();
-  toast(editId ? '学员信息已更新' : '学员已新增');
-  _submitLock = false;
 }
 
 function deleteTrainee(id) {
@@ -7776,8 +7777,7 @@ async function submitReview() {
   if (_submitLock) return;
   if (!currentUser) { toast('请先登录', 'error'); return; }
   _submitLock = true;
-  setTimeout(() => { _submitLock = false; }, 500);
-
+  try {
   const action = document.getElementById('review-action-type').value;
   const id = document.getElementById('review-record-id').value;
   const comment = document.getElementById('review-comment-input').value.trim();
@@ -7814,7 +7814,7 @@ async function submitReview() {
     // 通用单级审核
     // 安全：验证当前用户有审核此表单的权限
     if (!canReviewCode(rec.code)) {
-      toast('您没有审核此表单的权限', 'error'); _submitLock = false; return;
+      toast('您没有审核此表单的权限', 'error'); return;
     }
     const now = new Date().toISOString();
     rec.reviewer = currentUser.displayName;
@@ -7846,7 +7846,9 @@ async function submitReview() {
       toast('已驳回', 'info');
     }
   }
-  _submitLock = false;
+  } finally {
+    _submitLock = false;
+  }
 }
 
 // ── 批量操作（增量优化 T02）────────────────────────────────
@@ -9967,22 +9969,21 @@ async function submitForm(code) {
   if (_submitLock) return;
   if (!currentUser) { toast('请先登录', 'error'); return; }
   _submitLock = true;
-  setTimeout(() => { _submitLock = false; }, 500);
+  try {
   // 验证（审批模式跳过验证，因为表单字段是只读的）
-  if(!currentEditingRecord && !validateForm(code)) { _submitLock = false; return; }
+  if(!currentEditingRecord && !validateForm(code)) { return; }
 
   // 编辑模式：检查记录状态是否允许提交
   if(currentEditingRecord) {
     const rec = DB.records.find(r => r.id === currentEditingRecord.id);
     if(rec && ['已审核','已完成'].includes(rec.status)) {
       toast('该记录已审核完成，无法再次提交', 'error');
-      _submitLock = false; return;
+      return;
     }
   }
 
   // F01/F02 审批操作 → 走 submitReview 工作流路径，不在此创建新记录
   if((code === 'F01' || code === 'F02') && currentEditingRecord) {
-    _submitLock = false;
     const wf = getWorkflowConfig(code);
     if(wf) {
       // 对于F01审批，走专用审批流程
@@ -10033,7 +10034,6 @@ async function submitForm(code) {
 
   // F03-F14 审批操作 → 直接推进工作流
   if(!['F01','F02'].includes(code) && currentEditingRecord) {
-    _submitLock = false;
     DB = loadData();
     const rec = DB.records.find(r => r.id === currentEditingRecord.id);
     if(!rec) { toast('记录不存在','error'); return; }
@@ -10631,7 +10631,9 @@ async function submitForm(code) {
   renderFormList();
   updatePendingBadge();
   closeModal('modal-' + code);
-  _submitLock = false;
+  } finally {
+    _submitLock = false;
+  }
 }
 
 // ============================================================
