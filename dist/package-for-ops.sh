@@ -4,7 +4,7 @@
 
 set -e
 
-VERSION="2.2.2"
+VERSION="2.3.0"
 PACKAGE_NAME="daijiao-admin-v${VERSION}"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 OUTPUT_DIR="/tmp/${PACKAGE_NAME}_${TIMESTAMP}"
@@ -86,7 +86,7 @@ chmod +x "$OUTPUT_DIR/healthcheck.sh"
 # 创建README
 echo "  创建README..."
 cat > "$OUTPUT_DIR/README.md" << 'READMEEOF'
-# 传发金融·标准带教管理系统 v2.2.2
+# 传发金融·标准带教管理系统 v2.3.0
 
 ## 快速开始
 
