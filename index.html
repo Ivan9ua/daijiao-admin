@@ -4876,6 +4876,13 @@ function getDataScope() {
 function filterByDataScope(records) {
   const scope = getDataScope();
   if (scope === 'all') return records;
+  if (scope === 'center') {
+    const myCenter = currentUser?.orgCenter || '';
+    return records.filter(r => {
+      if (!r.submitterCenter) return true;
+      return r.submitterCenter === myCenter;
+    });
+  }
   if (scope === 'department') {
     const myCenter = currentUser?.orgCenter || '';
     const myDept1 = currentUser?.orgDept1 || '';
@@ -5273,7 +5280,7 @@ const ROLE_CONFIG = {
     canViewProgress: true,
     canReview: ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14'],
     canViewForms: ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14'],
-    dataScope: 'all',
+    dataScope: 'center',
   },
   trainee: {
     label: '新员工（徒弟）',
@@ -5321,7 +5328,7 @@ const ROLE_CONFIG = {
     canViewProgress: true,
     canReview: ['F02','F08','F09','F10','F12','F13','F14'],
     canViewForms: ['F01','F02','F08','F09','F10','F12','F13','F14'],
-    dataScope: 'department',
+    dataScope: 'center',
   },
   candidate: {
     label: '师傅候选人',
@@ -6386,7 +6393,21 @@ function getOrgFilteredTrainees(trainees) {
   const myCenter = currentUser?.orgCenter || '';
   const myDept1 = currentUser?.orgDept1 || '';
 
+  if (scope === 'center') {
+    const myCenter = currentUser?.orgCenter || '';
+    return records.filter(r => {
+      if (!r.submitterCenter) return true;
+      return r.submitterCenter === myCenter;
+    });
+  }
   const fc = document.getElementById('org-filter-center')?.value || (scope === 'department' ? myCenter : '');
+  if (scope === 'center') {
+    const myCenter = currentUser?.orgCenter || '';
+    return records.filter(r => {
+      if (!r.submitterCenter) return true;
+      return r.submitterCenter === myCenter;
+    });
+  }
   const fd1 = document.getElementById('org-filter-dept1')?.value || (scope === 'department' ? myDept1 : '');
   const fd2 = document.getElementById('org-filter-dept2')?.value || '';
   const fg = document.getElementById('org-filter-group')?.value || '';
@@ -6431,6 +6452,13 @@ function populateOrgFilterSelects() {
     return;
   }
 
+  if (scope === 'center') {
+    const myCenter = currentUser?.orgCenter || '';
+    return records.filter(r => {
+      if (!r.submitterCenter) return true;
+      return r.submitterCenter === myCenter;
+    });
+  }
   if (scope === 'department' && myCenter) {
     // 本部门：锁定分中心，预选一级部门
     centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
@@ -6567,7 +6595,21 @@ function getProgFilteredSessions(sessions) {
   // department 角色: 按分中心+一级部门过滤
   const myCenter = currentUser?.orgCenter || '';
   const myDept1 = currentUser?.orgDept1 || '';
+  if (scope === 'center') {
+    const myCenter = currentUser?.orgCenter || '';
+    return records.filter(r => {
+      if (!r.submitterCenter) return true;
+      return r.submitterCenter === myCenter;
+    });
+  }
   const fc = document.getElementById('prog-org-center')?.value || (scope === 'department' ? myCenter : '');
+  if (scope === 'center') {
+    const myCenter = currentUser?.orgCenter || '';
+    return records.filter(r => {
+      if (!r.submitterCenter) return true;
+      return r.submitterCenter === myCenter;
+    });
+  }
   const fd1 = document.getElementById('prog-org-dept1')?.value || (scope === 'department' ? myDept1 : '');
   const fd2 = document.getElementById('prog-org-dept2')?.value || '';
 
@@ -6598,6 +6640,13 @@ function populateProgOrgFilterSelects() {
     return;
   }
 
+  if (scope === 'center') {
+    const myCenter = currentUser?.orgCenter || '';
+    return records.filter(r => {
+      if (!r.submitterCenter) return true;
+      return r.submitterCenter === myCenter;
+    });
+  }
   if (scope === 'department' && myCenter) {
     centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
     centerSel.disabled = true;
@@ -6692,6 +6741,13 @@ function populateFlOrgSelects() {
     return;
   }
 
+  if (scope === 'center') {
+    const myCenter = currentUser?.orgCenter || '';
+    return records.filter(r => {
+      if (!r.submitterCenter) return true;
+      return r.submitterCenter === myCenter;
+    });
+  }
   if (scope === 'department' && myCenter) {
     centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
     centerSel.disabled = true;
@@ -7474,6 +7530,13 @@ function renderFormList(page) {
       const scope = getDataScope();
       if(scope === 'self') {
         if(r.traineeName !== currentUser?.displayName && r.submitterName !== currentUser?.displayName) return false;
+  if (scope === 'center') {
+    const myCenter = currentUser?.orgCenter || '';
+    return records.filter(r => {
+      if (!r.submitterCenter) return true;
+      return r.submitterCenter === myCenter;
+    });
+  }
       } else if(scope === 'department') {
         if(r.submitterCenter || r.submitterDept1) {
           const myCenter = currentUser?.orgCenter || '';
