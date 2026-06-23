@@ -336,14 +336,19 @@ app.post('/api/users', authMiddleware, async (req, res) => {
 app.put('/api/users/:id', authMiddleware, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
   const VALID_ROLES = ['admin','trainee','master','manager','trainer','candidate'];
-  const { name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id } = req.body;
-  if (role && !VALID_ROLES.includes(role)) return res.status(400).json({ error: '无效的角色类型' });
+  const b = req.body;
+  if (b.role && !VALID_ROLES.includes(b.role)) return res.status(400).json({ error: '无效的角色类型' });
   try {
+    const [existing] = await pool.execute('SELECT * FROM users WHERE id=?', [req.params.id]);
+    if (existing.length === 0) return res.status(404).json({ error: '用户不存在' });
+    const cur = existing[0];
     await pool.execute(
       'UPDATE users SET name=?, role=?, team=?, status=?, center=?, dept1=?, dept2=?, position=?, level=?, master_id=?, manager_id=? WHERE id=?',
-      [name, role, team, status, center, dept1, dept2, position, level, master_id || '', manager_id || '', req.params.id]
+      [b.name||cur.name, b.role||cur.role, b.team||cur.team, b.status||cur.status, b.center||cur.center,
+       b.dept1||cur.dept1, b.dept2||cur.dept2, b.position||cur.position, b.level||cur.level,
+       b.master_id||cur.master_id||'', b.manager_id||cur.manager_id||'', req.params.id]
     );
-    auditLog(req.user, 'update', 'user', req.params.id, { name, role }, req.ip);
+    auditLog(req.user, 'update', 'user', req.params.id, { name: b.name, role: b.role }, req.ip);
     res.json({ success: true });
   } catch (e) {
     res.status(500).json({ error: '服务内部错误' });
@@ -427,7 +432,7 @@ app.post('/api/trainees', authMiddleware, async (req, res) => {
   try {
     await pool.execute(
       'INSERT INTO trainees (id, name, team, mentor, supervisor, join_date, score, status, week, center, dept1, dept2, position, level, f01_signed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name), team=VALUES(team), mentor=VALUES(mentor), supervisor=VALUES(supervisor), join_date=VALUES(join_date), score=VALUES(score), status=VALUES(status), week=VALUES(week), center=VALUES(center), dept1=VALUES(dept1), dept2=VALUES(dept2), position=VALUES(position), level=VALUES(level), f01_signed=VALUES(f01_signed)',
-      [t.id, t.name, t.team||'', t.mentor||'', t.supervisor||'', t.join_date||null, t.score||0, t.status||'在训', t.week||1, t.center||'', t.dept1||'', t.dept2||'', t.position||'', t.level||'', t.f01_signed||false]
+      [t.id, t.name, t.team||'', t.mentor||'', t.supervisor||'', (t.join_date||'').slice(0,10)||null, t.score||0, t.status||'在训', t.week||1, t.center||'', t.dept1||'', t.dept2||'', t.position||'', t.level||'', t.f01_signed||false]
     );
     auditLog(req.user, 'create_or_update', 'trainee', t.id, { name: t.name }, req.ip);
     res.json({ success: true });
@@ -442,17 +447,21 @@ app.put('/api/trainees/:id', authMiddleware, async (req, res) => {
   }
   const t = req.body;
   try {
+    const [existing] = await pool.execute('SELECT * FROM trainees WHERE id=?', [req.params.id]);
+    if (existing.length === 0) return res.status(404).json({ error: '学员不存在' });
+    const cur = existing[0];
     await pool.execute(
       'UPDATE trainees SET name=?, team=?, mentor=?, supervisor=?, join_date=?, score=?, status=?, week=?, center=?, dept1=?, dept2=?, position=?, level=?, f01_signed=? WHERE id=?',
-      [t.name, t.team, t.mentor, t.supervisor, t.join_date, t.score, t.status, t.week, t.center, t.dept1, t.dept2, t.position, t.level, t.f01_signed, req.params.id]
+      [t.name||cur.name, t.team||cur.team, t.mentor||cur.mentor, t.supervisor||cur.supervisor,
+       (t.join_date||cur.join_date||'').toString().slice(0,10)||null, t.score??cur.score, t.status||cur.status,
+       t.week??cur.week, t.center||cur.center, t.dept1||cur.dept1, t.dept2||cur.dept2,
+       t.position||cur.position, t.level||cur.level, t.f01_signed??cur.f01_signed, req.params.id]
     );
     res.json({ success: true });
   } catch (e) {
     res.status(500).json({ error: '服务内部错误' });
   }
 });
-
-// ── 表单记录 ──
 app.get('/api/records', authMiddleware, async (req, res) => {
   try {
     let sql = 'SELECT * FROM records';
@@ -669,17 +678,22 @@ app.post('/api/sessions', authMiddleware, async (req, res) => {
   }
 });
 
+
 app.put('/api/sessions/:id', authMiddleware, async (req, res) => {
   const s = req.body;
   try {
+    /* 先获取现有记录，合并字段避免NOT NULL约束失败 */
+    const [existing] = await pool.execute("SELECT * FROM sessions WHERE id=?", [req.params.id]);
+    if (existing.length === 0) return res.status(404).json({error:"会话不存在"});
+    const cur = existing[0];
     await pool.execute(
-      'UPDATE sessions SET trainee_name=?, master_name=?, start_date=?, status=?, unlocked=?, cycle_counts=? WHERE id=?',
-      [s.trainee_name, s.master_name, (s.start_date||'').slice(0,10)||null, s.status,
-       JSON.stringify(s.unlocked||[]), JSON.stringify(s.cycle_counts||{}), req.params.id]
+      "UPDATE sessions SET trainee_name=?, master_name=?, start_date=?, status=?, unlocked=?, cycle_counts=? WHERE id=?",
+      [s.trainee_name||cur.trainee_name, s.master_name||cur.master_name, (s.start_date||cur.start_date||"").slice(0,10)||null, s.status||cur.status,
+       JSON.stringify(s.unlocked||JSON.parse(cur.unlocked||"[]")), JSON.stringify(s.cycle_counts||JSON.parse(cur.cycle_counts||"{}")), req.params.id]
     );
     res.json({ success: true });
   } catch (e) {
-    res.status(500).json({ error: '服务内部错误' });
+    res.status(500).json({ error: "服务内部错误" });
   }
 });
 
@@ -775,7 +789,7 @@ app.post('/api/db', authMiddleware, async (req, res) => {
       for (const t of data.trainees) {
         await conn.execute(
           'INSERT INTO trainees (id,name,team,mentor,supervisor,join_date,score,status,week,center,dept1,dept2,position,level,f01_signed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),team=VALUES(team),mentor=VALUES(mentor),supervisor=VALUES(supervisor),score=VALUES(score),status=VALUES(status),week=VALUES(week)',
-          [t.id, t.name, t.team||'', t.mentor||'', t.supervisor||'', t.join_date||null, t.score||0, t.status||'在训', t.week||1, t.center||'', t.dept1||'', t.dept2||'', t.position||'', t.level||'', t.f01_signed||false]
+          [t.id, t.name, t.team||'', t.mentor||'', t.supervisor||'', (t.join_date||'').slice(0,10)||null, t.score||0, t.status||'在训', t.week||1, t.center||'', t.dept1||'', t.dept2||'', t.position||'', t.level||'', t.f01_signed||false]
         );
       }
     }
@@ -787,8 +801,8 @@ app.post('/api/db', authMiddleware, async (req, res) => {
           [r.id, r.code, r.name||'', r.trainee_id||'', r.trainee_name||'', r.submitter_name||'',
            r.submitter_center||'', r.submitter_dept1||'', r.submitter_dept2||'', r.submitter_position||'', r.submitter_level||'',
            r.session_id||'', r.status||'待审核', JSON.stringify(r.data||{}),
-           r.wf_step||'', r.wf_reject_step||'', r.reviewer||'', r.review_time||null, r.review_comment||'',
-           JSON.stringify(r.review_logs||[]), r.submit_time||new Date().toISOString()]
+           r.wf_step||'', r.wf_reject_step||'', r.reviewer||'', r.review_time ? r.review_time.replace('T',' ').slice(0,19) : null, r.review_comment||'',
+           JSON.stringify(r.review_logs||[]), (r.submit_time||new Date().toISOString()).replace('T',' ').slice(0,19)]
         );
       }
     }

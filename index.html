@@ -7746,7 +7746,7 @@ async function submitReview() {
       return;
     }
     advanceWorkflow(rec, comment, action);
-    persistDB(DB); await _syncIncrementalToApi(DB).catch(e => console.warn('[审批] API同步失败:', e.message));
+    persistDB(DB); await waitForSync(5000);
     closeModal('modal-review-action');
     renderFormList();
     if (action === 'approve') {
@@ -9926,10 +9926,7 @@ async function submitForm(code) {
           const traineeObj = DB.trainees.find(t => t.name === rec.traineeName);
           if(traineeObj) traineeObj.f01Signed = true;
         }
-        persistDB(DB);
-        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
-        // 显式等待增量API同步完成，确保审批状态写入数据库
-        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[F01审批] API同步失败:', e.message); }
+        persistDB(DB); await waitForSync(5000);
         closeModal('modal-F01');
         currentEditingRecord = null;
         renderFormList();
@@ -9959,16 +9956,14 @@ async function submitForm(code) {
     if(wf && canUserApproveStep(code, rec.wfStep, rec)) {
       advanceWorkflow(rec, '', 'approve');
       rec.reviewer = currentUser?.displayName || currentUser?.name || '';
-      persistDB(DB);
-      try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[审批] API同步失败:', e.message); }
+      persistDB(DB); await waitForSync(5000);
       toast('✅ 审核通过', 'success');
     } else if (!wf) {
       // 无工作流的表单：直接标记审核通过
       rec.status = '已审核';
       rec.reviewer = currentUser?.displayName || currentUser?.name || '';
       rec.reviewTime = new Date().toISOString();
-      persistDB(DB);
-      try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[审核] API同步失败:', e.message); }
+      persistDB(DB); await waitForSync(5000);
       toast('✅ 审核通过', 'success');
     } else {
       toast('您无权执行此操作', 'error');
@@ -10052,8 +10047,7 @@ async function submitForm(code) {
           });
 
           // 先持久化，再检测下周（确保评分数据已保存）
-          persistDB(DB);
-        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
+          persistDB(DB); await waitForSync(5000);
 
           // 检查是否还有下周需要评分
           const nextWeek = getF02NextWeek(traineeNameVal);
@@ -10061,8 +10055,7 @@ async function submitForm(code) {
             // 还有下周，更新当前周次并留在师傅评分阶段
             currentF02Week = nextWeek;
             rec.status = '待师傅评分';
-            persistDB(DB);
-        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
+            persistDB(DB); await waitForSync(5000);
             closeModal('modal-F02');
             toast(`✅ 第${currentF02Week - 1}周评分已保存，请继续第${nextWeek}周评分`, 'success');
             renderFormList();
@@ -10152,8 +10145,7 @@ async function submitForm(code) {
       if(existingF02List.length > 1) {
         const keepId = existingF02.id;
         DB.records = DB.records.filter(r => !(r.code === 'F02' && r.traineeName === traineeNameVal && r.id !== keepId && r.wfStep !== 'completed' && r.status !== '已完成' && r.status !== '已审核'));
-        persistDB(DB);
-        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
+        persistDB(DB); await waitForSync(5000);
       }
       if(existingF02) {
         // 已有待处理记录，加载并继续
@@ -10185,8 +10177,7 @@ async function submitForm(code) {
           if(nextWeek && nextWeek !== currentF02Week) {
             currentF02Week = nextWeek;
             rec.status = '待师傅评分';
-            persistDB(DB);
-        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
+            persistDB(DB); await waitForSync(5000);
             closeModal('modal-F02');
             toast(`✅ 第${currentF02Week - 1}周评分已保存，请继续第${nextWeek}周评分`, 'success');
             renderFormList();
@@ -10225,8 +10216,7 @@ async function submitForm(code) {
           }
         }
 
-        persistDB(DB);
-        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
+        persistDB(DB); await waitForSync(5000);
         clearF02Draft();
         toast(`✅ 已提交！`, 'success');
         closeModal('modal-F02');
@@ -10344,8 +10334,7 @@ async function submitForm(code) {
       advanceWorkflow(newRec, '', 'submit');
       // advanceWorkflow会覆盖reviewer为当前用户，需要重新设置正确的审核者
       newRec.reviewer = getAutoReviewer(code, formData);
-      persistDB(DB);
-      try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
+      persistDB(DB); await waitForSync(5000);
     }
   }
 
@@ -10395,8 +10384,7 @@ async function submitForm(code) {
       // 推进工作流：trainee → master
       if(rec && wf) {
         advanceWorkflow(rec, '', 'submit');
-        persistDB(DB);
-        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
+        persistDB(DB); await waitForSync(5000);
       }
       toast('带教协议已提交，等待师傅审批！', 'success');
       closeModal('modal-F01');
@@ -10429,8 +10417,7 @@ async function submitForm(code) {
         rec.f01Step = wfToOldF01[rec.wfStep] || rec.f01Step;
 
         // 持久化（createTraineeFromF01 可能已修改 DB.trainees）
-        persistDB(DB);
-        try { await _syncIncrementalToApi(DB); } catch(e) { console.warn('[提交] API同步失败:', e.message); }
+        persistDB(DB); await waitForSync(5000);
 
         if(action === 'approve') {
           if(isMasterApproval) {
