@@ -4,7 +4,7 @@
 
 set -e
 
-VERSION="2.1.0"
+VERSION="2.2.0"
 PACKAGE_NAME="daijiao-admin-v${VERSION}"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 OUTPUT_DIR="/tmp/${PACKAGE_NAME}_${TIMESTAMP}"
@@ -25,6 +25,11 @@ cp init-admin.js "$OUTPUT_DIR/" 2>/dev/null || true
 # 复制schema
 echo "  复制数据库schema..."
 cp schema.sql "$OUTPUT_DIR/" 2>/dev/null || true
+
+# 复制API测试脚本
+echo "  复制API测试脚本..."
+mkdir -p "$OUTPUT_DIR/dev"
+cp dev/api-test.py "$OUTPUT_DIR/dev/"
 
 # 复制文档
 echo "  复制文档..."
@@ -81,7 +86,7 @@ chmod +x "$OUTPUT_DIR/healthcheck.sh"
 # 创建README
 echo "  创建README..."
 cat > "$OUTPUT_DIR/README.md" << 'READMEEOF'
-# 传发金融·标准带教管理系统 v2.1.0
+# 传发金融·标准带教管理系统 v2.2.0
 
 ## 快速开始
 
@@ -114,6 +119,13 @@ cat > "$OUTPUT_DIR/README.md" << 'READMEEOF'
 ## 默认账号
 
 - 管理员: admin / 123456
+
+## 部署后验证
+
+```bash
+# API层测试（45项，无需浏览器）
+cd dev ## 详细文档## 详细文档 python3 api-test.py
+```
 
 ## 详细文档
 
