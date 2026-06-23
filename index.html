@@ -5350,7 +5350,7 @@ const ROLE_CONFIG = {
     canViewProgress: true,
     canReview: ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14'],
     canViewForms: ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14'],
-    dataScope: 'center',
+    dataScope: 'all',
   },
   trainee: {
     label: '新员工（徒弟）',
@@ -5474,6 +5474,8 @@ async function doLogin() {
       renderAuditBanner();
       // API 登录成功后同步数据到本地
       await syncFromApi().catch(e => console.warn('[Login] 数据同步失败:', e));
+      // sync完成后重渲染当前页面（initApp可能在sync前已用旧数据渲染）
+      try { if(typeof renderDashboard === 'function') renderDashboard(); } catch(e) {}
       if(btn) { btn.disabled = false; btn.textContent = '登 录'; }
       toast('登录成功');
       return;
@@ -6459,6 +6461,9 @@ if(localStorage.getItem('zf_auth') === '1') {
 function getOrgFilteredTrainees(trainees) {
   const scope = currentUser?.config?.dataScope || 'self';
 
+  // all 角色: 返回全部数据（管理员）
+  if (scope === 'all') return trainees;
+
   // self 角色: 只返回与自己相关的学员
   if (scope === 'self') {
     const myName = currentUser?.displayName || currentUser?.username || '';
@@ -6515,6 +6520,10 @@ function populateOrgFilterSelects() {
   const myDept1 = currentUser?.orgDept1 || '';
   const filterBar = document.getElementById('org-filter-bar');
 
+  if (scope === 'all') {
+    // 管理员：显示全部筛选器，不锁定
+    return;
+  }
   if (scope === 'self') {
     // 自己的数据：隐藏筛选器，不显示任何筛选选项
     if (filterBar) filterBar.style.display = 'none';
