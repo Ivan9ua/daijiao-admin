@@ -3079,36 +3079,25 @@ async function _doSyncToApi(DB) {
       const prev = _lastSyncedRecords.find(r => r.id === rec.id);
       if (!prev || JSON.stringify(prev) !== JSON.stringify(rec)) {
         try {
-          // 尝试 POST（新建），失败则 PUT（更新）
-          const postResp = await fetch(API_BASE + '/api/records', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
-            body: JSON.stringify({
-              id: rec.id, code: rec.code, name: rec.name || FORM_NAMES[rec.code] || rec.code,
-              trainee_id: rec.traineeId || '', trainee_name: rec.traineeName || '',
-              submitter_name: rec.submitterName || '', submitter_center: rec.submitterCenter || '',
-              submitter_dept1: rec.submitterDept1 || '', submitter_dept2: rec.submitterDept2 || '',
-              submitter_position: rec.submitterPosition || '', submitter_level: rec.submitterLevel || '',
-              session_id: rec.sessionId || '', status: rec.status || '待审核',
-              data: rec.data || {}, wf_step: rec.wfStep || '', wf_reject_step: rec.wfRejectStep || '',
-              reviewer: rec.reviewer || '', review_time: rec.reviewTime || null,
-              review_comment: rec.reviewComment || '', review_logs: rec.reviewLogs || [],
-              submit_time: rec.submitTime || new Date().toISOString(),
-            }),
+          const _body = JSON.stringify({
+            id: rec.id, code: rec.code, name: rec.name || FORM_NAMES[rec.code] || rec.code,
+            trainee_id: rec.traineeId || '', trainee_name: rec.traineeName || '',
+            submitter_name: rec.submitterName || '', submitter_center: rec.submitterCenter || '',
+            submitter_dept1: rec.submitterDept1 || '', submitter_dept2: rec.submitterDept2 || '',
+            submitter_position: rec.submitterPosition || '', submitter_level: rec.submitterLevel || '',
+            session_id: rec.sessionId || '', status: rec.status || '待审核',
+            data: rec.data || {}, wf_step: rec.wfStep || '', wf_reject_step: rec.wfRejectStep || '',
+            reviewer: rec.reviewer || '', review_time: rec.reviewTime || null,
+            review_comment: rec.reviewComment || '', review_logs: rec.reviewLogs || [],
+            submit_time: rec.submitTime || new Date().toISOString(),
           });
-          if (!postResp.ok && postResp.status === 500) {
-            // 记录已存在，尝试 PUT 更新
-            await fetch(API_BASE + '/api/records/' + rec.id, {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
-              body: JSON.stringify({
-                status: rec.status || '待审核', data: rec.data || {},
-                wf_step: rec.wfStep || '', wf_reject_step: rec.wfRejectStep || '',
-                reviewer: rec.reviewer || '', review_time: rec.reviewTime || null,
-                review_comment: rec.reviewComment || '', review_logs: rec.reviewLogs || [],
-                session_id: rec.sessionId || '',
-              }),
-            });
+          const _headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token };
+          if (prev) {
+            // 已存在的记录：优先 PUT（确保 data JSON 完整更新）
+            await fetch(API_BASE + '/api/records/' + rec.id, { method: 'PUT', headers: _headers, body: _body });
+          } else {
+            // 新记录：POST 创建
+            await fetch(API_BASE + '/api/records', { method: 'POST', headers: _headers, body: _body });
           }
         } catch (e) {
           console.warn('[syncIncremental] 记录同步失败:', rec.id, e.message);
@@ -3177,17 +3166,41 @@ async function syncFromApi() {
   try {
     const apiData = await window.apiAdapter.loadDB();
     if (apiData && apiData.users) {
-      // 将 API 数据写入 localStorage（作为离线缓存）
+      // 合并 records：保留本地已修改的记录，用 API 数据补充新记录
+      const apiRecords = apiData.records || [];
+      const localRecords = DB.records || [];
+      const _lastSyncedMap = {};
+      _lastSyncedRecords.forEach(r => { _lastSyncedMap[r.id] = r; });
+      const mergedRecords = [];
+      const seenIds = new Set();
+      // 本地记录：如果与上次同步相同则用 API 版本（可能有其他用户的更新），否则保留本地版本
+      localRecords.forEach(lr => {
+        const prev = _lastSyncedMap[lr.id];
+        const isDirty = !prev || JSON.stringify(prev) !== JSON.stringify(lr);
+        if (isDirty) {
+          mergedRecords.push(lr); // 本地已修改，保留
+        } else {
+          const apiRec = apiRecords.find(ar => ar.id === lr.id);
+          mergedRecords.push(apiRec || lr); // 用 API 版本（可能有其他用户的更新）
+        }
+        seenIds.add(lr.id);
+      });
+      // API 中的新记录（本地没有的）
+      apiRecords.forEach(ar => {
+        if (!seenIds.has(ar.id)) mergedRecords.push(ar);
+      });
+
+      // 写入 localStorage
       localStorage.setItem('zf_users', JSON.stringify(apiData.users || []));
       localStorage.setItem('zf_trainees', JSON.stringify(apiData.trainees || []));
-      localStorage.setItem('zf_records', JSON.stringify(apiData.records || []));
+      localStorage.setItem('zf_records', JSON.stringify(mergedRecords));
       localStorage.setItem('zf_sessions', JSON.stringify(apiData.sessions || []));
       // 更新内存 DB
       DB = {
         version: 'v2.0.0',
         users: apiData.users || [],
         trainees: apiData.trainees || [],
-        records: apiData.records || [],
+        records: mergedRecords,
         sessions: apiData.sessions || [],
       };
       _dataCache = DB;
@@ -4017,7 +4030,7 @@ function recordToSheetRow(record) {
   // 将中文状态映射为英文
   const statusMap = { '未提交': 'draft', '待审核': 'submitted', '已提交': 'submitted', '待师傅评分': 'submitted', '待主管评分': 'submitted', '待徒弟评分': 'submitted', '已审核': 'approved', '已驳回': 'rejected', '已完成': 'completed' };
   const statusVal = statusMap[record.status] || 'draft';
-  const f02StepMap = { 'new': 'new_score', 'mentor': 'mentor_score', 'trainee': 'trainee_score', 'manager': 'supervisor_score', 'completed': 'completed' };
+  const f02StepMap = { 'master': 'new_score', 'trainee': 'mentor_score', 'manager': 'trainee_score', 'trainer': 'supervisor_score', 'completed': 'completed' };
   return {
     rowId: { text: record.id || '' },
     formCode: { id: 'opt_' + (record.code || 'F01'), text: record.code || 'F01' },
@@ -4033,7 +4046,7 @@ function recordToSheetRow(record) {
     dataJson2: { text: dataJson2 },
     reviewLogsJson: { text: reviewLogsJson },
     f02Step: { id: 'opt_' + (f02StepMap[record.f02Step] || 'mentor_score'), text: f02StepMap[record.f02Step] || 'mentor_score' },
-    mentorScore: record.f02MentorScores ? (record.f02MentorScores.reduce((a, b) => a + (parseInt(b) || 0), 0) || 0) : 0,
+    mentorScore: record.data?.f02MentorScores || record.f02MentorScores ? ((record.data?.f02MentorScores || record.f02MentorScores).reduce((a, b) => a + (parseInt(b) || 0), 0) || 0) : 0,
     supervisorScore: record.f02ManagerScores ? (record.f02ManagerScores.reduce((a, b) => a + (parseInt(b) || 0), 0) || 0) : 0,
     traineeScore: record.f02TraineeScores ? (record.f02TraineeScores.reduce((a, b) => a + (parseInt(b) || 0), 0) || 0) : 0,
     totalScore: record.data?.total || 0,
@@ -4049,7 +4062,7 @@ function sheetRowToRecord(row) {
   try { data = JSON.parse(fullJson || '{}'); } catch (e) { data = {}; }
   let reviewLogs = [];
   try { reviewLogs = JSON.parse(row.reviewLogsJson?.text || '[]'); } catch (e) { reviewLogs = []; }
-  const f02StepMap = { new_score: 'new', mentor_score: 'mentor', supervisor_score: 'manager', trainee_score: 'trainee', completed: 'completed' };
+  const f02StepMap = { new_score: 'master', mentor_score: 'trainee', supervisor_score: 'manager', trainee_score: 'trainer', completed: 'completed' };
   return {
     id: row.rowId?.text || '',
     code: row.formCode?.text || 'F01',
@@ -5403,7 +5416,7 @@ async function doLogin() {
       initApp();
       renderAuditBanner();
       // API 登录成功后同步数据到本地
-      syncFromApi().catch(e => console.warn('[Login] 数据同步失败:', e));
+      await syncFromApi().catch(e => console.warn('[Login] 数据同步失败:', e));
       if(btn) { btn.disabled = false; btn.textContent = '登 录'; }
       toast('登录成功');
       return;
@@ -9167,25 +9180,61 @@ function openFormModal(code) {
         }
       }
     } else if(code === 'F02') {
+
+      // F02: 从API获取最新记录（解决多人协作竞态）
+      try {
+        const _tok = window.apiAdapter?._token;
+        if(_tok) {
+          const _xhr = new XMLHttpRequest();
+          _xhr.open('GET', API_BASE + '/api/records?code=F02', false);
+          _xhr.setRequestHeader('Authorization', 'Bearer ' + _tok);
+          _xhr.send();
+          if(_xhr.status === 200) {
+            const _fresh = JSON.parse(_xhr.responseText);
+            if(Array.isArray(_fresh)) {
+              _fresh.forEach(fr => {
+                const idx = DB.records.findIndex(r => r.id === fr.id);
+                if(idx >= 0) {
+                  // 兼容 camelCase（GET /api/records）和 snake_case
+                  if(fr.wfStep || fr.wf_step) {
+                    DB.records[idx].wfStep = fr.wfStep || fr.wf_step;
+                    DB.records[idx].f02Step = DB.records[idx].wfStep;
+                  }
+                  if(fr.data) {
+                    if(typeof fr.data === 'string') try { fr.data = JSON.parse(fr.data); } catch {}
+                    if(!DB.records[idx].data) DB.records[idx].data = {};
+                    Object.assign(DB.records[idx].data, fr.data);
+                  }
+                }
+              });
+            }
+          }
+        }
+      } catch(e) {}
       // F02 多阶段协同打分：根据角色检测待处理记录
       const pendingRecord = findPendingF02Record();
       if(pendingRecord) {
         // 有待处理的记录，加载并续填（兼容 wfStep 和旧 f02Step）
         currentF02Record = pendingRecord;
         const wfToOldF02 = { master: 'new', trainee: 'mentor', manager: 'trainee', trainer: 'manager', completed: 'completed' };
-        currentF02Step = wfToOldF02[pendingRecord.wfStep] || pendingRecord.f02Step || 'new';
+        currentF02Step = pendingRecord.wfStep || pendingRecord.f02Step || 'master';
         // 恢复当前周次
         const savedWeek = pendingRecord.f02Week || pendingRecord.data?.f02Week;
         if(savedWeek) currentF02Week = savedWeek;
         else {
-          const mentorScores = pendingRecord.f02MentorScores || [];
+          const mentorScores = pendingRecord.data?.f02MentorScores || pendingRecord.f02MentorScores || [];
           const filledCount = mentorScores.filter(s => s !== '' && s !== undefined && s !== null).length;
           currentF02Week = Math.min(Math.floor(filledCount / 4) + 1, 4);
         }
 
+      // 重置得分显示（在initF02ScoreTable之前，避免被覆盖）
+      document.getElementById('f02-total').textContent = '--';
+      document.getElementById('f02-grade').textContent = '--';
+      document.getElementById('f02-grade').className = 'ml-3 badge badge-gray';
+
         // 填充基本信息
         document.getElementById('f02-name').value = pendingRecord.traineeName || '';
-        document.getElementById('f02-mentor').value = pendingRecord.data?.f02Mentor || '';
+        document.getElementById('f02-mentor').value = pendingRecord.data?.f02Mentor || (currentUser?.role === 'master' ? currentUser.displayName : '');
         document.getElementById('f02-joindate').value = pendingRecord.data?.f02Joindate || '';
         
         // 初始化评分表格（传入记录数据）
@@ -9195,7 +9244,7 @@ function openFormModal(code) {
       } else {
         // 没有待处理记录，创建新记录
         currentF02Record = null;
-        currentF02Step = 'new';
+        currentF02Step = 'master';
         
         ['f02-name','f02-mentor'].forEach(id => {
           const el = document.getElementById(id);
@@ -9203,11 +9252,6 @@ function openFormModal(code) {
         });
         initF02ScoreTable(null);
       }
-      
-      // 重置得分显示
-      document.getElementById('f02-total').textContent = '--';
-      document.getElementById('f02-grade').textContent = '--';
-      document.getElementById('f02-grade').className = 'ml-3 badge badge-gray';
       
       // 更新阶段指示器
       updateF02StepIndicator(currentF02Step);
@@ -9666,7 +9710,7 @@ function collectFormData(code) {
     formData.f02Week = currentF02Week;
     formData.scores = [];
     // 只收集当前周的评分（师傅阶段）或全部评分（其他阶段）
-    const isMentorPhase = currentF02Step === 'new' || currentF02Step === 'mentor';
+    const isMentorPhase = currentF02Step === 'master';
     F02_ITEMS.forEach((item, i) => {
       const weekIdx = Math.floor(i/4);
       if(isMentorPhase && weekIdx + 1 !== currentF02Week) return;
@@ -10067,14 +10111,16 @@ async function submitForm(code) {
         rec.data.f02Joindate = document.getElementById('f02-joindate')?.value || '';
 
         // 师傅评分阶段：按周次提交
-        if(currentF02Step === 'new' || currentF02Step === 'mentor') {
+        if(currentF02Step === 'master') {
           // 合并本周评分到总评分数组（使用 collectF02Scores 避免 DOM 索引偏移）
-          if(!rec.f02MentorScores) rec.f02MentorScores = [];
+          if(!rec.f02MentorScores || rec.f02MentorScores.length === 0) rec.f02MentorScores = rec.data?.f02MentorScores ? [...rec.data.f02MentorScores] : [];
           const weekStart = (currentF02Week - 1) * 4;
           scores.mentorScores.forEach((s, i) => {
             rec.f02MentorScores[weekStart + i] = s;
           });
+          if(!rec.data) rec.data = {}; rec.data.f02MentorScores = rec.f02MentorScores;
           rec.f02Week = currentF02Week;
+          if(!rec.data) rec.data = {}; rec.data.f02Week = rec.f02Week;
 
           // 记录师傅评分日志
           rec.reviewLogs = rec.reviewLogs || [];
@@ -10090,28 +10136,33 @@ async function submitForm(code) {
           });
 
           // 先持久化，再检测下周（确保评分数据已保存）
-          persistDB(DB); await waitForSync(5000);
-
-          // 检查是否还有下周需要评分
-          const nextWeek = getF02NextWeek(traineeNameVal);
-          if(nextWeek && nextWeek !== currentF02Week) {
+          // 直接从当前record检查下周（避免DB同步延迟）
+          const _ms = rec.data?.f02MentorScores || rec.f02MentorScores || [];
+          const _filled = _ms.filter(s => s !== '' && s !== undefined && s !== null).length;
+          const _nextWeek = _filled < 16 ? Math.min(Math.floor(_filled / 4) + 1, 4) : null;
+          if(_nextWeek && _nextWeek !== currentF02Week) {
             // 还有下周，更新当前周次并留在师傅评分阶段
-            currentF02Week = nextWeek;
+            currentF02Week = _nextWeek;
+            rec.f02Week = currentF02Week;
+            if(!rec.data) rec.data = {}; rec.data.f02Week = currentF02Week;
             rec.status = '待师傅评分';
             persistDB(DB); await waitForSync(5000);
             closeModal('modal-F02');
-            toast(`✅ 第${currentF02Week - 1}周评分已保存，请继续第${nextWeek}周评分`, 'success');
+            toast(`✅ 第${currentF02Week - 1}周评分已保存，请继续第${_nextWeek}周评分`, 'success');
             renderFormList();
             updatePendingBadge();
             return;
           }
+          // persist before advancing
+          persistDB(DB); await waitForSync(5000);
           // 4周全部完成，进入徒弟自评阶段
           const nextWfStep = getNextWorkflowStep('F02', rec.wfStep || 'master');
           if(nextWfStep) {
             rec.wfStep = nextWfStep.id;
             rec.status = nextWfStep.status;
           }
-          rec.f02Step = 'mentor'; // 旧字段：对应徒弟自评阶段
+          rec.f02Step = rec.wfStep || 'trainee';
+          if(!rec.data) rec.data = {}; rec.data.f02Step = rec.f02Step; // 旧字段：对应徒弟自评阶段
         } else {
           // 徒弟/主管/专员阶段：正常推进
           // 使用 workflow config 确定下一步
@@ -10129,9 +10180,11 @@ async function submitForm(code) {
           // 保存对应阶段的评分
           if(currentF02Step === 'trainee') {
             rec.f02TraineeScores = scores.traineeScores;
+          if(!rec.data) rec.data = {}; rec.data.f02TraineeScores = rec.f02TraineeScores;
           }
           if(currentF02Step === 'manager') {
             rec.f02ManagerScores = scores.managerScores;
+          if(!rec.data) rec.data = {}; rec.data.f02ManagerScores = rec.f02ManagerScores;
           }
 
           // 记录审核日志（含角色信息）
@@ -10152,7 +10205,8 @@ async function submitForm(code) {
 
           // 更新旧 f02Step（向后兼容）
           const wfToF02 = { master: 'new', trainee: 'mentor', manager: 'trainee', trainer: 'manager', completed: 'completed' };
-          rec.f02Step = wfToF02[rec.wfStep] || rec.f02Step;
+          rec.f02Step = rec.wfStep || rec.f02Step;
+          if(!rec.data) rec.data = {}; rec.data.f02Step = rec.f02Step;
         }
 
         // 计算综合得分（仅 completed 阶段出最终分）
@@ -10171,7 +10225,7 @@ async function submitForm(code) {
         closeModal('modal-F02');
         renderFormList();
         currentF02Record = null;
-        currentF02Step = 'new';
+        currentF02Step = 'master';
         return;
       }
     } else {
@@ -10194,11 +10248,11 @@ async function submitForm(code) {
         // 已有待处理记录，加载并继续
         currentF02Record = existingF02;
         const wfToOldF02 = { master: 'new', trainee: 'mentor', manager: 'trainee', trainer: 'manager', completed: 'completed' };
-        currentF02Step = wfToOldF02[existingF02.wfStep] || existingF02.f02Step || 'new';
+        currentF02Step = existingF02.wfStep || existingF02.f02Step || 'master';
         const savedWeek = existingF02.f02Week || existingF02.data?.f02Week;
         if(savedWeek) currentF02Week = savedWeek;
         else {
-          const mentorScores = existingF02.f02MentorScores || [];
+          const mentorScores = existingF02.data?.f02MentorScores || existingF02.f02MentorScores || [];
           const filledCount = mentorScores.filter(s => s !== '' && s !== undefined && s !== null).length;
           currentF02Week = Math.min(Math.floor(filledCount / 4) + 1, 4);
         }
@@ -10208,45 +10262,57 @@ async function submitForm(code) {
         rec.data.f02Mentor = document.getElementById('f02-mentor')?.value || '';
         rec.data.f02Joindate = document.getElementById('f02-joindate')?.value || '';
 
-        if(currentF02Step === 'new' || currentF02Step === 'mentor') {
-          if(!rec.f02MentorScores) rec.f02MentorScores = [];
+        if(currentF02Step === 'master') {
+          if(!rec.f02MentorScores || rec.f02MentorScores.length === 0) rec.f02MentorScores = rec.data?.f02MentorScores ? [...rec.data.f02MentorScores] : [];
           const weekStart = (currentF02Week - 1) * 4;
           scores.mentorScores.forEach((s, i) => {
             rec.f02MentorScores[weekStart + i] = s;
           });
+          if(!rec.data) rec.data = {}; rec.data.f02MentorScores = rec.f02MentorScores;
           rec.f02Week = currentF02Week;
+          if(!rec.data) rec.data = {}; rec.data.f02Week = rec.f02Week;
 
-          const nextWeek = getF02NextWeek(traineeNameVal);
-          if(nextWeek && nextWeek !== currentF02Week) {
-            currentF02Week = nextWeek;
+          const _ms3 = rec.data?.f02MentorScores || rec.f02MentorScores || [];
+          const _filled3 = _ms3.filter(s => s !== '' && s !== undefined && s !== null).length;
+          const _nextWeek3 = _filled3 < 16 ? Math.min(Math.floor(_filled3 / 4) + 1, 4) : null;
+          if(_nextWeek3 && _nextWeek3 !== currentF02Week) {
+            currentF02Week = _nextWeek3;
+            rec.f02Week = currentF02Week;
+            if(!rec.data) rec.data = {}; rec.data.f02Week = currentF02Week;
             rec.status = '待师傅评分';
             persistDB(DB); await waitForSync(5000);
             closeModal('modal-F02');
-            toast(`✅ 第${currentF02Week - 1}周评分已保存，请继续第${nextWeek}周评分`, 'success');
+            toast(`✅ 第${currentF02Week - 1}周评分已保存，请继续第${_nextWeek3}周评分`, 'success');
             renderFormList();
             updatePendingBadge();
             return;
           }
           // 4周完成，进入徒弟自评
+          persistDB(DB); await waitForSync(5000);
           const nextWfStep = getNextWorkflowStep('F02', rec.wfStep || 'master');
           if(nextWfStep) {
             rec.wfStep = nextWfStep.id;
             rec.status = nextWfStep.status;
           }
-          rec.f02Step = 'mentor';
+          rec.f02Step = rec.wfStep || 'trainee';
+          if(!rec.data) rec.data = {}; rec.data.f02Step = rec.f02Step;
         } else if(currentF02Step === 'trainee') {
           rec.f02TraineeScores = scores.traineeScores;
+          if(!rec.data) rec.data = {}; rec.data.f02TraineeScores = rec.f02TraineeScores;
           const nextWfStep = getNextWorkflowStep('F02', rec.wfStep);
           if(nextWfStep) { rec.wfStep = nextWfStep.id; rec.status = nextWfStep.status; }
           const wfToF02 = { master: 'new', trainee: 'mentor', manager: 'trainee', trainer: 'manager', completed: 'completed' };
-          rec.f02Step = wfToF02[rec.wfStep] || rec.f02Step;
+          rec.f02Step = rec.wfStep || rec.f02Step;
+          if(!rec.data) rec.data = {}; rec.data.f02Step = rec.f02Step;
         } else if(currentF02Step === 'manager') {
           rec.f02ManagerScores = scores.managerScores;
+          if(!rec.data) rec.data = {}; rec.data.f02ManagerScores = rec.f02ManagerScores;
           const nextWfStep = getNextWorkflowStep('F02', rec.wfStep);
           if(nextWfStep) { rec.wfStep = nextWfStep.id; rec.status = nextWfStep.status; }
           else { rec.wfStep = 'completed'; rec.status = '已完成'; }
           const wfToF02 = { master: 'new', trainee: 'mentor', manager: 'trainee', trainer: 'manager', completed: 'completed' };
-          rec.f02Step = wfToF02[rec.wfStep] || rec.f02Step;
+          rec.f02Step = rec.wfStep || rec.f02Step;
+          if(!rec.data) rec.data = {}; rec.data.f02Step = rec.f02Step;
         }
 
         // 计算综合得分（仅 completed 阶段）
@@ -10280,8 +10346,11 @@ async function submitForm(code) {
           f02Mentor: document.getElementById('f02-mentor')?.value || '',
           f02Joindate: document.getElementById('f02-joindate')?.value || '',
           f02Week: currentF02Week,
+          f02MentorScores: scores.mentorScores,
+          f02TraineeScores: [],
+          f02ManagerScores: [],
         },
-        f02Step: 'new',
+        f02Step: 'master',
         f02Week: currentF02Week,
         wfStep: 'master',
         f02MentorScores: scores.mentorScores,
@@ -10575,7 +10644,7 @@ const F02_ITEMS = [
   ['第四周','综合话术评估',100],['第四周','客户维护技巧',100],['第四周','合规实操验证',100],['第四周','出师综合表现',100],
 ];
 
-let currentF02Step = 'new'; // 'new' | 'mentor' | 'trainee' | 'manager' | 'completed'
+let currentF02Step = 'master'; // 'new' | 'mentor' | 'trainee' | 'manager' | 'completed'
 let currentF02Record = null; // 当前编辑的 F02 记录
 let currentF02Week = 1; // 当前评分周次 (1-4)
 
@@ -10639,10 +10708,10 @@ function clearF02Draft() {
 }
 
 const F02_STEPS = {
-  new: { label: '待师傅评分', btnText: '提交师傅评分', status: '待师傅评分', role: 'master' },
-  mentor: { label: '待徒弟自评', btnText: '提交徒弟自评', status: '待徒弟自评', role: 'trainee' },
-  trainee: { label: '待主管评分', btnText: '提交主管评分', status: '待主管评分', role: 'manager' },
-  manager: { label: '待专员汇总', btnText: '完成汇总', status: '待专员汇总', role: 'trainer' },
+  master: { label: '师傅评分', btnText: '提交师傅评分', status: '待师傅评分', role: 'master' },
+  trainee: { label: '徒弟自评', btnText: '提交徒弟自评', status: '待徒弟自评', role: 'trainee' },
+  manager: { label: '主管评分', btnText: '提交主管评分', status: '待主管评分', role: 'manager' },
+  trainer: { label: '专员汇总', btnText: '完成汇总', status: '待专员汇总', role: 'trainer' },
   completed: { label: '已完成', btnText: '查看详情', status: '已完成', role: null },
 };
 
@@ -10669,7 +10738,7 @@ function getF02WeekStatus(traineeName) {
       if(week >= 1 && week <= 4) weekStatus[week - 1] = true;
     }
     // 待处理记录：通过评分数组判断已完成的周次
-    const scores = r.f02MentorScores || [];
+    const scores = r.data?.f02MentorScores || r.f02MentorScores || [];
     for(let w = 0; w < 4; w++) {
       const start = w * 4;
       const weekScores = scores.slice(start, start + 4);
@@ -10693,7 +10762,7 @@ function getF02NextWeek(traineeName) {
 
 function updateF02StepIndicator(step) {
   const steps = ['step-1', 'step-2', 'step-3', 'step-4'];
-  const stepOrder = ['new', 'mentor', 'trainee', 'manager', 'completed'];
+  const stepOrder = ['master', 'trainee', 'manager', 'trainer', 'completed'];
   const stepIndex = stepOrder.indexOf(step);
   const labels = ['① 师傅评分', '② 徒弟自评', '③ 主管评分', '④ 专员汇总'];
   const colors = ['bg-blue-500 text-white', 'bg-green-500 text-white', 'bg-orange-500 text-white', 'bg-purple-500 text-white'];
@@ -10734,11 +10803,10 @@ function updateF02TableColumns(step) {
   
   const showTraineeCol = step === 'trainee' || step === 'manager';
   const showManagerCol = step === 'manager';
-  const isCompleted = step === 'completed';
+  const isCompleted = step === 'completed' || step === 'trainer';
   
   switch(step) {
-    case 'new':
-    case 'mentor':
+    case 'master':
       // 只显示师傅评分列
       if(colMentor) colMentor.style.display = '';
       break;
@@ -10750,6 +10818,14 @@ function updateF02TableColumns(step) {
       break;
     case 'manager':
       // 显示三列
+      if(colMentor) colMentor.style.display = '';
+      if(colTrainee) colTrainee.style.display = '';
+      if(colManager) colManager.style.display = '';
+      if(headerTrainee) headerTrainee.style.display = '';
+      if(headerManager) headerManager.style.display = '';
+      break;
+    case 'trainer':
+      // 专员汇总：同manager显示三列
       if(colMentor) colMentor.style.display = '';
       if(colTrainee) colTrainee.style.display = '';
       if(colManager) colManager.style.display = '';
@@ -11010,7 +11086,7 @@ function findPendingF02Record() {
   switch(role) {
     case 'master': {
       const matches = myRecords.filter(r =>
-        (isStep(r, 'master') && r.data?.f02Mentor === myName) ||
+        (isStep(r, 'master') && (!r.data?.f02Mentor || r.data.f02Mentor === myName)) ||
         (isStep(r, 'trainee') && r.submitterName === myName)
       );
       // 返回最新的记录
@@ -11041,8 +11117,8 @@ function initF02ScoreTable(record) {
   const tbody = document.getElementById('f02-score-body');
   if(!tbody) return;
 
-  // 确定当前阶段
-  const step = record?.f02Step || 'new';
+  // 确定当前阶段（优先 wfStep，兼容旧 f02Step）
+  const step = record?.wfStep || record?.f02Step || 'master';
   currentF02Step = step;
   currentF02Record = record;
 
@@ -11052,15 +11128,15 @@ function initF02ScoreTable(record) {
 
   let html = '';
   const weeks = ['第一周','第二周','第三周','第四周'];
-  const mentorScores = record?.f02MentorScores || [];
-  const traineeScores = record?.f02TraineeScores || [];
-  const managerScores = record?.f02ManagerScores || [];
+  const mentorScores = record?.data?.f02MentorScores || record?.f02MentorScores || [];
+  const traineeScores = record?.data?.f02TraineeScores || record?.f02TraineeScores || [];
+  const managerScores = record?.data?.f02ManagerScores || record?.f02ManagerScores || [];
 
   // 根据阶段确定显示的列
   const showTraineeCol = step === 'trainee' || step === 'manager';
   const showManagerCol = step === 'manager';
-  const isCompleted = step === 'completed';
-  const isMentorPhase = step === 'new' || step === 'mentor';
+  const isCompleted = step === 'completed' || step === 'trainer';
+  const isMentorPhase = step === 'master';
 
   // 师傅评分阶段：只显示当前周次；其他阶段：显示全部
   const traineeName = document.getElementById('f02-name')?.value?.trim() || record?.traineeName || '';
@@ -11108,7 +11184,7 @@ function initF02ScoreTable(record) {
     const mVal = mentorScores[i] ?? '';
     const tVal = traineeScores[i] ?? '';
     const gVal = managerScores[i] ?? '';
-    const mReadonly = step !== 'new' && step !== 'mentor';
+    const mReadonly = step !== 'master';
     const tReadonly = step !== 'trainee';
 
     // 汇总模式下显示三列对比
@@ -11153,7 +11229,7 @@ function initF02ScoreTable(record) {
 }
 
 function calcF02Score() {
-  const step = currentF02Step || 'new';
+  const step = currentF02Step || 'master';
 
   const allMentorInputs = [...document.querySelectorAll('.f02-mentor')];
   const allSelfInputs   = [...document.querySelectorAll('.f02-self')];
@@ -11163,12 +11239,12 @@ function calcF02Score() {
   let allMentor=[], allSelf=[], allSuper=[];
 
   // completed 阶段无 DOM input，从存储数据读取
-  const useStoredData = (step === 'completed' || step === 'manager') && allMentorInputs.length === 0 && currentF02Record;
+  const useStoredData = (step === 'completed' || step === 'manager' || step === 'trainer') && allMentorInputs.length === 0 && currentF02Record;
   let storedMentor=[], storedSelf=[], storedSuper=[];
   if(useStoredData) {
-    storedMentor = currentF02Record.f02MentorScores || [];
-    storedSelf   = currentF02Record.f02TraineeScores || [];
-    storedSuper  = currentF02Record.f02ManagerScores || [];
+    storedMentor = currentF02Record.data?.f02MentorScores || currentF02Record.f02MentorScores || [];
+    storedSelf   = currentF02Record.data?.f02TraineeScores || currentF02Record.f02TraineeScores || [];
+    storedSuper  = currentF02Record.data?.f02ManagerScores || currentF02Record.f02ManagerScores || [];
   }
 
   for(let w=0;w<4;w++){
@@ -11225,7 +11301,7 @@ function calcF02Score() {
   let finalScore = null;
   let grade = null;
 
-  if(step === 'completed' || step === 'manager') {
+  if(step === 'completed' || step === 'manager' || step === 'trainer') {
     // 汇总/主管阶段：三角色加权（师傅60% + 主管20% + 徒弟20%）
     finalScore = Math.round((avg(allMentor)*0.6+avg(allSuper)*0.2+avg(allSelf)*0.2)*10)/10;
   } else if(step === 'trainee') {
