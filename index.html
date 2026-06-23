@@ -7599,10 +7599,9 @@ function renderFormList(page) {
       const scope = getDataScope();
       if(scope === 'self') {
         if(r.traineeName !== currentUser?.displayName && r.submitterName !== currentUser?.displayName) return false;
-      if(scope === "center") {
-        const myCenter = currentUser?.orgCenter || "";
+      } else if(scope === 'center') {
+        const myCenter = currentUser?.orgCenter || '';
         if(r.submitterCenter && r.submitterCenter !== myCenter) return false;
-      }
       } else if(scope === 'department') {
         if(r.submitterCenter || r.submitterDept1) {
           const myCenter = currentUser?.orgCenter || '';

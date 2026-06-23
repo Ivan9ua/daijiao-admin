@@ -495,6 +495,10 @@ app.get('/api/records', authMiddleware, async (req, res) => {
         // 师傅能看到：自己提交的 + 自己作为徒弟师傅的(trainee_name关联)
         conditions.push('submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE mentor=?)');
         params.push(req.user.name, req.user.name);
+      } else if (u && u.role === 'candidate') {
+        // 候选人只能看自己提交的记录
+        conditions.push('submitter_name=?');
+        params.push(req.user.name);
       }
     }
 
