@@ -531,7 +531,7 @@ app.post('/api/records', authMiddleware, async (req, res) => {
   try {
     await pool.execute(
       `INSERT INTO records (id, code, name, trainee_id, trainee_name, submitter_name, submitter_center, submitter_dept1, submitter_dept2, submitter_position, submitter_level, session_id, status, data, wf_step, wf_reject_step, reviewer, review_time, review_comment, review_logs, submit_time)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),data=VALUES(data),wf_step=VALUES(wf_step),wf_reject_step=VALUES(wf_reject_step),reviewer=VALUES(reviewer),review_time=VALUES(review_time),review_comment=VALUES(review_comment),review_logs=VALUES(review_logs),session_id=VALUES(session_id)`,
       [r.id, r.code, r.name||'', r.trainee_id||'', r.trainee_name||'', r.submitter_name||'',
        r.submitter_center||'', r.submitter_dept1||'', r.submitter_dept2||'', r.submitter_position||'', r.submitter_level||'',
        r.session_id||'', r.status||'待审核', JSON.stringify(r.data||{}),
@@ -660,12 +660,12 @@ app.post('/api/sessions', authMiddleware, async (req, res) => {
   try {
     await pool.execute(
       'INSERT INTO sessions (id, trainee_name, master_name, start_date, status, unlocked, cycle_counts) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE trainee_name=VALUES(trainee_name), master_name=VALUES(master_name), start_date=VALUES(start_date), status=VALUES(status), unlocked=VALUES(unlocked), cycle_counts=VALUES(cycle_counts)',
-      [s.id, s.trainee_name, s.master_name||'', s.start_date||null, s.status||'active',
+      [s.id, s.trainee_name, s.master_name||'', (s.start_date||'').slice(0,10)||null, s.status||'active',
        JSON.stringify(s.unlocked||[]), JSON.stringify(s.cycle_counts||{})]
     );
     res.json({ success: true });
   } catch (e) {
-    res.status(500).json({ error: '服务内部错误' });
+    console.error('[SESSIONS POST ERROR]', e.message, e.code); res.status(500).json({ error: '服务内部错误' });
   }
 });
 
@@ -674,7 +674,7 @@ app.put('/api/sessions/:id', authMiddleware, async (req, res) => {
   try {
     await pool.execute(
       'UPDATE sessions SET trainee_name=?, master_name=?, start_date=?, status=?, unlocked=?, cycle_counts=? WHERE id=?',
-      [s.trainee_name, s.master_name, s.start_date, s.status,
+      [s.trainee_name, s.master_name, (s.start_date||'').slice(0,10)||null, s.status,
        JSON.stringify(s.unlocked||[]), JSON.stringify(s.cycle_counts||{}), req.params.id]
     );
     res.json({ success: true });
@@ -797,7 +797,7 @@ app.post('/api/db', authMiddleware, async (req, res) => {
       for (const s of data.sessions) {
         await conn.execute(
           'INSERT INTO sessions (id,trainee_name,master_name,start_date,status,unlocked,cycle_counts) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),unlocked=VALUES(unlocked),cycle_counts=VALUES(cycle_counts)',
-          [s.id, s.trainee_name, s.master_name||'', s.start_date||null, s.status||'active',
+          [s.id, s.trainee_name, s.master_name||'', (s.start_date||'').slice(0,10)||null, s.status||'active',
            JSON.stringify(s.unlocked||[]), JSON.stringify(s.cycle_counts||{})]
         );
       }

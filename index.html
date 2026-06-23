@@ -7955,7 +7955,7 @@ function unlockSessionForms(sessionId, triggerCode) {
   });
   // 直接同步 session 到 API，确保 unlocked 数据持久化
   if (changed) {
-    const token = localStorage.getItem('zf_api_token') || '';
+    const token = sessionStorage.getItem('zf_api_token') || '';
     fetch(API_BASE + '/api/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
