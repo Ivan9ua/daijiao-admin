@@ -31,21 +31,9 @@ echo "  复制文档..."
 mkdir -p "$OUTPUT_DIR/docs"
 cp dist/运维交付文档.md "$OUTPUT_DIR/docs/"
 
-# 创建.env模板
-echo "  创建.env模板..."
-cat > "$OUTPUT_DIR/.env.example" << 'ENVEOF'
-# 数据库配置
-DB_HOST=localhost
-DB_PORT=3306
-DB_USER=your_db_user
-DB_PASSWORD=your_d...n
-JWT_SECRET=your_s...n
-# CORS配置（生产环境填服务器IP）
-CORS_ORIGINS=http://localhost:3000,http://your-server-ip
-
-# 环境
-NODE_ENV=production
-ENVEOF
+# 复制环境变量模板
+echo "  复制.env模板..."
+cp .env.example "$OUTPUT_DIR/" 2>/dev/null || true
 
 # 创建启动脚本
 echo "  创建启动脚本..."
