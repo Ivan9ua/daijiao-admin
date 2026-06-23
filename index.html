@@ -6395,19 +6395,12 @@ function getOrgFilteredTrainees(trainees) {
 
   if (scope === 'center') {
     const myCenter = currentUser?.orgCenter || '';
-    return records.filter(r => {
-      if (!r.submitterCenter) return true;
-      return r.submitterCenter === myCenter;
+    return trainees.filter(t => {
+      if (!t.center) return true;
+      return t.center === myCenter;
     });
   }
   const fc = document.getElementById('org-filter-center')?.value || (scope === 'department' ? myCenter : '');
-  if (scope === 'center') {
-    const myCenter = currentUser?.orgCenter || '';
-    return records.filter(r => {
-      if (!r.submitterCenter) return true;
-      return r.submitterCenter === myCenter;
-    });
-  }
   const fd1 = document.getElementById('org-filter-dept1')?.value || (scope === 'department' ? myDept1 : '');
   const fd2 = document.getElementById('org-filter-dept2')?.value || '';
   const fg = document.getElementById('org-filter-group')?.value || '';
@@ -6452,12 +6445,12 @@ function populateOrgFilterSelects() {
     return;
   }
 
-  if (scope === 'center') {
-    const myCenter = currentUser?.orgCenter || '';
-    return records.filter(r => {
-      if (!r.submitterCenter) return true;
-      return r.submitterCenter === myCenter;
-    });
+  if (scope === "center" && myCenter) {
+    // 培训专员：锁定分中心筛选
+    centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+    centerSel.disabled = true;
+    centerSel.style.opacity = "0.6";
+    return;
   }
   if (scope === 'department' && myCenter) {
     // 本部门：锁定分中心，预选一级部门
@@ -6595,21 +6588,15 @@ function getProgFilteredSessions(sessions) {
   // department 角色: 按分中心+一级部门过滤
   const myCenter = currentUser?.orgCenter || '';
   const myDept1 = currentUser?.orgDept1 || '';
-  if (scope === 'center') {
-    const myCenter = currentUser?.orgCenter || '';
-    return records.filter(r => {
-      if (!r.submitterCenter) return true;
-      return r.submitterCenter === myCenter;
+  if (scope === "center") {
+    const myCenter = currentUser?.orgCenter || "";
+    return sessions.filter(s => {
+      const t = findTraineeByName(s.traineeName);
+      if (!t) return !myCenter;
+      return t.center === myCenter;
     });
   }
   const fc = document.getElementById('prog-org-center')?.value || (scope === 'department' ? myCenter : '');
-  if (scope === 'center') {
-    const myCenter = currentUser?.orgCenter || '';
-    return records.filter(r => {
-      if (!r.submitterCenter) return true;
-      return r.submitterCenter === myCenter;
-    });
-  }
   const fd1 = document.getElementById('prog-org-dept1')?.value || (scope === 'department' ? myDept1 : '');
   const fd2 = document.getElementById('prog-org-dept2')?.value || '';
 
@@ -6640,12 +6627,11 @@ function populateProgOrgFilterSelects() {
     return;
   }
 
-  if (scope === 'center') {
-    const myCenter = currentUser?.orgCenter || '';
-    return records.filter(r => {
-      if (!r.submitterCenter) return true;
-      return r.submitterCenter === myCenter;
-    });
+  if (scope === "center" && myCenter) {
+    centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+    centerSel.disabled = true;
+    centerSel.style.opacity = "0.6";
+    return;
   }
   if (scope === 'department' && myCenter) {
     centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
@@ -6741,12 +6727,9 @@ function populateFlOrgSelects() {
     return;
   }
 
-  if (scope === 'center') {
-    const myCenter = currentUser?.orgCenter || '';
-    return records.filter(r => {
-      if (!r.submitterCenter) return true;
-      return r.submitterCenter === myCenter;
-    });
+  if (scope === "center" && myCenter) {
+    // 培训专员：锁定分中心筛选
+    return;
   }
   if (scope === 'department' && myCenter) {
     centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
@@ -7530,13 +7513,10 @@ function renderFormList(page) {
       const scope = getDataScope();
       if(scope === 'self') {
         if(r.traineeName !== currentUser?.displayName && r.submitterName !== currentUser?.displayName) return false;
-  if (scope === 'center') {
-    const myCenter = currentUser?.orgCenter || '';
-    return records.filter(r => {
-      if (!r.submitterCenter) return true;
-      return r.submitterCenter === myCenter;
-    });
-  }
+      if(scope === "center") {
+        const myCenter = currentUser?.orgCenter || "";
+        if(r.submitterCenter && r.submitterCenter !== myCenter) return false;
+      }
       } else if(scope === 'department') {
         if(r.submitterCenter || r.submitterDept1) {
           const myCenter = currentUser?.orgCenter || '';
