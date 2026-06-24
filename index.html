@@ -2015,18 +2015,18 @@ setTimeout(_applyTwConfig, 100);
     </div>
     
     <div class="grid grid-cols-2 gap-4">
-      <div><label class="form-label">新员工姓名 *</label><input id="f01-name" class="form-input" /></div>
-      <div><label class="form-label">入职日期</label><input id="f01-joindate" type="date" class="form-input" /></div>
-      <div><label class="form-label">带教开始日期</label><input id="f01-start" type="date" class="form-input" /></div>
+      <div><label class="form-label">新员工姓名 <span class="text-red-500">*</span></label><input id="f01-name" class="form-input" placeholder="请输入新员工姓名" /></div>
+      <div><label class="form-label">入职日期</label><input id="f01-joindate" type="date" class="form-input" placeholder="选择入职日期" /></div>
+      <div><label class="form-label">带教开始日期 <span class="text-red-500">*</span></label><input id="f01-start" type="date" class="form-input" /></div>
       <div><label class="form-label">带教结束日期</label><input id="f01-end" type="date" class="form-input" /></div>
-      <div><label class="form-label">带教师傅姓名</label><input id="f01-mentor" class="form-input" /></div>
+      <div><label class="form-label">带教师傅姓名 <span class="text-red-500">*</span></label><input id="f01-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
       <div>
         <label class="form-label">师傅等级</label>
         <select id="f01-mentor-level" class="form-input">
           <option>初级</option><option>中级</option><option>高级</option><option>金牌</option>
         </select>
       </div>
-      <div class="col-span-2"><label class="form-label">业务主管 *</label><input id="f01-supervisor" class="form-input" /></div>
+      <div class="col-span-2"><label class="form-label">业务主管 <span class="text-red-500">*</span></label><input id="f01-supervisor" class="form-input" placeholder="请输入业务主管姓名" /></div>
       <!-- 组织架构归属 -->
       <div class="col-span-2 mt-2 pt-3 border-t border-gray-200">
       </div>
@@ -2092,9 +2092,9 @@ setTimeout(_applyTwConfig, 100);
       <!-- 组织架构归属 -->
       <div class="col-span-2 mb-2 pt-2 pb-3 border-b border-gray-200">
       </div>
-      <div><label class="form-label">新员工姓名</label><input id="f02-name" class="form-input" oninput="onF02NameChange()" /></div>
+      <div><label class="form-label">新员工姓名 <span class="text-red-500">*</span></label><input id="f02-name" class="form-input" placeholder="请输入新员工姓名" oninput="onF02NameChange()" /></div>
       <div><label class="form-label">入职时间</label><input id="f02-joindate" type="date" class="form-input" /></div>
-      <div><label class="form-label">带教师傅姓名 *</label><input id="f02-mentor" class="form-input" /></div>
+      <div><label class="form-label">带教师傅姓名 <span class="text-red-500">*</span></label><input id="f02-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
     </div>
     <!-- 四周评分表格 -->
     <div class="overflow-x-auto mb-4">
@@ -2145,10 +2145,10 @@ setTimeout(_applyTwConfig, 100);
       <button onclick="closeModal('modal-F03')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-2 gap-3 mb-4">
-      <div><label class="form-label">师傅姓名</label><input id="f03-mentor" class="form-input" /></div>
+      <div><label class="form-label">师傅姓名 <span class="text-red-500">*</span></label><input id="f03-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
       <div><label class="form-label">带教日期</label><input id="f03-date" type="date" class="form-input" /></div>
       <div><label class="form-label">本次第几次跟教</label><input id="f03-session" type="number" min="1" class="form-input" placeholder="次数" /></div>
-      <div><label class="form-label">新员工姓名</label><input id="f03-trainee" class="form-input" /></div>
+      <div><label class="form-label">新员工姓名 <span class="text-red-500">*</span></label><input id="f03-trainee" class="form-input" placeholder="请输入新员工姓名" /></div>
     </div>
     <!-- 组织架构归属 -->
     <div class="mb-4 pt-3 border-t border-gray-200">
@@ -2275,7 +2275,7 @@ setTimeout(_applyTwConfig, 100);
     </div>
     <div class="grid grid-cols-2 gap-3 mb-4">
       <div><label class="form-label">核算人（培训专员）</label><input id="f12-mentor" class="form-input" oninput="fillOrgByName('F12','org-')" /></div>
-      <div><label class="form-label">核算月份</label><input id="f12-month" type="month" class="form-input" /></div>
+      <div><label class="form-label">核算月份 <span class="text-red-500">*</span></label><input id="f12-month" type="month" class="form-input" /></div>
       <div><label class="form-label">被核算师傅（可选）</label><input id="f12-master-target" class="form-input" placeholder="留空则统计全部师傅" oninput="fillOrgByName('F12','org-')" /></div>
     </div>
     <!-- 组织架构归属 -->
@@ -2402,9 +2402,9 @@ setTimeout(_applyTwConfig, 100);
     <!-- 循环进度提示区 -->
     <div id="f04-cycle-hint"></div>
     <div class="grid grid-cols-2 gap-4">
-      <div><label class="form-label">演练学员姓名</label><input id="f04-trainee" class="form-input" /></div>
-      <div><label class="form-label">师傅姓名</label><input id="f04-mentor" class="form-input" /></div>
-      <div><label class="form-label">演练日期</label><input id="f04-date" type="date" class="form-input" /></div>
+      <div><label class="form-label">演练学员姓名 <span class="text-red-500">*</span></label><input id="f04-trainee" class="form-input" placeholder="请输入学员姓名" /></div>
+      <div><label class="form-label">师傅姓名 <span class="text-red-500">*</span></label><input id="f04-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
+      <div><label class="form-label">演练日期 <span class="text-red-500">*</span></label><input id="f04-date" type="date" class="form-input" /></div>
       <div><label class="form-label">演练轮次</label><input id="f04-round" type="number" min="1" class="form-input" placeholder="第几轮" /></div>
       <div><label class="form-label">话术场景</label><input id="f04-scene" class="form-input" placeholder="如：产品介绍/异议处理" /></div>
       <div><label class="form-label">评分（0-100）</label><input id="f04-score" aria-required="true" type="number" min="0" max="100" class="form-input" /></div>
@@ -2570,7 +2570,7 @@ setTimeout(_applyTwConfig, 100);
     <!-- 循环进度提示区 -->
     <div id="f06-cycle-hint"></div>
     <div class="grid grid-cols-2 gap-4">
-      <div><label class="form-label">新员工姓名</label><input id="f06-name" class="form-input" /></div>
+      <div><label class="form-label">新员工姓名 <span class="text-red-500">*</span></label><input id="f06-name" class="form-input" placeholder="请输入新员工姓名" /></div>
       <div><label class="form-label">所属周次</label><input id="f06-week" class="form-input" placeholder="如：第1周" /></div>
       <div><label class="form-label">填写日期</label><input id="f06-date" type="date" class="form-input" /></div>
     </div>
@@ -2599,7 +2599,7 @@ setTimeout(_applyTwConfig, 100);
     <!-- 循环进度提示区 -->
     <div id="f07-cycle-hint"></div>
     <div class="grid grid-cols-2 gap-4">
-      <div><label class="form-label">新员工姓名</label><input id="f07-name" class="form-input" /></div>
+      <div><label class="form-label">新员工姓名 <span class="text-red-500">*</span></label><input id="f07-name" class="form-input" placeholder="请输入新员工姓名" /></div>
       <div><label class="form-label">录音编号/来源</label><input id="f07-audio" class="form-input" placeholder="如：2025-04-25-李建国" /></div>
       <div class="col-span-2"><label class="form-label">填写日期</label><input id="f07-date" type="date" class="form-input" /></div>
     </div>
@@ -2626,8 +2626,8 @@ setTimeout(_applyTwConfig, 100);
       <button onclick="closeModal('modal-F08')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-3 gap-3 mb-4">
-      <div><label class="form-label">被评学员姓名</label><input id="f08-trainee" class="form-input" /></div>
-      <div><label class="form-label">评分师傅姓名</label><input id="f08-mentor" class="form-input" /></div>
+      <div><label class="form-label">被评学员姓名 <span class="text-red-500">*</span></label><input id="f08-trainee" class="form-input" placeholder="请输入学员姓名" /></div>
+      <div><label class="form-label">评分师傅姓名 <span class="text-red-500">*</span></label><input id="f08-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
       <div><label class="form-label">考核日期</label><input id="f08-date" type="date" class="form-input" /></div>
     </div>
     <!-- 组织架构归属 -->
@@ -2668,8 +2668,8 @@ setTimeout(_applyTwConfig, 100);
       <button onclick="closeModal('modal-F09')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-3 gap-3 mb-4">
-      <div><label class="form-label">徒弟姓名</label><input id="f09-trainee" class="form-input" /></div>
-      <div><label class="form-label">评价师傅姓名</label><input id="f09-mentor" class="form-input" /></div>
+      <div><label class="form-label">徒弟姓名 <span class="text-red-500">*</span></label><input id="f09-trainee" class="form-input" placeholder="请输入徒弟姓名" /></div>
+      <div><label class="form-label">评价师傅姓名 <span class="text-red-500">*</span></label><input id="f09-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
       <div><label class="form-label">填写日期</label><input id="f09-date" type="date" class="form-input" /></div>
     </div>
     <!-- 组织架构归属 -->
@@ -2714,8 +2714,8 @@ setTimeout(_applyTwConfig, 100);
       <button onclick="closeModal('modal-F10')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-3 gap-3 mb-4">
-      <div><label class="form-label">主管姓名</label><input id="f10-supervisor" class="form-input" /></div>
-      <div><label class="form-label">被评师傅姓名</label><input id="f10-mentor" class="form-input" /></div>
+      <div><label class="form-label">主管姓名 <span class="text-red-500">*</span></label><input id="f10-supervisor" class="form-input" placeholder="请输入主管姓名" /></div>
+      <div><label class="form-label">被评师傅姓名 <span class="text-red-500">*</span></label><input id="f10-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
       <div><label class="form-label">评价日期</label><input id="f10-date" type="date" class="form-input" /></div>
     </div>
     <!-- 组织架构归属 -->
@@ -2757,7 +2757,7 @@ setTimeout(_applyTwConfig, 100);
       <button onclick="closeModal('modal-F11')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-2 gap-4">
-      <div><label class="form-label">申请师傅姓名</label><input id="f11-mentor" class="form-input" /></div>
+      <div><label class="form-label">申请师傅姓名 <span class="text-red-500">*</span></label><input id="f11-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
       <div><label class="form-label">所属队列</label><input id="f11-team" class="form-input" /></div>
       <div><label class="form-label">申请日期</label><input id="f11-date" type="date" class="form-input" /></div>
       <div><label class="form-label">带教月数</label><input id="f11-months" type="number" min="0" class="form-input" placeholder="已带教月数" /></div>
@@ -2801,8 +2801,8 @@ setTimeout(_applyTwConfig, 100);
       <button onclick="autoFillF13(document.getElementById('f13-trainee')?.value)" style="font-size:12px;padding:3px 10px;border:0.5px solid #93c5fd;border-radius:4px;background:#dbeafe;color:#1d4ed8;cursor:pointer;">自动汇入评分</button>
     </div>
     <div class="grid grid-cols-2 gap-4 mb-4">
-      <div><label class="form-label">学员姓名</label><input id="f13-trainee" class="form-input" /></div>
-      <div><label class="form-label">带教师傅姓名</label><input id="f13-mentor" class="form-input" /></div>
+      <div><label class="form-label">学员姓名 <span class="text-red-500">*</span></label><input id="f13-trainee" class="form-input" placeholder="请输入学员姓名" /></div>
+      <div><label class="form-label">带教师傅姓名 <span class="text-red-500">*</span></label><input id="f13-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
       <div><label class="form-label">入职日期</label><input id="f13-joindate" type="date" class="form-input" /></div>
       <div><label class="form-label">报告日期</label><input id="f13-date" type="date" class="form-input" /></div>
     </div>
@@ -2852,7 +2852,7 @@ setTimeout(_applyTwConfig, 100);
     <div class="grid grid-cols-3 gap-4 mb-4">
       <div><label class="form-label">汇总周期</label><input id="f14-period" class="form-input" placeholder="如：2025年4月" /></div>
       <div><label class="form-label">批次名称</label><input id="f14-batch" class="form-input" /></div>
-      <div><label class="form-label">汇总人</label><input id="f14-author" class="form-input" /></div>
+      <div><label class="form-label">汇总人 <span class="text-red-500">*</span></label><input id="f14-author" class="form-input" placeholder="请输入汇总人姓名" /></div>
     </div>
     <div class="grid grid-cols-3 gap-4 mb-4">
       <div><label class="form-label">在训人数</label><input id="f14-count" type="number" min="0" class="form-input" /></div>
@@ -9375,6 +9375,92 @@ function renderGantt() {
 // ============================================================
 // 表单模态框
 // ============================================================
+
+// ── 表单自动填充辅助 ──────────────────────────────────
+function autoFillFormFields(code) {
+  const role = currentUser?.role;
+  const myName = currentUser?.displayName || currentUser?.username || '';
+  const today = new Date().toISOString().split('T')[0];
+
+  // 徒弟角色：自动填充自己的姓名
+  if (role === 'trainee') {
+    const traineeFields = {
+      'F01': 'f01-name', 'F02': 'f02-name', 'F03': 'f03-trainee',
+      'F04': 'f04-trainee', 'F05': 'f05-trainee', 'F06': 'f06-name',
+      'F07': 'f07-name', 'F08': 'f08-trainee', 'F09': 'f09-trainee',
+    };
+    const fid = traineeFields[code];
+    if (fid) {
+      const el = document.getElementById(fid);
+      if (el && !el.value) el.value = myName;
+    }
+    // 徒弟评师傅：自动填充自己的姓名
+    if (code === 'F09') {
+      const el = document.getElementById('f09-trainee');
+      if (el && !el.value) el.value = myName;
+    }
+  }
+
+  // 师傅角色：自动填充师傅姓名
+  if (role === 'master') {
+    const mentorFields = {
+      'F01': 'f01-mentor', 'F02': 'f02-mentor', 'F03': 'f03-mentor',
+      'F04': 'f04-mentor', 'F05': 'f05-mentor', 'F08': 'f08-mentor',
+    };
+    const fid = mentorFields[code];
+    if (fid) {
+      const el = document.getElementById(fid);
+      if (el && !el.value) el.value = myName;
+    }
+  }
+
+  // 主管角色：自动填充主管姓名
+  if (role === 'manager') {
+    if (code === 'F10') {
+      const el = document.getElementById('f10-supervisor');
+      if (el && !el.value) el.value = myName;
+    }
+    if (code === 'F01') {
+      const el = document.getElementById('f01-supervisor');
+      if (el && !el.value) el.value = myName;
+    }
+  }
+
+  // 培训专员角色：自动填充
+  if (role === 'trainer') {
+    if (code === 'F12') {
+      const el = document.getElementById('f12-mentor');
+      if (el && !el.value) el.value = myName;
+    }
+    if (code === 'F13') {
+      // F13 is filled by trainer for trainees
+    }
+    if (code === 'F14') {
+      const el = document.getElementById('f14-author');
+      if (el && !el.value) el.value = myName;
+    }
+  }
+
+  // 候选人角色：F11自动填充
+  if (role === 'candidate' && code === 'F11') {
+    const el = document.getElementById('f11-mentor');
+    if (el && !el.value) el.value = myName;
+  }
+
+  // 日期字段自动填充今天
+  const dateFields = {
+    'F01': 'f01-joindate', 'F03': 'f03-date', 'F04': 'f04-date',
+    'F05': 'f05-date', 'F06': 'f06-date', 'F07': 'f07-date',
+    'F08': 'f08-date', 'F09': 'f09-date', 'F10': 'f10-date',
+    'F11': 'f11-date', 'F13': 'f13-date',
+  };
+  const dfid = dateFields[code];
+  if (dfid) {
+    const el = document.getElementById(dfid);
+    if (el && !el.value) el.value = today;
+  }
+}
+
 function openFormModal(code) {
   DB = loadData();
 
