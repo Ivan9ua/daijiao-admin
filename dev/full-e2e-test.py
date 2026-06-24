@@ -6,6 +6,7 @@ import time, json, subprocess, sys, traceback
 BASE = "http://localhost:3000"
 RESULTS = []; ISSUES = []
 MYSQL = ["mysql","-u","root","-proot123","--socket=/tmp/mysql.sock","daijiao_admin"]
+T = 1.5
 
 def log(m, l="INFO"):
     c = {"PASS":"\033[32m","FAIL":"\033[31m"}
@@ -29,23 +30,27 @@ def cleanup_db():
     print("  ✅ 数据库已清理")
 
 def login(pg, u, p):
-    pg.set_extra_http_headers({'Cache-Control': 'no-cache, no-store, must-revalidate','Pragma':'no-cache','Expires':'0'})
-    # 使用唯一时间戳确保不命中缓存
+    pg.set_extra_http_headers({'Cache-Control':'no-cache','Pragma':'no-cache'})
     ts = str(int(time.time()*1000000))
-    pg.goto(BASE+f"?nocache={ts}", wait_until="networkidle", timeout=20000); time.sleep(3)
-    # 验证页面已加载应用代码
-    for attempt in range(5):
-        has_app = pg.evaluate("()=>typeof openFormModal==='function'")
-        if has_app: break
-        time.sleep(2)
-        pg.goto(BASE+f"?nocache={str(int(time.time()*1000000))}", wait_until="networkidle", timeout=20000); time.sleep(2)
+    pg.goto(BASE+f"?nocache={ts}", wait_until="networkidle", timeout=25000)
+    time.sleep(2*T)
+    for attempt in range(10):
+        if pg.evaluate("()=>typeof openFormModal==='function'"): break
+        time.sleep(1*T)
     pg.evaluate(f"()=>{{var u=document.getElementById('login-user'),p=document.getElementById('login-pass');if(u&&p){{u.value='{u}';p.value='{p}';document.querySelector('.login-btn')?.click()}}}}")
-    time.sleep(4)
-    pg.evaluate("()=>{document.getElementById('first-pwd-skip-btn')?.click();document.getElementById('modal-first-pwd')?.classList.add('hidden')}"); time.sleep(1)
+    time.sleep(3*T)
+    for _ in range(15):
+        try:
+            login_hidden = pg.evaluate("()=>document.getElementById('page-login')?.classList.contains('hidden')")
+            if login_hidden: break
+        except: pass
+        time.sleep(0.5*T)
+    pg.evaluate("()=>{try{document.getElementById('first-pwd-skip-btn')?.click();document.getElementById('modal-first-pwd')?.classList.add('hidden')}catch(e){}}")
+    time.sleep(0.5*T)
 
 def logout(pg):
-    pg.evaluate("()=>{localStorage.clear();sessionStorage.clear()}"); time.sleep(1)
-    pg.goto(BASE+f"?nocache={str(int(time.time()*1000000))}", wait_until="networkidle", timeout=20000); time.sleep(2)
+    pg.evaluate("()=>{localStorage.clear();sessionStorage.clear()}")
+    time.sleep(0.5*T)
 
 def wm(pg, mid, t=5):
     for _ in range(t*2):
@@ -64,6 +69,15 @@ def jsa(pg, c):
     if stripped.startswith('()=>{') or stripped.startswith('()=> {'):
         return pg.evaluate(f"(async()=>{{ return ({stripped})() }})()")
     return pg.evaluate(f"async()=>{{ ;{c} }}")
+def wait_sync(pg, ms=8000):
+    jsa(pg, f"await waitForSync({ms})")
+    time.sleep(1*T)
+def db_count(table, where="1=1"):
+    rows = db(f"SELECT COUNT(*) FROM {table} WHERE {where};")
+    for line in rows.strip().split('\n'):
+        line = line.strip()
+        if line.isdigit(): return int(line)
+    return 0
 def records():
     for attempt in range(5):
         rows = db("SELECT code,trainee_name,status,wf_step FROM records ORDER BY code;")
@@ -89,15 +103,18 @@ def wait_for_record(code, timeout=30):
 
 # ════════════════════════════════════════
 def t01_login(pg):
-    print("\n"+"="*60+"\nTEST 01: 登录\n"+"="*60)
+    print("\n"+"="*60+"\nTEST 01: 全角色登录\n"+"="*60)
     for u,l in [("admin","管理员"),("fanghangyu","徒弟"),("lijianguo","师傅"),("liuxia","主管"),("xiaoli","专员"),("sunli","候选人")]:
         try:
-            login(pg,u,"123456"); time.sleep(1)
-            r = js(pg,"return!!(window.currentUser)")
+            login(pg,u,"123456")
+            time.sleep(1.5*T)
+            login_ok = js(pg,"return document.getElementById('page-login')?.classList.contains('hidden')===true")
             dn = js(pg,"return currentUser?.displayName||''")
-            rec(f"登录-{u}", r, f"name={dn}"); logout(pg)
+            role = js(pg,"return currentUser?.role||''")
+            rec(f"登录-{l}({u})", login_ok and dn!='', f"name={dn} role={role}")
+            logout(pg)
         except Exception as e:
-            rec(f"登录-{u}",False,str(e)[:80]); logout(pg)
+            rec(f"登录-{l}",False,str(e)[:80]); logout(pg)
 
 def t02_f01(pg):
     print("\n"+"="*60+"\nTEST 02: F01完整审批流\n"+"="*60)
@@ -107,9 +124,9 @@ def t02_f01(pg):
         js(pg,"openFormModal('F01')"); time.sleep(2)
         rec("F01-打开", wm(pg,"modal-F01"))
         js(pg,"document.getElementById('f01-name').value='房航宇';document.getElementById('f01-mentor').value='李建国';document.getElementById('f01-supervisor').value='刘霞';document.getElementById('f01-sign2').checked=true;")
-        time.sleep(0.5)
-        jsa(pg,"await submitForm('F01')"); time.sleep(5)
-        rs = records(); f01=[r for r in rs if r['code']=='F01']
+        time.sleep(0.5*T)
+        jsa(pg,"await submitForm('F01')"); time.sleep(3*T); wait_sync(pg)
+        f01 = [r for r in records() if r['code']=='F01']
         rec("F01-徒弟提交", any('待师傅审批' in r['status'] for r in f01), f"{[r['status'] for r in f01]}")
         logout(pg)
     except Exception as e:
@@ -123,9 +140,9 @@ def t02_f01(pg):
         rec("F01-师傅看到记录", nm=="房航宇", f"name={nm}")
         if nm!="房航宇": logout(pg); return
         js(pg,"document.getElementById('f01-sign1').checked=true;if(typeof setF01Action==='function')setF01Action('approve');")
-        time.sleep(0.5)
-        jsa(pg,"await submitForm('F01')"); time.sleep(5)
-        rs = records(); f01=[r for r in rs if r['code']=='F01']
+        time.sleep(0.5*T)
+        jsa(pg,"await submitForm('F01')"); time.sleep(3*T); wait_sync(pg)
+        f01 = [r for r in records() if r['code']=='F01']
         rec("F01-师傅审批", any('待主管' in r['status'] for r in f01), f"{[r['status'] for r in f01]}")
         logout(pg)
     except Exception as e:
@@ -133,15 +150,15 @@ def t02_f01(pg):
     # 主管审批
     try:
         login(pg,"liuxia","123456")
-        js(pg,"openFormModal('F01')"); time.sleep(2)
+        js(pg,"openFormModal('F01')"); time.sleep(2*T)
         wm(pg,"modal-F01")
         js(pg,"document.getElementById('f01-sign3').checked=true;if(typeof setF01Action==='function')setF01Action('approve');")
-        time.sleep(0.5)
-        jsa(pg,"await submitForm('F01')"); time.sleep(5)
-        rs = records(); f01=[r for r in rs if r['code']=='F01']
+        time.sleep(0.5*T)
+        jsa(pg,"await submitForm('F01')"); time.sleep(3*T); wait_sync(pg)
+        f01 = [r for r in records() if r['code']=='F01']
         rec("F01-主管完成", any(r['status']=='已完成' for r in f01), f"{[r['status'] for r in f01]}")
-        t = db("SELECT COUNT(*) FROM trainees WHERE name='房航宇';"); rec("F01-创建学员",'1' in t)
-        s = db("SELECT COUNT(*) FROM sessions WHERE trainee_name='房航宇';"); rec("F01-创建session",'1' in s)
+        rec("F01-创建学员", db_count("trainees","name='房航宇'")>0)
+        rec("F01-创建session", db_count("sessions","trainee_name='房航宇'")>0)
         logout(pg)
     except Exception as e:
         rec("F01-主管完成",False,str(e)[:100]); logout(pg)
@@ -163,25 +180,24 @@ def t04_f04(pg):
     print("\n"+"="*60+"\nTEST 04: F04话术对练\n"+"="*60)
     try:
         login(pg,"fanghangyu","123456")
-        js(pg,"openFormModal('F04')"); time.sleep(2)
+        js(pg,"openFormModal('F04')"); time.sleep(2*T)
         rec("F04-打开", wm(pg,"modal-F04"))
-        js(pg,"document.getElementById('f04-trainee').value='房航宇';document.getElementById('f04-mentor').value='李建国';document.getElementById('f04-date').value='2026-06-22';document.getElementById('f04-scene').value='产品介绍';document.getElementById('f04-score').value='85';document.getElementById('f04-feedback').value='演练反馈内容';")
-        time.sleep(0.5)
-        jsa(pg,"await submitForm('F04')"); time.sleep(1)
-        jsa(pg,"await waitForSync(30000)"); time.sleep(2)
-        rs = records(); f04=[r for r in rs if r['code']=='F04']
+        js(pg,"document.getElementById('f04-trainee').value='房航宇';document.getElementById('f04-mentor').value='李建国';document.getElementById('f04-date').value='2026-06-22';document.getElementById('f04-scene').value='产品介绍';document.getElementById('f04-score').value='85';document.getElementById('f04-feedback').value='演练反馈内容详细记录产品介绍流程和话术要点';")
+        time.sleep(0.5*T)
+        jsa(pg,"await submitForm('F04')"); time.sleep(2*T); wait_sync(pg)
+        f04 = [r for r in records() if r['code']=='F04']
         rec("F04-徒弟提交", len(f04)>0, f"cnt={len(f04)} {[r['status'] for r in f04]}")
         logout(pg)
     except Exception as e:
         rec("F04-徒弟提交",False,str(e)[:150]); logout(pg)
     try:
         login(pg,"lijianguo","123456")
-        js(pg,"openFormModal('F04')"); time.sleep(2)
+        js(pg,"openFormModal('F04')"); time.sleep(2*T)
         has = js(pg,"return!!(window.currentEditingRecord)")
         rec("F04-师傅看到记录", has)
         if has:
-            jsa(pg,"await submitForm('F04')"); time.sleep(5)
-            rs = records(); f04=[r for r in rs if r['code']=='F04']
+            jsa(pg,"await submitForm('F04')"); time.sleep(3*T); wait_sync(pg)
+            f04 = [r for r in records() if r['code']=='F04']
             rec("F04-师傅审核", any(r['status'] in ['已审核','已完成'] for r in f04), f"{[r['status'] for r in f04]}")
         logout(pg)
     except Exception as e:
@@ -198,9 +214,8 @@ def t05_f06f07(pg):
             js(pg,f"openFormModal('{code}')"); time.sleep(2)
             ok = wm(pg,f"modal-{code}"); rec(f"{code}-打开",ok)
             if not ok: logout(pg); continue
-            js(pg,fields); time.sleep(0.5)
-            jsa(pg,f"await submitForm('{code}')"); time.sleep(1)
-            jsa(pg,"await waitForSync(30000)"); time.sleep(2)
+            js(pg,fields); time.sleep(0.5*T)
+            jsa(pg,f"await submitForm('{code}')"); time.sleep(2*T); wait_sync(pg)
             rs = records(); rc = [r for r in rs if r['code']==code]
             auto = any('已审核' in r['status'] or '已完成' in r['status'] for r in rc)
             rec(f"{code}-自动审核", auto, f"cnt={len(rc)} {[r['status'] for r in rc]}")
@@ -215,12 +230,11 @@ def t06_f08(pg):
         js(pg,"openFormModal('F08')"); time.sleep(2)
         rec("F08-打开", wm(pg,"modal-F08"))
         js(pg,"document.getElementById('f08-trainee').value='房航宇';document.getElementById('f08-mentor').value='李建国';['18','17','19','13','12','9'].forEach((v,i)=>document.getElementById('f08-s'+(i+1)).value=v);if(typeof calcF08Score==='function')calcF08Score();")
-        time.sleep(1)
+        time.sleep(1*T)
         t = js(pg,"return document.getElementById('f08-total')?.textContent||''")
         rec("F08-计算", t=="88", f"total={t}")
-        jsa(pg,"await submitForm('F08')"); time.sleep(1)
-        jsa(pg,"await waitForSync(30000)"); time.sleep(2)
-        rs = records(); rec("F08-提交", any(r['code']=='F08' for r in rs))
+        jsa(pg,"await submitForm('F08')"); time.sleep(2*T); wait_sync(pg)
+        rec("F08-提交", db_count("records","code='F08'")>0)
         logout(pg)
     except Exception as e:
         rec("F08",False,str(e)[:100]); logout(pg)
@@ -232,12 +246,11 @@ def t07_f09f10(pg):
         js(pg,"openFormModal('F09')"); time.sleep(2)
         rec("F09-打开", wm(pg,"modal-F09"))
         js(pg,"document.getElementById('f09-trainee').value='房航宇';document.getElementById('f09-mentor').value='李建国';document.getElementById('f09-date').value='2026-06-22';for(let i=1;i<=10;i++)document.getElementById('f09-s'+i).value='3';if(typeof calcF09Score==='function')calcF09Score();")
-        time.sleep(1)
+        time.sleep(1*T)
         t = js(pg,"return document.getElementById('f09-total')?.textContent||''")
         rec("F09-计算", t=="30", f"total={t}")
-        jsa(pg,"await submitForm('F09')"); time.sleep(1)
-        jsa(pg,"await waitForSync(30000)"); time.sleep(2)
-        rs = records(); f09=[r for r in rs if r['code']=='F09']
+        jsa(pg,"await submitForm('F09')"); time.sleep(2*T); wait_sync(pg)
+        f09 = [r for r in records() if r['code']=='F09']
         rec("F09-提交", len(f09)>0, f"{[r['status'] for r in f09]}")
         logout(pg)
     except Exception as e:
@@ -247,12 +260,11 @@ def t07_f09f10(pg):
         js(pg,"openFormModal('F10')"); time.sleep(2)
         rec("F10-打开", wm(pg,"modal-F10"))
         js(pg,"document.getElementById('f10-supervisor').value='刘霞';document.getElementById('f10-mentor').value='李建国';document.getElementById('f10-date').value='2026-06-22';['18','13','14','9','9','8','18'].forEach((v,i)=>document.getElementById('f10-s'+(i+1)).value=v);if(typeof calcF10Score==='function')calcF10Score();")
-        time.sleep(1)
+        time.sleep(1*T)
         t = js(pg,"return document.getElementById('f10-total')?.textContent||''")
         rec("F10-计算", t=="89", f"total={t}")
-        jsa(pg,"await submitForm('F10')"); time.sleep(1)
-        jsa(pg,"await waitForSync(30000)"); time.sleep(2)
-        rs = records(); f10=[r for r in rs if r['code']=='F10']
+        jsa(pg,"await submitForm('F10')"); time.sleep(2*T); wait_sync(pg)
+        f10 = [r for r in records() if r['code']=='F10']
         rec("F10-提交", len(f10)>0, f"{[r['status'] for r in f10]}")
         logout(pg)
     except Exception as e:
@@ -265,12 +277,11 @@ def t08_f12(pg):
         js(pg,"openFormModal('F12')"); time.sleep(2)
         rec("F12-打开", wm(pg,"modal-F12"))
         js(pg,"document.getElementById('f12-mentor').value='李建国';document.getElementById('f12-month').value='2026-06';document.getElementById('f12-p1').value='2';document.getElementById('f12-p2').value='3';document.getElementById('f12-p3').value='1';document.getElementById('f12-r1').value='1';document.getElementById('f12-r2').value='0';document.getElementById('f12-deduct').value='0';if(typeof calcF12==='function')calcF12();")
-        time.sleep(1)
+        time.sleep(1*T)
         t = js(pg,"return document.getElementById('f12-total')?.textContent||''")
         rec("F12-计算", t!="" and t!="¥0", f"total={t}")
-        jsa(pg,"await submitForm('F12')"); time.sleep(1)
-        jsa(pg,"await waitForSync(30000)"); time.sleep(2)
-        rs = records(); rec("F12-提交", any(r['code']=='F12' for r in rs))
+        jsa(pg,"await submitForm('F12')"); time.sleep(2*T); wait_sync(pg)
+        rec("F12-提交", db_count("records","code='F12'")>0)
         logout(pg)
     except Exception as e:
         rec("F12",False,str(e)[:100]); logout(pg)
@@ -281,11 +292,10 @@ def t09_admin(pg):
         login(pg,"admin","123456")
         # 等待navTo函数可用
         for _ in range(10):
-            r = js(pg,"return typeof navTo")
-            if r == 'function': break
-            time.sleep(1)
+            if js(pg,"return typeof navTo")=='function': break
+            time.sleep(1*T)
         for v,l in [("dashboard","看板"),("users","用户"),("trainees","带教"),("form-list","表单"),("progress","进度"),("settings","设置")]:
-            js(pg,f"navTo('{v}')"); time.sleep(1)
+            js(pg,f"navTo('{v}')"); time.sleep(1*T)
             ok = js(pg,f"return!document.getElementById('view-{v}')?.classList.contains('hidden')")
             rec(f"导航-{l}",ok)
         logout(pg)
