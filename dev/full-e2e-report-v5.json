@@ -1,0 +1,386 @@
+{
+  "ts": "2026-06-24 03:13:00",
+  "v": "v5",
+  "total": 75,
+  "passed": 75,
+  "failed": 0,
+  "pct": 100,
+  "results": [
+    {
+      "name": "登录-管理员(admin)",
+      "passed": true,
+      "detail": "name=系统管理员 role=admin"
+    },
+    {
+      "name": "登录-徒弟(fanghangyu)",
+      "passed": true,
+      "detail": "name=房航宇 role=trainee"
+    },
+    {
+      "name": "登录-师傅(lijianguo)",
+      "passed": true,
+      "detail": "name=李建国 role=master"
+    },
+    {
+      "name": "登录-主管(liuxia)",
+      "passed": true,
+      "detail": "name=刘霞 role=manager"
+    },
+    {
+      "name": "登录-专员(xiaoli)",
+      "passed": true,
+      "detail": "name=小李 role=trainer"
+    },
+    {
+      "name": "登录-候选人(sunli)",
+      "passed": true,
+      "detail": "name=孙丽 role=candidate"
+    },
+    {
+      "name": "F01-打开",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F01-徒弟提交",
+      "passed": true,
+      "detail": "['待师傅审批']"
+    },
+    {
+      "name": "F01-师傅看到记录",
+      "passed": true,
+      "detail": "name=房航宇"
+    },
+    {
+      "name": "F01-师傅审批",
+      "passed": true,
+      "detail": "['待主管审批']"
+    },
+    {
+      "name": "F01-主管完成",
+      "passed": true,
+      "detail": "['已完成']"
+    },
+    {
+      "name": "F01-创建学员",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F01-创建session",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "解锁链-总计",
+      "passed": true,
+      "detail": "count=9"
+    },
+    {
+      "name": "解锁-F02",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "解锁-F03",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "解锁-F04",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "解锁-F05",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "解锁-F06",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "解锁-F07",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "解锁-F08",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "解锁-F09",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "解锁-F10",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F02-找到记录",
+      "passed": true,
+      "detail": "id=r_f02_test_1782241730"
+    },
+    {
+      "name": "F02-师傅评分→徒弟自评",
+      "passed": true,
+      "detail": "['待徒弟自评']"
+    },
+    {
+      "name": "F02-徒弟看到评分表",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F02-徒弟自评→主管评分",
+      "passed": true,
+      "detail": "['待主管评分']"
+    },
+    {
+      "name": "F02-主管评分→专员汇总",
+      "passed": true,
+      "detail": "['待专员汇总']"
+    },
+    {
+      "name": "F02-专员汇总→完成",
+      "passed": true,
+      "detail": "['已完成']"
+    },
+    {
+      "name": "F04-打开",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F04-徒弟提交",
+      "passed": true,
+      "detail": "cnt=1 ['待师傅审批']"
+    },
+    {
+      "name": "F04-师傅看到记录",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F04-师傅审核",
+      "passed": true,
+      "detail": "['已完成']"
+    },
+    {
+      "name": "F06-打开",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F06-自动审核",
+      "passed": true,
+      "detail": "cnt=1 ['已审核']"
+    },
+    {
+      "name": "F07-打开",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F07-自动审核",
+      "passed": true,
+      "detail": "cnt=1 ['已审核']"
+    },
+    {
+      "name": "F08-打开",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F08-计算",
+      "passed": true,
+      "detail": "total=88"
+    },
+    {
+      "name": "F08-提交",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F09-打开",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F09-计算",
+      "passed": true,
+      "detail": "total=30"
+    },
+    {
+      "name": "F09-提交",
+      "passed": true,
+      "detail": "['待师傅评分']"
+    },
+    {
+      "name": "F10-打开",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F10-计算",
+      "passed": true,
+      "detail": "total=89"
+    },
+    {
+      "name": "F10-提交",
+      "passed": true,
+      "detail": "['待师傅评分']"
+    },
+    {
+      "name": "F12-打开",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F12-计算",
+      "passed": true,
+      "detail": "total=¥250"
+    },
+    {
+      "name": "F12-提交",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "导航-看板",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "导航-用户",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "导航-带教",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "导航-表单",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "导航-进度",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "导航-设置",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "权限-徒弟禁入用户管理",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "权限-候选人仅F11",
+      "passed": true,
+      "detail": "forms=['F11']"
+    },
+    {
+      "name": "API-PUT权限拦截",
+      "passed": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "API-数据隔离",
+      "passed": true,
+      "detail": "records=0"
+    },
+    {
+      "name": "records总数",
+      "passed": true,
+      "detail": "共9"
+    },
+    {
+      "name": "持久-F01",
+      "passed": true,
+      "detail": "cnt=1"
+    },
+    {
+      "name": "持久-F02",
+      "passed": true,
+      "detail": "cnt=1"
+    },
+    {
+      "name": "持久-F04",
+      "passed": true,
+      "detail": "cnt=1"
+    },
+    {
+      "name": "持久-F06",
+      "passed": true,
+      "detail": "cnt=1"
+    },
+    {
+      "name": "持久-F07",
+      "passed": true,
+      "detail": "cnt=1"
+    },
+    {
+      "name": "持久-F08",
+      "passed": true,
+      "detail": "cnt=1"
+    },
+    {
+      "name": "持久-F09",
+      "passed": true,
+      "detail": "cnt=1"
+    },
+    {
+      "name": "持久-F10",
+      "passed": true,
+      "detail": "cnt=1"
+    },
+    {
+      "name": "持久-F12",
+      "passed": true,
+      "detail": "cnt=1"
+    },
+    {
+      "name": "trainees表",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "sessions表",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "可见-徒弟",
+      "passed": true,
+      "detail": "缺=无"
+    },
+    {
+      "name": "可见-师傅",
+      "passed": true,
+      "detail": "缺=无"
+    },
+    {
+      "name": "可见-主管",
+      "passed": true,
+      "detail": "缺=无"
+    },
+    {
+      "name": "可见-专员",
+      "passed": true,
+      "detail": "缺=无"
+    }
+  ],
+  "issues": []
+}

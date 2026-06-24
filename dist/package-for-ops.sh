@@ -4,7 +4,7 @@
 
 set -e
 
-VERSION="2.3.3"
+VERSION="2.6.0"
 PACKAGE_NAME="daijiao-admin-v${VERSION}"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 OUTPUT_DIR="/tmp/${PACKAGE_NAME}_${TIMESTAMP}"
@@ -29,7 +29,8 @@ cp schema.sql "$OUTPUT_DIR/" 2>/dev/null || true
 # 复制API测试脚本
 echo "  复制API测试脚本..."
 mkdir -p "$OUTPUT_DIR/dev"
-cp dev/api-test.py "$OUTPUT_DIR/dev/"
+cp dev/api-test-v2.py "$OUTPUT_DIR/dev/"
+cp dev/full-e2e-test-v6.py "$OUTPUT_DIR/dev/" 2>/dev/null || true
 
 # 复制文档
 echo "  复制文档..."
@@ -86,7 +87,7 @@ chmod +x "$OUTPUT_DIR/healthcheck.sh"
 # 创建README
 echo "  创建README..."
 cat > "$OUTPUT_DIR/README.md" << 'READMEEOF'
-# 传发金融·标准带教管理系统 v2.3.3
+# 传发金融·标准带教管理系统 v2.6.0
 
 ## 快速开始
 
@@ -123,8 +124,8 @@ cat > "$OUTPUT_DIR/README.md" << 'READMEEOF'
 ## 部署后验证
 
 ```bash
-# API层测试（45项，无需浏览器）
-cd dev ## 详细文档## 详细文档 python3 api-test.py
+# API层测试（96项，无需浏览器）
+cd dev ## 详细文档## 详细文档 python3 api-test-v2.py
 ```
 
 ## 详细文档

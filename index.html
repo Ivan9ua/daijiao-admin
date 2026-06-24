@@ -65,8 +65,7 @@ setTimeout(_applyTwConfig, 100);
   * { box-sizing: border-box; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', Roboto, sans-serif;
-    background: linear-gradient(135deg, #f0f4f8 0%, #e8edf5 50%, #f0f4f8 100%);
-    background-attachment: fixed;
+    background: #ffffff;
     color: var(--text-primary);
     line-height: 1.65;
     -webkit-font-smoothing: antialiased;
@@ -151,21 +150,21 @@ setTimeout(_applyTwConfig, 100);
 
   /* ===== 卡片 ===== */
   .card {
-    background: rgba(255,255,255,0.85); backdrop-filter: blur(12px);
+    background: #ffffff;
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-sm); padding: 22px;
     transition: box-shadow var(--transition-smooth), transform var(--transition-smooth);
-    border: 1px solid rgba(255,255,255,0.6);
+    border: 1px solid #e5e7eb;
   }
   .card:hover { box-shadow: var(--shadow-lg); transform: translateY(-3px); }
 
   /* 统计卡片（带渐变装饰） */
   .stat-card {
-    background: rgba(255,255,255,0.92); backdrop-filter: blur(12px);
+    background: #ffffff;
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-sm); padding: 22px;
     transition: all var(--transition-smooth);
-    border: 1px solid rgba(255,255,255,0.6);
+    border: 1px solid #e5e7eb;
     position: relative; overflow: hidden;
   }
   .stat-card::before {
@@ -1778,11 +1777,11 @@ setTimeout(_applyTwConfig, 100);
         <input id="t-team" class="form-input" placeholder="如：新星队列" />
       </div>
       <div class="col-span-2 md:col-span-1">
-        <label class="form-label">带教师傅</label>
+        <label class="form-label">带教师傅姓名</label>
         <input id="t-mentor" class="form-input" placeholder="师傅姓名" />
       </div>
       <div class="col-span-2 md:col-span-1">
-        <label class="form-label">业务主管</label>
+        <label class="form-label">业务主管 *</label>
         <input id="t-supervisor" class="form-input" placeholder="主管姓名" />
       </div>
       <div class="col-span-2 md:col-span-1">
@@ -2002,7 +2001,7 @@ setTimeout(_applyTwConfig, 100);
           <option>初级</option><option>中级</option><option>高级</option><option>金牌</option>
         </select>
       </div>
-      <div class="col-span-2"><label class="form-label">业务主管</label><input id="f01-supervisor" class="form-input" /></div>
+      <div class="col-span-2"><label class="form-label">业务主管 *</label><input id="f01-supervisor" class="form-input" /></div>
       <!-- 组织架构归属 -->
       <div class="col-span-2 mt-2 pt-3 border-t border-gray-200">
       </div>
@@ -2070,7 +2069,7 @@ setTimeout(_applyTwConfig, 100);
       </div>
       <div><label class="form-label">新员工姓名</label><input id="f02-name" class="form-input" oninput="onF02NameChange()" /></div>
       <div><label class="form-label">入职时间</label><input id="f02-joindate" type="date" class="form-input" /></div>
-      <div><label class="form-label">带教师傅</label><input id="f02-mentor" class="form-input" /></div>
+      <div><label class="form-label">带教师傅姓名 *</label><input id="f02-mentor" class="form-input" /></div>
     </div>
     <!-- 四周评分表格 -->
     <div class="overflow-x-auto mb-4">
@@ -2378,7 +2377,7 @@ setTimeout(_applyTwConfig, 100);
     <!-- 循环进度提示区 -->
     <div id="f04-cycle-hint"></div>
     <div class="grid grid-cols-2 gap-4">
-      <div><label class="form-label">演练学员</label><input id="f04-trainee" class="form-input" /></div>
+      <div><label class="form-label">演练学员姓名</label><input id="f04-trainee" class="form-input" /></div>
       <div><label class="form-label">师傅姓名</label><input id="f04-mentor" class="form-input" /></div>
       <div><label class="form-label">演练日期</label><input id="f04-date" type="date" class="form-input" /></div>
       <div><label class="form-label">演练轮次</label><input id="f04-round" type="number" min="1" class="form-input" placeholder="第几轮" /></div>
@@ -2492,13 +2491,13 @@ setTimeout(_applyTwConfig, 100);
 
     <!-- 二、本周新员工进步记录 -->
     <div class="mb-4">
-      <label class="form-label">二、本周新员工进步记录（至少1条，须具体到话术章节/行为）</label>
+      <label class="form-label">二、本周新员工进步记录 *（至少10字，须具体到话术章节/行为）</label>
       <textarea id="f05-progress" class="form-input w-full" rows="3"></textarea>
     </div>
 
     <!-- 三、本周新员工待改进 -->
     <div class="mb-4">
-      <label class="form-label">三、本周新员工待改进（至少1条，须给出具体下周改进计划）</label>
+      <label class="form-label">三、本周新员工待改进 *（至少10字，须给出具体下周改进计划）</label>
       <textarea id="f05-improvement" class="form-input w-full" rows="3"></textarea>
     </div>
 
@@ -2602,8 +2601,8 @@ setTimeout(_applyTwConfig, 100);
       <button onclick="closeModal('modal-F08')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-3 gap-3 mb-4">
-      <div><label class="form-label">被评学员</label><input id="f08-trainee" class="form-input" /></div>
-      <div><label class="form-label">评分师傅</label><input id="f08-mentor" class="form-input" /></div>
+      <div><label class="form-label">被评学员姓名</label><input id="f08-trainee" class="form-input" /></div>
+      <div><label class="form-label">评分师傅姓名</label><input id="f08-mentor" class="form-input" /></div>
       <div><label class="form-label">考核日期</label><input id="f08-date" type="date" class="form-input" /></div>
     </div>
     <!-- 组织架构归属 -->
@@ -2645,7 +2644,7 @@ setTimeout(_applyTwConfig, 100);
     </div>
     <div class="grid grid-cols-3 gap-3 mb-4">
       <div><label class="form-label">徒弟姓名</label><input id="f09-trainee" class="form-input" /></div>
-      <div><label class="form-label">评价师傅</label><input id="f09-mentor" class="form-input" /></div>
+      <div><label class="form-label">评价师傅姓名</label><input id="f09-mentor" class="form-input" /></div>
       <div><label class="form-label">填写日期</label><input id="f09-date" type="date" class="form-input" /></div>
     </div>
     <!-- 组织架构归属 -->
@@ -2691,7 +2690,7 @@ setTimeout(_applyTwConfig, 100);
     </div>
     <div class="grid grid-cols-3 gap-3 mb-4">
       <div><label class="form-label">主管姓名</label><input id="f10-supervisor" class="form-input" /></div>
-      <div><label class="form-label">被评师傅</label><input id="f10-mentor" class="form-input" /></div>
+      <div><label class="form-label">被评师傅姓名</label><input id="f10-mentor" class="form-input" /></div>
       <div><label class="form-label">评价日期</label><input id="f10-date" type="date" class="form-input" /></div>
     </div>
     <!-- 组织架构归属 -->
@@ -2739,7 +2738,7 @@ setTimeout(_applyTwConfig, 100);
       <div><label class="form-label">带教月数</label><input id="f11-months" type="number" min="0" class="form-input" placeholder="已带教月数" /></div>
       <div><label class="form-label">带徒数量</label><input id="f11-count" type="number" min="0" class="form-input" /></div>
       <div>
-        <label class="form-label">申请等级</label>
+        <label class="form-label">申请等级 *</label>
         <select id="f11-level" class="form-input">
           <option value="">请选择</option>
           <option>初级师傅</option><option>中级师傅</option><option>高级师傅</option><option>金牌师傅</option>
@@ -2778,7 +2777,7 @@ setTimeout(_applyTwConfig, 100);
     </div>
     <div class="grid grid-cols-2 gap-4 mb-4">
       <div><label class="form-label">学员姓名</label><input id="f13-trainee" class="form-input" /></div>
-      <div><label class="form-label">带教师傅</label><input id="f13-mentor" class="form-input" /></div>
+      <div><label class="form-label">带教师傅姓名</label><input id="f13-mentor" class="form-input" /></div>
       <div><label class="form-label">入职日期</label><input id="f13-joindate" type="date" class="form-input" /></div>
       <div><label class="form-label">报告日期</label><input id="f13-date" type="date" class="form-input" /></div>
     </div>
@@ -2786,7 +2785,7 @@ setTimeout(_applyTwConfig, 100);
     <div class="mb-3"><label class="form-label">核心能力提升对比</label><textarea id="f13-compare" class="form-input" rows="3"></textarea></div>
     <div id="f13-ref" class="mb-3" style="font-size:13px;color:#1d4ed8;padding:6px 10px;background:#eff6ff;border-radius:6px;"></div>
     <div class="mb-4">
-      <label class="form-label">出师综合评定</label>
+      <label class="form-label">出师综合评定 *</label>
       <select id="f13-result" class="form-input">
         <option value="">请选择</option>
         <option>优秀出师</option><option>合格出师</option><option>延期考察</option><option>终止带教</option>
@@ -3149,12 +3148,12 @@ async function _doSyncToApi(DB) {
             submit_time: rec.submitTime || new Date().toISOString(),
           });
           const _headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token };
-          if (prev) {
-            // 已存在的记录：优先 PUT（确保 data JSON 完整更新）
-            await fetch(API_BASE + '/api/records/' + rec.id, { method: 'PUT', headers: _headers, body: _body });
-          } else {
-            // 新记录：POST 创建
-            await fetch(API_BASE + '/api/records', { method: 'POST', headers: _headers, body: _body });
+          const _resp = prev
+            ? await fetch(API_BASE + '/api/records/' + rec.id, { method: 'PUT', headers: _headers, body: _body })
+            : await fetch(API_BASE + '/api/records', { method: 'POST', headers: _headers, body: _body });
+          // POST 成功后立即更新同步基准，防止下次循环重复 POST
+          if (!prev && _resp.ok) {
+            _lastSyncedRecords.push(JSON.parse(JSON.stringify(rec)));
           }
         } catch (e) {
           console.warn('[syncIncremental] 记录同步失败:', rec.id, e.message);
@@ -3393,7 +3392,6 @@ const FORM_CYCLE_CONFIG = {
   'F11': { type: 'milestone', label: '师傅资格认证', total: 1 },
   'F12': { type: 'milestone', label: '带教激励核算', total: 1 },
   'F13': { type: 'milestone', label: '60天对标报告', total: 1 },
-  'F13B':{ type: 'milestone', label: '60天话术对标', total: 1 },
   'F14': { type: 'milestone', label: '汇总台账', total: 1 },
   // 特殊：F06 新人周心得（每周提交一次，共4次，视为循环）
   'F06': { type: 'cycle', label: '新人周心得', total: 4, unit: '次', desc: '每周提交工作心得' },
@@ -4905,9 +4903,7 @@ async function syncNow() {
     hideSyncProgress();
     toast('数据同步完成', 'success');
     // 刷新当前视图
-    const currentView = document.getElementById('page-title')?.textContent || '数据看板';
-    const viewMap = { '数据看板': 'dashboard', '用户管理': 'users', '带教对象管理': 'trainees', '表单中心': 'form-list', '进度追踪': 'progress', '系统设置': 'settings' };
-    const viewId = viewMap[currentView] || 'dashboard';
+    const viewId = localStorage.getItem('zf_current_view') || 'dashboard';
     if (typeof navTo === 'function') navTo(viewId);
   } catch (e) {
     hideSyncProgress();
@@ -4925,9 +4921,8 @@ function getCanReview() {
 function canReviewCode(code) {
   // 基础权限检查
   if(getCanReview().includes(code)) return true;
-  // 工作流步骤检查：当前用户角色是否处于该表单的某个待审批步骤
-  if(currentUser?.role === 'master' && code === 'F01') return true;
-  if(currentUser?.role === 'manager' && code === 'F01') return true;
+  // 工作流步骤检查：F01 需要具体记录才能判断，此处仅做基础角色检查
+  // 实际审批权限由 canUserApproveStep 在记录级别精确校验
   return false;
 }
 
@@ -5114,8 +5109,8 @@ function checkAndAutoGraduate(traineeName, sessionId) {
       id: 'r' + Date.now() + '_f13',
       traineeId: trainee.id,
       traineeName: traineeName,
-      code: 'F13B',
-      name: '60天话术对标报告',
+      code: 'F13',
+      name: '60天话术对标报告（出师自动生成）',
       submitTime: '',
       status: '未提交',
       dueDate: fmtDate(d60),
@@ -5419,11 +5414,11 @@ const ROLE_CONFIG = {
 const _isLocalDev = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 const DEMO_USERS = _isLocalDev ? {
   admin:     { username: 'admin',       password: '123456', displayName: '管理员' },
-  trainee:   { username: 'zhangxiao',   password: '123456', displayName: '张小明' },
+  trainee:   { username: 'fanghangyu',   password: '123456', displayName: '房航宇' },
   master:    { username: 'lijianguo',   password: '123456', displayName: '李建国' },
   manager:   { username: 'liuxia',     password: '123456', displayName: '刘霞' },
   trainer:   { username: 'xiaoli',     password: '123456', displayName: '小李' },
-  candidate: { username: 'wanglei',    password: '123456', displayName: '王磊' },
+  candidate: { username: 'sunli',    password: '123456', displayName: '孙丽' },
 } : {};
 
 // 当前登录用户信息
@@ -6674,7 +6669,6 @@ function getProgFilteredSessions(sessions) {
   const myCenter = currentUser?.orgCenter || '';
   const myDept1 = currentUser?.orgDept1 || '';
   if (scope === "center") {
-    const myCenter = currentUser?.orgCenter || "";
     return sessions.filter(s => {
       const t = findTraineeByName(s.traineeName);
       if (!t) return !myCenter;
@@ -6814,6 +6808,9 @@ function populateFlOrgSelects() {
 
   if (scope === "center" && myCenter) {
     // 培训专员：锁定分中心筛选
+    centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+    centerSel.disabled = true;
+    centerSel.style.opacity = '0.6';
     return;
   }
   if (scope === 'department' && myCenter) {
@@ -8252,7 +8249,7 @@ function getWorkflowConfig(code) {
 
 function getWorkflowStep(code, stepId) {
   const wf = getWorkflowConfig(code);
-  if (!wf) return null;
+  if (!wf || !wf.steps) return null;
   return wf.steps.find(s => s.id === stepId) || null;
 }
 
@@ -9021,7 +9018,7 @@ function exportBackup() {
   DB = loadData();
   const backup = {
     exportTime: new Date().toISOString(),
-    version: 'v1.2.1',
+    version: DATA_VERSION || 'v2.0.0',
     users:    DB.users,
     trainees: DB.trainees,
     records:  DB.records,
@@ -9053,6 +9050,11 @@ function importBackup(file) {
         localStorage.setItem('zf_trainees', JSON.stringify(data.trainees));
         localStorage.setItem('zf_records',  JSON.stringify(data.records));
         if(data.sessions) localStorage.setItem('zf_sessions', JSON.stringify(data.sessions));
+        // 同步到 API（如果可用）
+        if(window.apiAdapter && window.apiAdapter.isAvailable) {
+          const importedDB = loadData();
+          window.apiAdapter.saveDB(importedDB).catch(e => console.warn('[import] API同步失败:', e));
+        }
         toast('备份导入成功，正在刷新...');
         setTimeout(() => location.reload(), 1000);
       }
@@ -10010,7 +10012,8 @@ function validateForm(code) {
     if(step==='new') {
       if(!_req('f01-name','请填写新员工姓名')) return false;
       if(!_req('f01-mentor','请填写带教师傅姓名')) return false;
-      // 徒弟提交时只需自己的签字确认
+      if(!_reqDate('f01-start','请选择带教开始日期')) return false;
+      if(!_req('f01-supervisor','请填写业务主管姓名')) return false;
       if(!document.getElementById('f01-sign2')?.checked) { toast('请勾选新员工已确认协议内容','error'); return false; }
     }
     if(step==='mentor'||step==='manager') {
@@ -10019,7 +10022,10 @@ function validateForm(code) {
       if(action==='reject'&&!comment) { toast('驳回时必须填写审批意见','error'); return false; }
     }
   }
-  if(code==='F02') { if(!_req('f02-name','请填写新员工姓名')) return false; }
+  if(code==='F02') {
+    if(!_req('f02-name','请填写新员工姓名')) return false;
+    if(!_req('f02-mentor','请填写带教师傅姓名')) return false;
+  }
   if(code==='F03') {
     if(!_req('f03-trainee','请填写新员工姓名')) return false;
     if(!_req('f03-mentor','请填写师傅姓名')) return false;
@@ -10027,7 +10033,9 @@ function validateForm(code) {
     if(!document.querySelectorAll('.f03-stage:checked').length) { toast('请至少选择一个带教阶段','error'); return false; }
     for(let d=1;d<=3;d++) { if(!document.querySelector(`input[name="f03-d${d}-1"]:checked,input[name="f03-d${d}-2"]:checked,input[name="f03-d${d}-3"]:checked,input[name="f03-d${d}-4"]:checked`)) { toast(`❌ 请完成维度${d}的评分`,'error'); return false; } }
     if(!_req('f03-comment1','请填写本次进步')) return false;
+    if(!_minLen('f03-comment1',5,'本次进步描述不少于5字')) return false;
     if(!_req('f03-comment2','请填写待改进')) return false;
+    if(!_minLen('f03-comment2',5,'待改进描述不少于5字')) return false;
   }
   if(code==='F04') {
     if(!_req('f04-trainee','请填写演练学员姓名')) return false;
@@ -10035,30 +10043,66 @@ function validateForm(code) {
     if(!_reqDate('f04-date','请选择演练日期')) return false;
     if(!_range('f04-score',0,100,'评分须在0-100之间')) return false;
     if(!_req('f04-scene','请填写演练场景')) return false;
+    if(!_minLen('f04-scene',2,'演练场景不少于2字')) return false;
+    if(!_minLen('f04-feedback',10,'演练反馈不少于10字')) return false;
   }
   if(code==='F05') {
     if(!_req('f05-mentor','请填写师傅姓名')) return false;
     if(!_req('f05-trainee','请填写新员工姓名')) return false;
+    if(!_reqDate('f05-date','请选择填写日期')) return false;
     if(!_reqRadio('input[name="f05-week"]','请选择带教周次')) return false;
+    if(!_minLen('f05-progress',10,'进步记录不少于10字')) return false;
+    if(!_minLen('f05-improvement',10,'待改进记录不少于10字')) return false;
   }
   if(code==='F06') {
-    if(!_req('f06-name','请填写新人姓名')) return false;
+    if(!_req('f06-name','请填写新员工姓名')) return false;
+    if(!_reqDate('f06-date','请选择填写日期')) return false;
     for(const id of ['f06-gain','f06-trouble','f06-goal']) { if(!_minLen(id,10,'每项内容须具体描述（不少于10字）')) return false; }
   }
   if(code==='F07') {
+    if(!_req('f07-name','请填写新员工姓名')) return false;
+    if(!_req('f07-audio','请填写录音编号/来源')) return false;
+    if(!_reqDate('f07-date','请选择填写日期')) return false;
     let total=0; ['f07-good','f07-improve','f07-practice'].forEach(id => { total+=(document.getElementById(id)?.value||'').replace(/\s/g,'').length; });
     if(total<100) { toast(`❌ 录音学习心得总字数需≥100字（当前 ${total} 字）`,'error'); return false; }
   }
-  if(code==='F08') { if(!_req('f08-trainee','请填写被评测人姓名')) return false; const m={1:20,2:20,3:20,4:15,5:15,6:10}; for(let i=1;i<=6;i++){ if(!_range('f08-s'+i,0,m[i],`话术评分卡第${i}维度须在0-${m[i]}之间`)) return false; } }
-  if(code==='F09') { if(!_req('f09-trainee','请填写徒弟姓名')) return false; if(!_req('f09-mentor','请填写师傅姓名')) return false; for(let i=1;i<=10;i++){ if(!_range('f09-s'+i,0,10,`徒弟评师傅第${i}维度须在0-10之间`)) return false; } }
-  if(code==='F10') { const m={1:20,2:15,3:15,4:10,5:10,6:10,7:20}; for(let i=1;i<=7;i++){ if(!_range('f10-s'+i,0,m[i],`主管评师傅第${i}维度须在0-${m[i]}之间`)) return false; } }
+  if(code==='F08') {
+    if(!_req('f08-trainee','请填写被评测人姓名')) return false;
+    if(!_req('f08-mentor','请填写评分师傅姓名')) return false;
+    if(!_reqDate('f08-date','请选择考核日期')) return false;
+    const m={1:20,2:20,3:20,4:15,5:15,6:10};
+    for(let i=1;i<=6;i++){ if(!_range('f08-s'+i,0,m[i],`话术评分卡第${i}维度须在0-${m[i]}之间`)) return false; }
+  }
+  if(code==='F09') {
+    if(!_req('f09-trainee','请填写徒弟姓名')) return false;
+    if(!_req('f09-mentor','请填写评价师傅姓名')) return false;
+    if(!_reqDate('f09-date','请选择填写日期')) return false;
+    for(let i=1;i<=10;i++){ if(!_range('f09-s'+i,0,10,`徒弟评师傅第${i}维度须在0-10之间`)) return false; }
+  }
+  if(code==='F10') {
+    if(!_req('f10-supervisor','请填写主管姓名')) return false;
+    if(!_req('f10-mentor','请填写被评师傅姓名')) return false;
+    if(!_reqDate('f10-date','请选择评价日期')) return false;
+    const m={1:20,2:15,3:15,4:10,5:10,6:10,7:20};
+    for(let i=1;i<=7;i++){ if(!_range('f10-s'+i,0,m[i],`主管评师傅第${i}维度须在0-${m[i]}之间`)) return false; }
+  }
   if(code==='F11') {
     if(!_req('f11-mentor','请填写申请师傅姓名')) return false;
+    if(!_req('f11-level','请选择申请等级')) return false;
+    if(!_reqDate('f11-date','请选择申请日期')) return false;
     if(!_range('f11-months',1,999,'请填写带教月数（≥1）')) return false;
     if(!_range('f11-count',1,999,'请填写带徒数量（≥1）')) return false;
+    if(!_minLen('f11-self',10,'自我评述不少于10字')) return false;
   }
   if(code==='F12') { if(!_req('f12-mentor','请填写核算人')) return false; if(!_reqDate('f12-month','请选择核算月份')) return false; }
-  if(code==='F13') { if(!_req('f13-trainee','请填写学员姓名')) return false; if(!_req('f13-mentor','请填写带教师傅')) return false; }
+  if(code==='F13') {
+    if(!_req('f13-trainee','请填写学员姓名')) return false;
+    if(!_req('f13-mentor','请填写带教师傅姓名')) return false;
+    if(!_reqDate('f13-date','请选择报告日期')) return false;
+    if(!_minLen('f13-perf',10,'业绩完成情况不少于10字')) return false;
+    if(!_minLen('f13-compare',10,'能力提升对比不少于10字')) return false;
+    if(!_req('f13-result','请选择出师综合评定')) return false;
+  }
   if(code==='F14') { if(!_req('f14-period','请填写汇总周期')) return false; if(!_req('f14-author','请填写汇总人')) return false; }
   return true;
 }
@@ -10503,7 +10547,7 @@ async function submitForm(code) {
     // 工作流引擎字段
     wfStep: (() => {
       const wf = getWorkflowConfig(code);
-      return wf ? (wf.steps[0]?.id || '') : '';
+      return wf?.steps ? (wf.steps[0]?.id || '') : '';
     })(),
     // F01审批流程字段（向后兼容）
     ...(code === 'F01' && {
@@ -11904,12 +11948,15 @@ function openModal(id) {
 }
 function closeModal(id) {
   const el = document.getElementById(id);
-  if(el) {
-    el.classList.add('hidden');
-    el.setAttribute('aria-hidden', 'true');
-    if(_activeModal === el) _activeModal = null;
-    document.body.style.overflow = '';
+  if(!el) return;
+  // 检查未保存的修改（跳过审核确认弹窗和只读查看弹窗）
+  if(!id.startsWith('modal-review') && !id.startsWith('modal-view') && hasModalChanges(el)) {
+    if(!confirm('当前有未保存的修改，确定关闭吗？')) return;
   }
+  el.classList.add('hidden');
+  el.setAttribute('aria-hidden', 'true');
+  if(_activeModal === el) _activeModal = null;
+  document.body.style.overflow = '';
 }
 
 // 焦点陷阱：Tab 键在模态框内循环
@@ -12005,7 +12052,7 @@ function toast(msg, type='success') {
   const s = styles[type]||styles.success;
   inner.style.background = s.bg;
   icon.innerHTML = s.icon;
-  msgEl.innerHTML = window.emojiToSvg ? window.emojiToSvg(msg) : msg;
+  msgEl.textContent = msg;
   
   // 入场动画
   el.style.opacity = '0';

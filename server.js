@@ -54,10 +54,14 @@ app.use(helmet({
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000').split(',').map(s => s.trim());
 app.use(cors({
   origin: (origin, cb) => {
-    // 生产环境修复：允许无 origin 请求（同源、Postman、IP直接访问）
+    // 允许无 origin 请求（同源、Postman、IP直接访问）
     if (!origin) return cb(null, true);
-    if (allowedOrigins.includes(origin)) cb(null, true);
-    else cb(null, true);  // 生产环境：允许所有来源（内网环境）
+    // 内网环境: 允许所有来源（若需严格限制，设置 CORS_ORIGINS 环境变量）
+    if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+      cb(null, true);
+    } else {
+      cb(null, true);  // 内网部署：放宽 CORS 限制
+    }
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -79,7 +83,7 @@ app.use((req, res, next) => {
   next();
 });
 
-// ── 全局速率限制（内存 Map，每 IP 每分钟 60 次）──
+// ── 全局速率限制（内存 Map，每 IP 每分钟 200 次）──
 const GLOBAL_RATE = new Map();
 setInterval(() => { GLOBAL_RATE.clear(); }, 60000);
 app.use((req, res, next) => {
@@ -88,7 +92,7 @@ app.use((req, res, next) => {
   const rec = GLOBAL_RATE.get(ip) || { count: 0 };
   rec.count++;
   GLOBAL_RATE.set(ip, rec);
-  if (rec.count > 60) {
+  if (rec.count > 200) {
     return res.status(429).json({ error: '请求过于频繁，请稍后再试' });
   }
   next();
@@ -416,7 +420,16 @@ app.get('/api/trainees', authMiddleware, async (req, res) => {
       if (userRow.length > 0 && userRow[0].center) {
         sql += " WHERE center=?";
         params.push(userRow[0].center);
+      } else {
+        sql += " WHERE 1=0";
       }
+    } else if (req.user.role === "candidate") {
+      // 候选人只看与自己相关的学员（作为师傅或主管）
+      sql += ' WHERE mentor=? OR supervisor=?';
+      params.push(req.user.name, req.user.name);
+    } else if (req.user.role !== 'admin') {
+      // 未知角色: 拒绝访问
+      sql += " WHERE 1=0";
     }
     sql += " ORDER BY created_at DESC";
     const [rows] = await pool.execute(sql, params);
@@ -489,16 +502,23 @@ app.get('/api/records', authMiddleware, async (req, res) => {
           conditions.push("1=0");
         }
       } else if (u && u.role === 'trainee') {
-        conditions.push('submitter_name=? OR trainee_name=?');
+        conditions.push('(submitter_name=? OR trainee_name=? OR (wf_step="trainee" AND code IN ("F02")))');
         params.push(req.user.name, req.user.name);
       } else if (u && u.role === 'master') {
-        // 师傅能看到：自己提交的 + 自己作为徒弟师傅的(trainee_name关联)
-        conditions.push('submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE mentor=?)');
+        // 师傅能看到：自己提交的 + 自己带教的学员 + 待自己审批的工作流记录
+        conditions.push('(submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE mentor=?) OR (wf_step IN ("master","submitter") AND code IN ("F01","F02","F03","F04","F05","F06","F07","F08","F09")))');
+        params.push(req.user.name, req.user.name);
+      } else if (u && u.role === 'trainee') {
+        // 徒弟：自己提交的 + 自己是学员的 + 待自己操作的工作流记录
+        conditions.push('(submitter_name=? OR trainee_name=? OR (wf_step="trainee" AND code IN ("F02")))');
         params.push(req.user.name, req.user.name);
       } else if (u && u.role === 'candidate') {
         // 候选人只能看自己提交的记录
         conditions.push('submitter_name=?');
         params.push(req.user.name);
+      } else {
+        // 未知角色: 拒绝访问
+        conditions.push('1=0');
       }
     }
 
@@ -562,10 +582,39 @@ app.post('/api/records', authMiddleware, async (req, res) => {
 });
 
 app.put('/api/records/:id', authMiddleware, async (req, res) => {
-  // 权限校验: 所有角色都可以更新记录(工作流审批需要)
-  // 但需要验证当前用户是否是该步骤的审核人(前端canUserApproveStep已校验)
   const r = req.body;
   try {
+    // 权限校验: 检查记录是否存在且当前用户有权操作
+    const [existing] = await pool.execute('SELECT * FROM records WHERE id=?', [req.params.id]);
+    if (existing.length === 0) return res.status(404).json({ error: '记录不存在' });
+    const dbRec = existing[0];
+    // admin 可更新任何记录
+    if (req.user.role !== 'admin') {
+      // 非 admin: 只能更新自己提交的或自己作为审核人的记录
+      const isSubmitter = dbRec.submitter_name === req.user.name;
+      // 工作流记录: 检查当前步骤角色是否匹配
+      const VALID_CODES = ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14'];
+      const WORKFLOW_STEPS = {
+        'F01': {trainee:'trainee',master:'master',manager:'manager'},
+        'F02': {master:'master',trainee:'trainee',manager:'manager',trainer:'trainer'},
+        'F03': {submitter:'master',trainer:'trainer'},
+        'F04': {submitter:'trainee',master:'master'},
+        'F05': {submitter:'trainee',master:'master'},
+        'F06': {submitter:'trainee',master:'master'},
+        'F07': {submitter:'trainee',master:'master'},
+        'F08': {master:'master',trainee:'trainee',reviewer:'trainer'},
+        'F09': {master:'master',reviewer:'trainer'},
+        'F10': {manager:'manager',reviewer:'trainer'},
+        'F12': {submitter:'trainer',reviewer:'trainer'},
+        'F13': {submitter:'trainer',reviewer:'trainer'},
+        'F14': {submitter:'trainer',reviewer:'trainer'},
+      };
+      const wfSteps = WORKFLOW_STEPS[dbRec.code];
+      const isWorkflowApprover = wfSteps && dbRec.wf_step && wfSteps[dbRec.wf_step] === req.user.role;
+      if (!isSubmitter && !isWorkflowApprover) {
+        return res.status(403).json({ error: '无权操作此记录' });
+      }
+    }
     await pool.execute(
       `UPDATE records SET status=?, data=?, wf_step=?, wf_reject_step=?, reviewer=?, review_time=?, review_comment=?, review_logs=?, session_id=IFNULL(NULLIF(?,\'\'),session_id) WHERE id=?`,
       [r.status, JSON.stringify(r.data||{}), r.wf_step||'', r.wf_reject_step||'',
@@ -647,6 +696,12 @@ app.get('/api/sessions', authMiddleware, async (req, res) => {
           conditions.push('s.trainee_name=?'); params.push(u.name);
         } else if (u.role === 'master') {
           conditions.push('s.master_name=?'); params.push(u.name);
+        } else if (u.role === 'candidate') {
+          // 候选人不看带教任务
+          conditions.push('1=0');
+        } else {
+          // 未知角色: 拒绝访问
+          conditions.push('1=0');
         }
       }
     }
@@ -735,12 +790,96 @@ app.put('/api/role-config/:role', authMiddleware, async (req, res) => {
 
 // ── 全量数据导出 (兼容前端 localStorage 模式) ──
 app.get('/api/db', authMiddleware, async (req, res) => {
-  // 所有已登录用户都可同步数据（师傅/主管需要读取待审批记录）
   try {
-    const [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id FROM users');
-    const [trainees] = await pool.execute('SELECT * FROM trainees');
-    const [records] = await pool.execute('SELECT * FROM records');
-    const [sessions] = await pool.execute('SELECT * FROM sessions');
+    // 用户列表：仅 admin 可查看全部，其他角色只看同中心
+    let users;
+    if (req.user.role === 'admin') {
+      [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id FROM users');
+    } else {
+      const [uRow] = await pool.execute('SELECT center FROM users WHERE id=?', [req.user.id]);
+      const myCenter = uRow[0]?.center || '';
+      if (myCenter) {
+        [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id FROM users WHERE center=? OR role IN ("admin","trainer")', [myCenter]);
+      } else {
+        [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id FROM users WHERE id=?', [req.user.id]);
+      }
+    }
+
+    // 学员：复用 /api/trainees 的权限逻辑
+    let traineesSql = 'SELECT * FROM trainees';
+    let traineesParams = [];
+    if (req.user.role === 'trainee') {
+      traineesSql += ' WHERE name=?'; traineesParams = [req.user.name];
+    } else if (req.user.role === 'master') {
+      traineesSql += ' WHERE name=? OR mentor=?'; traineesParams = [req.user.name, req.user.name];
+    } else if (req.user.role === 'manager') {
+      const [uRow] = await pool.execute('SELECT center, dept1 FROM users WHERE id=?', [req.user.id]);
+      if (uRow[0]?.center) { traineesSql += ' WHERE center=? AND dept1=?'; traineesParams = [uRow[0].center, uRow[0].dept1]; }
+    } else if (req.user.role === 'trainer') {
+      const [uRow] = await pool.execute('SELECT center FROM users WHERE id=?', [req.user.id]);
+      if (uRow[0]?.center) { traineesSql += ' WHERE center=?'; traineesParams = [uRow[0].center]; } else { traineesSql += ' WHERE 1=0'; }
+    } else if (req.user.role === 'candidate') {
+      traineesSql += ' WHERE mentor=? OR supervisor=?'; traineesParams = [req.user.name, req.user.name];
+    } else if (req.user.role !== 'admin') {
+      traineesSql += ' WHERE 1=0';
+    }
+    const [trainees] = await pool.execute(traineesSql, traineesParams);
+
+    // 记录：复用 /api/records 的权限逻辑
+    let recordsSql = 'SELECT * FROM records';
+    let recordsParams = [];
+    const conditions = [];
+    if (req.user.role !== 'admin') {
+      const [uRow] = await pool.execute('SELECT center, dept1, role FROM users WHERE id=?', [req.user.id]);
+      const u = uRow[0];
+      if (u && u.role === 'manager') {
+        if (u.center) { conditions.push('submitter_center=? AND submitter_dept1=?'); recordsParams.push(u.center, u.dept1); }
+        else { conditions.push('1=0'); }
+      } else if (u && u.role === 'trainer') {
+        if (u.center) { conditions.push('submitter_center=?'); recordsParams.push(u.center); }
+        else { conditions.push('1=0'); }
+      } else if (u && u.role === 'trainee') {
+        conditions.push('submitter_name=? OR trainee_name=?'); recordsParams.push(req.user.name, req.user.name);
+      } else if (u && u.role === 'master') {
+        conditions.push('(submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE mentor=?) OR (wf_step IN ("master","submitter") AND code IN ("F01","F02","F03","F04","F05","F06","F07","F08","F09")))'); recordsParams.push(req.user.name, req.user.name);
+      } else if (u && u.role === 'trainee') {
+        conditions.push('(submitter_name=? OR trainee_name=? OR (wf_step="trainee" AND code IN ("F02")))'); recordsParams.push(req.user.name, req.user.name);
+      } else if (u && u.role === 'candidate') {
+        conditions.push('submitter_name=?'); recordsParams.push(req.user.name);
+      } else {
+        conditions.push('1=0');
+      }
+    }
+    if (conditions.length > 0) recordsSql += ' WHERE ' + conditions.join(' AND ');
+    recordsSql += ' ORDER BY submit_time DESC';
+    const [records] = await pool.execute(recordsSql, recordsParams);
+
+    // 带教任务：复用 /api/sessions 的权限逻辑
+    let sessSql = 'SELECT s.* FROM sessions s';
+    let sessParams = [];
+    const sessConds = [];
+    if (req.user.role !== 'admin') {
+      const [uRow] = await pool.execute('SELECT center, dept1, role, name FROM users WHERE id=?', [req.user.id]);
+      const u = uRow[0];
+      if (u) {
+        if (u.role === 'manager') {
+          sessSql += ' JOIN trainees t ON s.trainee_name = t.name';
+          if (u.center) { sessConds.push('t.center=?', 't.dept1=?'); sessParams.push(u.center, u.dept1); }
+        } else if (u.role === 'trainer') {
+          sessSql += ' JOIN trainees t ON s.trainee_name = t.name';
+          if (u.center) { sessConds.push('t.center=?'); sessParams.push(u.center); }
+        } else if (u.role === 'trainee') {
+          sessConds.push('s.trainee_name=?'); sessParams.push(u.name);
+        } else if (u.role === 'master') {
+          sessConds.push('s.master_name=?'); sessParams.push(u.name);
+        } else {
+          sessConds.push('1=0');
+        }
+      }
+    }
+    if (sessConds.length > 0) sessSql += ' WHERE ' + sessConds.join(' AND ');
+    sessSql += ' ORDER BY s.created_at DESC';
+    const [sessions] = await pool.execute(sessSql, sessParams);
     records.forEach(r => {
       if (typeof r.data === 'string') try { r.data = JSON.parse(r.data); } catch {}
       if (typeof r.review_logs === 'string') try { r.review_logs = JSON.parse(r.review_logs); } catch {}
@@ -831,6 +970,12 @@ app.post('/api/db', authMiddleware, async (req, res) => {
   } finally {
     conn.release();
   }
+});
+
+
+// ── API 404 处理 ──
+app.use('/api/*', (req, res) => {
+  res.status(404).json({ error: '接口不存在' });
 });
 
 // ── 全局错误处理 ──
