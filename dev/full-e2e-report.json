@@ -1,38 +1,38 @@
 {
-  "ts": "2026-06-24 01:13:06",
+  "ts": "2026-06-24 16:21:57",
   "total": 64,
   "passed": 64,
   "failed": 0,
   "results": [
     {
-      "name": "登录-admin",
+      "name": "登录-管理员(admin)",
       "passed": true,
-      "detail": "name=系统管理员"
+      "detail": "name=系统管理员 role=admin"
     },
     {
-      "name": "登录-fanghangyu",
+      "name": "登录-徒弟(fanghangyu)",
       "passed": true,
-      "detail": "name=房航宇"
+      "detail": "name=房航宇 role=trainee"
     },
     {
-      "name": "登录-lijianguo",
+      "name": "登录-师傅(lijianguo)",
       "passed": true,
-      "detail": "name=李建国"
+      "detail": "name=李建国 role=master"
     },
     {
-      "name": "登录-liuxia",
+      "name": "登录-主管(liuxia)",
       "passed": true,
-      "detail": "name=刘霞"
+      "detail": "name=刘霞 role=manager"
     },
     {
-      "name": "登录-xiaoli",
+      "name": "登录-专员(xiaoli)",
       "passed": true,
-      "detail": "name=小李"
+      "detail": "name=小李 role=trainer"
     },
     {
-      "name": "登录-sunli",
+      "name": "登录-候选人(sunli)",
       "passed": true,
-      "detail": "name=孙丽"
+      "detail": "name=孙丽 role=candidate"
     },
     {
       "name": "F01-打开",

@@ -1,0 +1,304 @@
+{
+  "timestamp": "2026-06-24T16:52:23.768856",
+  "summary": {
+    "total": 58,
+    "passed": 58,
+    "failed": 0,
+    "warnings": 0,
+    "score": 100
+  },
+  "results": [
+    {
+      "name": "index.html 存在",
+      "passed": true,
+      "detail": "708KB"
+    },
+    {
+      "name": "server.js 存在",
+      "passed": true,
+      "detail": "45KB"
+    },
+    {
+      "name": "Node.js --check 全部主脚本",
+      "passed": true,
+      "detail": "2 个脚本块均通过"
+    },
+    {
+      "name": "div 开闭标签匹配",
+      "passed": true,
+      "detail": "开=807 闭=807 差=0"
+    },
+    {
+      "name": "view-dashboard 嵌套层级",
+      "passed": true,
+      "detail": "depth=3 (期望=3)"
+    },
+    {
+      "name": "view-users 嵌套层级",
+      "passed": true,
+      "detail": "depth=3 (期望=3)"
+    },
+    {
+      "name": "view-trainees 嵌套层级",
+      "passed": true,
+      "detail": "depth=3 (期望=3)"
+    },
+    {
+      "name": "view-form-list 嵌套层级",
+      "passed": true,
+      "detail": "depth=3 (期望=3)"
+    },
+    {
+      "name": "view-progress 嵌套层级",
+      "passed": true,
+      "detail": "depth=3 (期望=3)"
+    },
+    {
+      "name": "view-settings 嵌套层级",
+      "passed": true,
+      "detail": "depth=3 (期望=3)"
+    },
+    {
+      "name": "模态框 modal-F01 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "模态框 modal-F02 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "模态框 modal-F03 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "模态框 modal-F04 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "模态框 modal-F05 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "模态框 modal-F06 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "模态框 modal-F07 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "模态框 modal-F08 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "模态框 modal-F09 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "模态框 modal-F10 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "模态框 modal-F11 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "模态框 modal-F12 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "模态框 modal-F13 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "模态框 modal-F14 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "无硬编码密码",
+      "passed": true,
+      "detail": "通过"
+    },
+    {
+      "name": "无 eval() 调用",
+      "passed": true,
+      "detail": "通过"
+    },
+    {
+      "name": "innerHTML 安全使用",
+      "passed": true,
+      "detail": "通过"
+    },
+    {
+      "name": "verifyPassword 空密码不返回 true",
+      "passed": true,
+      "detail": "通过"
+    },
+    {
+      "name": "防重复提交保护",
+      "passed": true,
+      "detail": "_submitLock 出现 13 次"
+    },
+    {
+      "name": "server.js 时序安全密码比较",
+      "passed": true,
+      "detail": "使用 timingSafeEqual 或 bcrypt.compare"
+    },
+    {
+      "name": "server.js 限速保护",
+      "passed": true,
+      "detail": "有限速机制"
+    },
+    {
+      "name": "server.js Body 大小限制",
+      "passed": true,
+      "detail": "有Body限制"
+    },
+    {
+      "name": "server.js 安全头",
+      "passed": true,
+      "detail": "有安全响应头"
+    },
+    {
+      "name": "WORKFLOW_CONFIG 已定义",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "advanceWorkflow 函数存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "canUserApproveStep 函数存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F01 工作流配置",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "F02 工作流配置",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "resubmitWorkflowRecord 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "角色 'admin' 已定义",
+      "passed": true,
+      "detail": "出现 62 次"
+    },
+    {
+      "name": "角色 'trainee' 已定义",
+      "passed": true,
+      "detail": "出现 733 次"
+    },
+    {
+      "name": "角色 'master' 已定义",
+      "passed": true,
+      "detail": "出现 234 次"
+    },
+    {
+      "name": "角色 'manager' 已定义",
+      "passed": true,
+      "detail": "出现 129 次"
+    },
+    {
+      "name": "角色 'trainer' 已定义",
+      "passed": true,
+      "detail": "出现 72 次"
+    },
+    {
+      "name": "角色 'candidate' 已定义",
+      "passed": true,
+      "detail": "出现 21 次"
+    },
+    {
+      "name": "ORG_STRUCTURE 已定义",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "分中心 '太原' 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "分中心 '晋中' 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "分中心 '长沙中电' 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "分中心 '长沙芯城' 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "分中心 '南宁' 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "分中心 '沈阳' 存在",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "DataAdapter 已定义",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "localStorage 适配器",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "数据表 'users' 引用",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "数据表 'trainees' 引用",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "数据表 'records' 引用",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "数据表 'sessions' 引用",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "errors": [],
+  "warnings": []
+}

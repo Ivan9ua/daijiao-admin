@@ -88,6 +88,53 @@ canUserApproveStep(code, stepId, rec)     // 角色+身份双重校验
 6. 新增多级审批表单只需在 `WORKFLOW_CONFIG` 中添加配置，无需编写审批代码
 7. 提交类函数需加 `_submitLock` 防重复提交保护
 8. **HTML 结构验证**：修改 HTML div 结构后，必须验证所有 view div（`view-dashboard`、`view-users`、`view-trainees`、`view-form-list`、`view-progress`、`view-settings`）的嵌套层级一致（depth=3），缺少闭合标签会导致后续视图被嵌套隐藏。验证方法：`python3 -c "..."` 检查 `<div>` 和 `</div>` 数量是否匹配。
+9. **每次代码修改后必须运行验证流水线**（见下方）
+
+## 验证流水线（必跑）
+
+### 快速验证（静态分析，不需要服务器）
+
+```bash
+python3 dev/full-validation.py --static
+```
+
+**检查项（58项）：**
+- JS 语法验证（Node.js --check）
+- HTML div 嵌套深度（6个 view div 必须 depth=3）
+- 14个模态框（modal-F01 ~ modal-F14）完整性
+- 安全扫描（硬编码密码、eval、innerHTML XSS、verifyPassword 空密码）
+- server.js 安全（bcrypt.compare、限速、Body限制、安全头）
+- WORKFLOW_CONFIG 完整性（F01/F02 配置、advanceWorkflow、canUserApproveStep）
+- 6角色 × 6分中心 定义
+- 数据层（DataAdapter、4子表引用）
+
+### 完整验证（需要 localhost:3000 运行）
+
+```bash
+# 先启动服务器
+node server.js &
+
+# 运行全部（静态 + API + E2E）
+python3 dev/full-validation.py --all --run-e2e
+```
+
+**额外检查项：**
+- API 端点测试（健康检查、认证、CRUD）
+- Playwright E2E 测试（6角色×14表单）
+
+### 验证报告
+
+- 控制台彩色输出（PASS/FAIL/WARN）
+- JSON 报告：`dev/validation-report.json`
+- 质量评分：90+ 为合格
+
+### Codex 工作流
+
+每次代码修改后，Codex 应自动执行：
+1. 修改代码
+2. `python3 dev/full-validation.py --static` — 确认静态分析通过
+3. 如有服务器：`python3 dev/full-validation.py --all --run-e2e`
+4. 检查评分 ≥ 90，如有 FAIL 必须修复后重新验证
 
 ## 已知 Bug 与修复记录
 
