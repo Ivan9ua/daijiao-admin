@@ -46,8 +46,10 @@ def test_auth():
     print("\n── 认证 ──")
     s, b = req("POST", "/api/auth/login", {"username": "admin", "password": "wrong"})
     ok("login wrong pw → 401", s == 401)
+    delay(300)
     s, b = req("POST", "/api/auth/login", {"username": "admin"})
     ok("login missing pw → 400", s == 400)
+    delay(300)
     s, b = req("POST", "/api/auth/login", {"username": "nonexistent", "password": "123456"})
     ok("login bad user → 401", s == 401)
 
@@ -60,6 +62,7 @@ def test_auth():
         "candidate": ("sunli", "123456"),
     }
     for role, (username, password) in roles.items():
+        delay(500)
         s, b = req("POST", "/api/auth/login", {"username": username, "password": password})
         ok(f"login {role}({username}) → 200", s == 200, f"role={b.get('user',{}).get('role')}")
         token = b.get("token")

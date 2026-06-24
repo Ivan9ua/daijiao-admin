@@ -1720,7 +1720,7 @@ setTimeout(_applyTwConfig, 100);
           <div class="card">
             <div class="text-sm font-semibold text-gray-700 mb-4">系统信息</div>
             <div class="space-y-2 text-sm">
-              <div class="flex justify-between py-2 border-b border-gray-100"><span class="text-gray-500">系统版本</span><span class="font-medium">v2.7.0</span></div>
+              <div class="flex justify-between py-2 border-b border-gray-100"><span class="text-gray-500">系统版本</span><span class="font-medium">v2.8.0</span></div>
               <div class="flex justify-between py-2 border-b border-gray-100"><span class="text-gray-500">数据存储</span><span class="font-medium" id="cfg-storage-mode">检测中...</span></div>
               <div class="flex justify-between py-2 border-b border-gray-100"><span class="text-gray-500">当前批次</span><span class="font-medium">2026年第一批</span></div>
               <div class="flex justify-between py-2"><span class="text-gray-500">在训人数</span><span class="font-medium" id="cfg-trainee-count">检测中...</span></div>
@@ -6494,6 +6494,14 @@ function getOrgFilteredTrainees(trainees) {
   // self 角色: 只返回与自己相关的学员
   if (scope === 'self') {
     const myName = currentUser?.displayName || currentUser?.username || '';
+    // 与后端 API trainees 过滤逻辑对齐：trainee 看自己，master 看自己+自己的学员
+    if (currentUser?.role === 'master') {
+      return trainees.filter(t => t.name === myName || t.mentor === myName);
+    }
+    if (currentUser?.role === 'trainee') {
+      return trainees.filter(t => t.name === myName);
+    }
+    // candidate 等其他 self 角色
     return trainees.filter(t => t.name === myName || t.mentor === myName || t.supervisor === myName);
   }
 
@@ -6503,10 +6511,8 @@ function getOrgFilteredTrainees(trainees) {
 
   if (scope === 'center') {
     const myCenter = currentUser?.orgCenter || '';
-    return trainees.filter(t => {
-      if (!t.center) return true;
-      return t.center === myCenter;
-    });
+    if (!myCenter) return [];  // center 为空时不返回任何数据
+    return trainees.filter(t => t.center === myCenter);
   }
   const fc = document.getElementById('org-filter-center')?.value || (scope === 'department' ? myCenter : '');
   const fd1 = document.getElementById('org-filter-dept1')?.value || (scope === 'department' ? myDept1 : '');
@@ -6514,6 +6520,9 @@ function getOrgFilteredTrainees(trainees) {
   const fg = document.getElementById('org-filter-group')?.value || '';
   const fp = document.getElementById('org-filter-position')?.value || '';
   const fl = document.getElementById('org-filter-level')?.value || '';
+
+  // department 模式下 center/dept1 为空 → 不返回数据
+  if (scope === 'department' && (!fc || !fd1)) return [];
 
   return trainees.filter(t => {
     if(fc && t.center !== fc) return false;
@@ -6557,31 +6566,37 @@ function populateOrgFilterSelects() {
     return;
   }
 
-  if (scope === "center" && myCenter) {
-    // 培训专员：锁定分中心筛选
-    centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
-    centerSel.disabled = true;
-    centerSel.style.opacity = "0.6";
+  if (scope === "center") {
+    if (myCenter) {
+      centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+      centerSel.disabled = true;
+      centerSel.style.opacity = "0.6";
+    } else {
+      // center 为空：隐藏筛选器
+      if (filterBar) filterBar.style.display = 'none';
+    }
     return;
   }
-  if (scope === 'department' && myCenter) {
-    // 本部门：锁定分中心，预选一级部门
-    centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
-    centerSel.disabled = true;
-    centerSel.style.opacity = '0.6';
-
-    if (myDept1 && dept1Sel) {
-      dept1Sel.innerHTML = `<option value="${escHtml(myDept1)}" selected>${escHtml(myDept1)}</option>`;
-      dept1Sel.disabled = true;
-      dept1Sel.style.opacity = '0.6';
+  if (scope === 'department') {
+    if (myCenter) {
+      centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+      centerSel.disabled = true;
+      centerSel.style.opacity = '0.6';
+      if (myDept1 && dept1Sel) {
+        dept1Sel.innerHTML = `<option value="${escHtml(myDept1)}" selected>${escHtml(myDept1)}</option>`;
+        dept1Sel.disabled = true;
+        dept1Sel.style.opacity = '0.6';
+      }
+    } else {
+      // center/dept1 为空：隐藏筛选器
+      if (filterBar) filterBar.style.display = 'none';
     }
-    // dept2/group 仍可选（在本部门内进一步筛选）
-  } else {
-    // admin: 全部可选，恢复默认
-    centerSel.disabled = false;
-    centerSel.style.opacity = '';
-    if (dept1Sel) { dept1Sel.disabled = false; dept1Sel.style.opacity = ''; }
+    return;
   }
+  // admin: 全部可选，恢复默认
+  centerSel.disabled = false;
+  centerSel.style.opacity = '';
+  if (dept1Sel) { dept1Sel.disabled = false; dept1Sel.style.opacity = ''; }
 
   const curCenter = centerSel.value;
   const curDept1 = dept1Sel?.value || '';
@@ -6691,6 +6706,15 @@ function getProgFilteredSessions(sessions) {
   // self 角色: 只返回与自己相关的 session
   if (scope === 'self') {
     const myName = currentUser?.displayName || currentUser?.username || '';
+    // 与后端 API sessions 过滤逻辑对齐
+    if (currentUser?.role === 'master') {
+      return sessions.filter(s => s.masterName === myName);
+    }
+    if (currentUser?.role === 'trainee') {
+      return sessions.filter(s => s.traineeName === myName);
+    }
+    // candidate 不返回 sessions
+    if (currentUser?.role === 'candidate') return [];
     return sessions.filter(s => {
       const t = findTraineeByName(s.traineeName);
       return s.traineeName === myName || (t && (t.mentor === myName || t.supervisor === myName));
@@ -6701,15 +6725,19 @@ function getProgFilteredSessions(sessions) {
   const myCenter = currentUser?.orgCenter || '';
   const myDept1 = currentUser?.orgDept1 || '';
   if (scope === "center") {
+    if (!myCenter) return [];  // center 为空时不返回任何数据
     return sessions.filter(s => {
       const t = findTraineeByName(s.traineeName);
-      if (!t) return !myCenter;
+      if (!t) return false;
       return t.center === myCenter;
     });
   }
   const fc = document.getElementById('prog-org-center')?.value || (scope === 'department' ? myCenter : '');
   const fd1 = document.getElementById('prog-org-dept1')?.value || (scope === 'department' ? myDept1 : '');
   const fd2 = document.getElementById('prog-org-dept2')?.value || '';
+
+  // department 模式下 center/dept1 为空 → 不返回数据
+  if (scope === 'department' && (!fc || !fd1)) return [];
 
   return sessions.filter(s => {
     const t = findTraineeByName(s.traineeName);
@@ -6738,26 +6766,34 @@ function populateProgOrgFilterSelects() {
     return;
   }
 
-  if (scope === "center" && myCenter) {
-    centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
-    centerSel.disabled = true;
-    centerSel.style.opacity = "0.6";
+  if (scope === "center") {
+    if (myCenter) {
+      centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+      centerSel.disabled = true;
+      centerSel.style.opacity = "0.6";
+    } else {
+      if (progFilterBar) progFilterBar.style.display = 'none';
+    }
     return;
   }
-  if (scope === 'department' && myCenter) {
-    centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
-    centerSel.disabled = true;
-    centerSel.style.opacity = '0.6';
-    if (myDept1 && dept1Sel) {
-      dept1Sel.innerHTML = `<option value="${escHtml(myDept1)}" selected>${escHtml(myDept1)}</option>`;
-      dept1Sel.disabled = true;
-      dept1Sel.style.opacity = '0.6';
+  if (scope === 'department') {
+    if (myCenter) {
+      centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+      centerSel.disabled = true;
+      centerSel.style.opacity = '0.6';
+      if (myDept1 && dept1Sel) {
+        dept1Sel.innerHTML = `<option value="${escHtml(myDept1)}" selected>${escHtml(myDept1)}</option>`;
+        dept1Sel.disabled = true;
+        dept1Sel.style.opacity = '0.6';
+      }
+    } else {
+      if (progFilterBar) progFilterBar.style.display = 'none';
     }
-  } else {
-    centerSel.disabled = false;
-    centerSel.style.opacity = '';
-    if (dept1Sel) { dept1Sel.disabled = false; dept1Sel.style.opacity = ''; }
+    return;
   }
+  centerSel.disabled = false;
+  centerSel.style.opacity = '';
+  if (dept1Sel) { dept1Sel.disabled = false; dept1Sel.style.opacity = ''; }
 
   const curCenter = centerSel.value;
   const curDept1 = dept1Sel?.value || '';
@@ -7627,14 +7663,30 @@ function renderFormList(page) {
     if(!(isAllMode && getDataScope() === 'all')) {
       const scope = getDataScope();
       if(scope === 'self') {
-        if(r.traineeName !== currentUser?.displayName && r.submitterName !== currentUser?.displayName) return false;
+        const myName = currentUser?.displayName || '';
+        if (currentUser?.role === 'master') {
+          // master: 自己提交的 + 自己带教学员的
+          const trainee = DB.trainees.find(t => t.name === r.traineeName);
+          if(r.submitterName !== myName && (!trainee || trainee.mentor !== myName)) return false;
+        } else if (currentUser?.role === 'trainee') {
+          // trainee: 自己提交的 + 自己是学员的
+          if(r.traineeName !== myName && r.submitterName !== myName) return false;
+        } else if (currentUser?.role === 'candidate') {
+          // candidate: 仅自己提交的
+          if(r.submitterName !== myName) return false;
+        } else {
+          // 其他（理论上 self 角色只有以上三种）
+          if(r.traineeName !== myName && r.submitterName !== myName) return false;
+        }
       } else if(scope === 'center') {
         const myCenter = currentUser?.orgCenter || '';
+        if (!myCenter) return false;  // center 为空→不显示
         if(r.submitterCenter && r.submitterCenter !== myCenter) return false;
       } else if(scope === 'department') {
+        const myCenter = currentUser?.orgCenter || '';
+        const myDept1 = currentUser?.orgDept1 || '';
+        if (!myCenter || !myDept1) return false;  // center/dept1 为空→不显示
         if(r.submitterCenter || r.submitterDept1) {
-          const myCenter = currentUser?.orgCenter || '';
-          const myDept1 = currentUser?.orgDept1 || '';
           if(r.submitterCenter !== myCenter || r.submitterDept1 !== myDept1) return false;
         }
       }
@@ -7659,8 +7711,12 @@ function renderFormList(page) {
       if(r.status === '待审核' && canReviewCode(r.code)) {
         // 数据范围过滤
         var _sc = getDataScope();
-        if(_sc === 'department' && (r.submitterCenter || r.submitterDept1)) {
-          if(r.submitterCenter !== (currentUser?.orgCenter||'') || r.submitterDept1 !== (currentUser?.orgDept1||'')) return false;
+        if(_sc === 'department') {
+          var _mc = currentUser?.orgCenter||'', _md = currentUser?.orgDept1||'';
+          if(!_mc || !_md) return false;
+          if(r.submitterCenter || r.submitterDept1) {
+            if(r.submitterCenter !== _mc || r.submitterDept1 !== _md) return false;
+          }
         }
         return true;
       }
@@ -7670,16 +7726,24 @@ function renderFormList(page) {
         const step = getWorkflowStep(r.code, r.wfStep);
         if(step && currentUser?.role === step.role) {
           var _sc2 = getDataScope();
-          if(_sc2 === 'department' && (r.submitterCenter || r.submitterDept1)) {
-            if(r.submitterCenter !== (currentUser?.orgCenter||'') || r.submitterDept1 !== (currentUser?.orgDept1||'')) return false;
+          if(_sc2 === 'department') {
+            var _mc2 = currentUser?.orgCenter||'', _md2 = currentUser?.orgDept1||'';
+            if(!_mc2 || !_md2) return false;
+            if(r.submitterCenter || r.submitterDept1) {
+              if(r.submitterCenter !== _mc2 || r.submitterDept1 !== _md2) return false;
+            }
           }
           return true;
         }
         const nextStep = getNextWorkflowStep(r.code, r.wfStep);
         if(nextStep && currentUser?.role === nextStep.role) {
           var _sc3 = getDataScope();
-          if(_sc3 === 'department' && (r.submitterCenter || r.submitterDept1)) {
-            if(r.submitterCenter !== (currentUser?.orgCenter||'') || r.submitterDept1 !== (currentUser?.orgDept1||'')) return false;
+          if(_sc3 === 'department') {
+            var _mc3 = currentUser?.orgCenter||'', _md3 = currentUser?.orgDept1||'';
+            if(!_mc3 || !_md3) return false;
+            if(r.submitterCenter || r.submitterDept1) {
+              if(r.submitterCenter !== _mc3 || r.submitterDept1 !== _md3) return false;
+            }
           }
           return true;
         }
