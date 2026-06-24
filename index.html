@@ -87,10 +87,10 @@ setTimeout(_applyTwConfig, 100);
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 12px;
+    padding: 14px 16px;
     background: #fff;
     border: 1px solid #f1f5f9;
-    border-radius: 10px;
+    border-radius: 12px;
     transition: all 0.2s ease;
   }
   .stat-card:hover {
@@ -99,18 +99,18 @@ setTimeout(_applyTwConfig, 100);
     transform: translateY(-1px);
   }
   .stat-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
   }
-  .stat-icon svg { width: 17px; height: 17px; }
+  .stat-icon svg { width: 20px; height: 20px; }
   .stat-info { display: flex; flex-direction: column; min-width: 0; }
-  .stat-num { font-size: 17px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
-  .stat-label { font-size: 11px; color: #9ca3af; line-height: 1.3; margin-top: 1px; }
+  .stat-num { font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; color: var(--text-primary); }
+  .stat-label { font-size: 12px; color: #9ca3af; line-height: 1.3; margin-top: 2px; letter-spacing: 0.02em; }
 
   /* 兜底：Tailwind 未加载时 hidden 仍生效 */
   .hidden { display: none !important; }
@@ -127,8 +127,14 @@ setTimeout(_applyTwConfig, 100);
   }
   #sidebar::-webkit-scrollbar { width: 4px; }
   #sidebar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
+  
+  /* 全局滚动条美化 */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
   #sidebar .nav-item {
-    color: rgba(255,255,255,0.65); cursor: pointer; padding: 11px 16px;
+    color: rgba(255,255,255,0.65); cursor: pointer; padding: 10px 16px;
     border-radius: 10px; transition: all var(--transition-fast);
     display: flex; align-items: center; gap: 10px; font-size: 14px;
     margin: 2px 8px; position: relative; font-weight: 500;
@@ -138,7 +144,7 @@ setTimeout(_applyTwConfig, 100);
   #sidebar .nav-item.active {
     color: #fff; font-weight: 600;
     background: linear-gradient(135deg, rgba(245,158,11,0.22) 0%, rgba(245,158,11,0.08) 100%);
-    box-shadow: inset 3px 0 0 var(--brand-gold), 0 2px 8px rgba(0,0,0,0.1);
+    box-shadow: inset 3px 0 0 var(--brand-gold), 0 2px 12px rgba(0,0,0,0.12);
   }
   #sidebar .nav-item.active::before {
     content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
@@ -152,7 +158,7 @@ setTimeout(_applyTwConfig, 100);
   .card {
     background: #ffffff;
     border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm); padding: 22px;
+    box-shadow: var(--shadow-sm); padding: 24px;
     transition: box-shadow var(--transition-smooth), transform var(--transition-smooth);
     border: 1px solid #e5e7eb;
   }
@@ -184,7 +190,7 @@ setTimeout(_applyTwConfig, 100);
   .stat-card.purple::before { background: linear-gradient(90deg, #6366f1, #818cf8); }
 
   /* ===== 表格 ===== */
-  .data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+  .data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; line-height: 1.5; }
   .data-table th {
     background: linear-gradient(180deg, #f8fafc, #f1f5f9);
     color: #475569; font-weight: 700; padding: 13px 16px;
@@ -194,14 +200,14 @@ setTimeout(_applyTwConfig, 100);
   }
   .data-table th:first-child { border-radius: var(--radius-sm) 0 0 0; }
   .data-table th:last-child { border-radius: 0 var(--radius-sm) 0 0; }
-  .data-table td { padding: 13px 16px; border-bottom: 1px solid #f1f5f9; color: #374151; vertical-align: middle; transition: all var(--transition-fast); }
+  .data-table td { padding: 12px 16px; border-bottom: 1px solid #f1f5f9; color: #374151; vertical-align: middle; transition: all var(--transition-fast); }
   .data-table tbody tr { transition: all var(--transition-fast); }
   .data-table tbody tr:hover td { background: linear-gradient(90deg, #eff6ff, #f0f7ff); }
-  .data-table tbody tr:nth-child(even) td { background: #fafbfd; }
+  .data-table tbody tr:nth-child(even) td { background: #f8fafc; }
   .data-table tbody tr:nth-child(even):hover td { background: linear-gradient(90deg, #eff6ff, #f0f7ff); }
 
   /* ===== 状态徽章 ===== */
-  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; line-height: 1.4; letter-spacing: 0.2px; backdrop-filter: blur(4px); }
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 12px; border-radius: 999px; font-size: 12px; letter-spacing: 0.01em; font-weight: 600; white-space: nowrap; line-height: 1.4; letter-spacing: 0.2px; backdrop-filter: blur(4px); }
   .badge-green { background: #d1fae5; color: #065f46; }
   .badge-blue { background: #dbeafe; color: #1e40af; }
   .badge-yellow { background: #fef3c7; color: #92400e; }
@@ -228,7 +234,7 @@ setTimeout(_applyTwConfig, 100);
   /* ===== 输入控件 ===== */
   .form-input {
     width: 100%; border: 1.5px solid #d1d5db; border-radius: var(--radius-sm);
-    padding: 10px 14px; font-size: 14px; outline: none;
+    padding: 10px 14px; font-size: 14px; outline: none; transition: border-color 0.2s, box-shadow 0.2s;
     transition: all var(--transition-fast);
     background: rgba(255,255,255,0.8); backdrop-filter: blur(4px);
     color: var(--text-primary);
@@ -244,13 +250,13 @@ setTimeout(_applyTwConfig, 100);
     background-repeat: no-repeat; background-position: right 10px center;
     padding-right: 32px;
   }
-  .form-label { font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px; display: block; }
+  .form-label { font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 8px; display: block; letter-spacing: 0.01em; }
   .form-label .required { color: var(--brand-danger); margin-left: 2px; }
 
   /* ===== 按钮 ===== */
   .btn {
     display: inline-flex; align-items: center; gap: 6px; padding: 9px 20px;
-    border-radius: var(--radius-sm); font-size: 14px; font-weight: 600;
+    border-radius: var(--radius-sm); font-size: 14px; font-weight: 600; letter-spacing: 0.02em;
     cursor: pointer; border: none; line-height: 1.4;
     transition: all var(--transition-fast);
     letter-spacing: 0.3px; position: relative; overflow: hidden;
@@ -1004,7 +1010,7 @@ setTimeout(_applyTwConfig, 100);
   <!-- 侧边栏 -->
   <div id="sidebar" class="flex flex-col h-screen" role="navigation" aria-label="主导航">
     <!-- Logo区 -->
-    <div class="px-4 py-4 border-b border-white/5">
+    <div class="px-4 py-5 border-b border-white/5">
       <div class="flex items-center gap-3">
         <div class="flex-shrink-0">
           <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAScAAAEnCAYAAADrWoVBAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAABmJLR0QAAAAAAAD5Q7t/AAAACXBIWXMAABcRAAAXEQHKJvM/AAAya0lEQVR42u3dd5QUxdoG8Kc6TNyZjbCwsORlQZCcBQGVIJKMiKiYAQNmzNeAYsB8DZivERURUYKgopIERCWohJWc4y67k1N9f8zgh7rC7Mz0VM/M+zuHczzH2e63GvrZ6prqKoAQQgghhBBCCCGEEEIIIYQQQgghhBBCCCGEEEIIIYQQQgghhBBCCCGkOkx0AUQ/OOcSgBwARQDqAKgd+VMAIB9ALvze3FDVwTzuOJzN3VVWHgyYuMdpAA+pCAUV7nVLCP+74uA8BMUQYKohAB7yMUu2B4CbWWxVUlZeObMVHGSmrIMADgE4CGB/5M9eALsBVDDGQqKvCxGDwilDcM6P/bu2AGgKoDGARgCKAdQPle9uEjq0s17wwE5b8NAuJXRgjxw8vF/ijiopdOQI41VOxt2exBZmVCHZsjjLyuKS3R6ScmuF5FpFASmv0Cnn1dkn5dXfKhc2LoOsbgOwFcAWAJsAuI4egjHGRV9fkngUTmnomCCSEO7xNI/8aYZgoDS4e33rwM6NeYFdZabgnu3G4K4dcnD/QQk+v+jSqydLkAryQnJRfb9Sv7FXqd+sQq7bdIPS4OSfoRg2Ajj65xCAEECBlQ4onFLcMUHEAJgBNANQCqAEnJ8U3L2+rX/zqoLApl9tga1lpsD2nfoNoZpSFchFdf1y/QYetXHLcqVhq9/VZp1/gGpcD2ADgD8AuAFwgAIr1VA4paBIIDEABoQfzVoCaAUe6hDY/HMr/4YfC/wbV9v8G9YrvMoputzkMqpQmjb1qCWtjqjN2pWpLXsuYKas1QDWIfxI6APAKaj0j8IpBRwTRkcf00oAtADQMbRvcwffrwsb+9b/nOdfu1rmDlc8p0o/BhVq8xK3Wtpmj9qiy89qy17zAKwHUIb/fwyksNIhCiedOiaQVIS/PWsMoDU47xHY+ENb79pFjXy/LDcFt+0QXWpKkQpyQ2qrtocMrbutM3QY+BkzWlcj3KPaDcAPCirdoHDSmUgoqQAKEf4mrQOAnoFNKzt5f/66gXfpd1LowCHRZaYFlmWBoX2nI4b2p64xdjhzBhTDSoS/EdwHwE8hJRaFkw5EAunoHKNiAO0A9A5sW93H99P8Rp6l3yK094DoMtMas2fB0KHzEWPbnssMHc/6CJL8C4AdACoAhCioko/CSaBIKJkB5CI8jtSfu4708/44q4NnwUwpsGmL6BIzklQrH8YefXeaegz9TK7XcjrC41PlANwUUslD4SQA51wGkIXwLOyeAPoF/ljRz7PoszzP4u8Ab5p81Z/qJAlq2zZeU5fTfzR2O/sdqMaFCM9edzDGgqLLS3cUTkkUCSULwr2kc7jXOcC7fGYH95cfS8Htu0SXR45Dys+B8ZTTdpl7j5gmFTZ5F+HelItCSjsUTklwTCi1B3Ahr9g72L3g3WL3/Fmgr/5TjKrC2K27w9zn3DlKaY8XAfwCCilNUDhpiHOuIPz41gXAhcG9ZYPdc9+q5Vn4LeAPiC6PxIMxqO3aes19z/nG0OHM5wCsQPhxj/5iE4TCSQORULIB6A7gnODuDUNcX7xay7tkMUOIXrJPN0ppic8ycMQ3hs7DXgDwA4AqCqn4UTgl0DGh1BXA0ODesrNdn71U6F26lEIpAyilzbzm/iPmGbsOfxnAclBIxYXCKQEiY0o2AJ0AnBU6vOsC18wX63i++0ZCkEIp06htWnksAy+eobY5400AKxEOKRqTqiEKpzhE5ilZAbQCMIS7jlzgmv1yU/eXn0s0HSDDMQZDly6V1uFj35aLW78P4DcATponFT0Kpxhxzg0Iv14yGKHgOZ6FU7s6p72p8CNVoksjemJUYepzxk7r8PEvMVvBdABbGWM+0WWlAgqnGoosZZsPoBeAEYE/VgxxvPukmWZzk+OR8rK5ZehFy02nX/4kGFsI4BAtQXx8FE5RijzCmQC0BnAerzp4kePjyfW9330LcOqpk+gopSVe6/nXv6e26PEKgF8BeOhRr3oUTlGI9JaKAfQFMNq7ZFofx3svIuMWciOJoSownT5gm3X4+EksK28egB3Ui/onCqfjOGbAuwTA2NCBredVvflAnn/tb6JLI2lAqlM7mDXy2tmGjmc9gPDrMDRgfgwKp+PgnBcDGATOr/AseLuLY+prgIfGMkkCSRKMvfvsyzr/tknMXmsGY4xWD4ygcKoG59yIcG9pfOjwrnOqXr8n37+GektEO1KdWkHbJTfPUtv2uxdAGWPMK7om0Sic/oZzngegH4AbvCtmnuJ4/Slwl1t0WSQTyBLMA87aYT1/wp1QTV8yxg6LLkkkCqeIyKB3YwCjucdxiePdBxt5v/9OdFkkAyklTTxZl939mtKw7XMAtmTqYDmFE/58jGsP4Jbg9jVnHfnv3ZbQnn2iyyIZjFnN3DrymmWmPhffAuCXTHzMy/hw4pznADgTwI3eRR92rXrzecBPr54QHWAMpn4D92SNvHsCVNMsxliF6JKS2nzRBYhyzNylC+D3XF319n9KvN99K7osQv5BadHcZb/6oclSYdO3kEFzojIynDjnKoCTAVweOrzrosrnbs6j10+InkkFuSHb5bdPV9v2ewzAWsZY2nfvMy6cIuNLvQBcHyhbduaRZ+820Mu6JCWoKqznX7LKPGjc7QAWpfs4VEaFE+fcivA0gTu9S6Z1rXrtKSBAy+yQ1GIaOGhP1qgHrgNj8xljafsOVcaEE+e8FoCh4PwO56eTS9wzpokuiZCYGbp0dtiunHQ7s+ZMZ4yl5Y6raR9Okffj6gO4AEH/zVWv3VHPu3iR6LIIiZtS0sRnH/foI1LtJm8B2Jlu7+VlQjg1AXAZd1eOq3x+fAG9tEvSiVRYELSPfXCKUtLlacbYZtH1JFJahxPnvCmAMbzywNUVk8fmBLdsF10SIQnHsm0h+7h731VbnzaRMbZJdD0Ja5foArTCOS8BcH3o8M7LKx4bawvtphnfJH0xq4Xbxt0zzdCu/72MsTLR9SSkTaILSLTIGFNzAOND+zZfWvHo2KzQwXLRZRGiPZOR28fcPtPQedidADam+hhUWoVTJJhaALgxtO+PiyseGWcNHa4QXRYhyWNUue2y8XONvS68DcD6VA6otAmnSDCVArgpuKfs4opHxlp5RaXosghJPlVB1ujr5pn6XHwTgA2pGlCS6AIS4ZhguiG0b9PFFZMomEgG8wfgePvFAZ5FUycDKI3cHykn5cMpcuGbArg2dGDr6IpHx1l5OQUTyXD+ABxv/Xewd8nHjwJomooBlfLhhPACcWN5xd7LKx4bZ6XBb0IifH5UvfnsMN8vXz6I8H2SUlI6nDjn9QBcxZ3lV1Y8MS4rtO+g6JII0Revn1W9PGmk//eFd0Xul5SRsuHEOc8HcDH8nmuOPH1dTnD7TtElEaJL3OVmVa9MvCK4fe11kfsmJaRkOHHOLQDOAec3VE65NT+wIS3mnBGimdChCqlyyr23hQ7tGBW5f3Qv5cIpsh7TQAB3OWc8Vc+3fIXokghJCcHtu9XKV+5+jLsrB0fuI11LqXDinCsAegK4x7Pwg8buTz8SXRIhKSXw+3pz1Vv3vQSgZ+R+0q2UCafIV6FtANzkX7ugg+P150SXREhK8i1dmu/8+NEXALTR8xSDlAknAA0AXBXa90f/I8/9BwhlxBrvhGjC/cWMFp6v35qE8H2lSykRTpxzG4CLuMcx4sgztxjgSeulkwnRHudwfvxWf/+6xeMj95fu6D6cIgN3gwFcU/XmPXnBnXtEl0RIWuAuN3P87/EbQod3nqfHAXJdhxPnXAbQA8Dt7nmvNPItXSq6JELSSnDXXtXxzsNPg4dOidxvuqHrcAJQAuA6//ql7Z3vvym6FkLSkm/lTznOT554FuH7TTd0G06RbcIv4ZUHBlW+cB8NgBOiIfcXM072rph5V+S+0wVdhlNkq/CzAFxa+drdZlr+hBCNhUJwTn3potDBHedF7j/hdFFENToBuNnzzf/q+39ZJboWQjJC6MBhxTH18ccRvv+E01U4cc4lznkxgHHB3Rs7Ot57VXRJhGQU3/Llee55r03mnBeL7kHpKpwi9QyD3zu08oUJgN8vuh5CMo5r+ru9AmXLL4fgfNBNOEVSugOAMc7pT+YFt+8SXRIhGYm73MzxwdMTEPB1Etl70kU4Rd7vqQfgusCWX1q753wuuiRCMlqgbLPVOeOZ5wHUE/X+nS7CCYAKYBCC/iFVrz1I0wYI0QH3vM87+dctGo3w/Zl0wsMpksonA7jKNXdKLj3OEaITHh9zfvLyBISCQlYvEB5OAAoBXBnat6mTa/pU0bUQQo4R2FBmc8+Z8hjC92lSCQ2nyGJXvcH52ZWv30/fzhGiQ645n/QN7l4/ONmL04nuOTUHcKl36Sd1Aus2CC6FEFIdXumQnDOn3Ifw/Zo0wsKJc24FMJx7HH0dH04RVQYhJAq+H35o4F/7zZjIfZsUQsLpmCV3z3HNetFMO/QSonOhEJyfvXE5kri0r6ieUz6AEaEDW9u4Z88UVAIhpCYCG8psnq/fuhvh+1dzosKpPYBBjg+fVGkQnJDU4Zr90QBedbBLMs6V9HDinBcAuDCwfklj3/LlyT49ISQOoQOHVNfnLz0YuY81JaLn1A3AAMe0F3S9ZxYhpHqehV93CO4tO13r8yQ1nDjntQCc71/7TZ3Ahj+SeWpCSIJwp1tyz33r7sj9rJlk95x6AujnmDZFVwupE0Jqxrt00cnBXesGanmOpIUT5zwXwAjfL18WBjdvTdZpCSEa4G4Pc335v7si97Umktlz6g3Oz3BOe0X0rHRCSAJ4f1jcIrD5p2FaHV/zoOCcM855FoALfStn5QW379T6lISQZPD4mPvrqXdyzrO0mJiZrF5MbwADXLPeFbJoFSFEG94Vy5oHd28YpMWxkxFOKoALAmXLcgKbtiThdISQpPF4mWfhtAnQYEE6TcOJc64iPK/pTOcXtGMvIenIs+Tb9txxuFfkfk8YrXtORgBDQ/s21aL95whJT7y8UnJ/886tCN/vCaNZOEV2bWgCYIBr9usA5xpfIkKIKN4fFvRFKNg0kbu1aNlzMgPozasOtvAs+k7ra0MIESi4c4/JPf/1MQjf9wmhZTjZAQzwLJmuwB/Q/OIQQsTyrVp6NsL3fUJoEk6ccwOAjgBOcX9Ne9ARkgn869bX8f+6YEDk/o+bVj2nLAD9Axt/yAnt3Z+8q0MIEScYgmfZl+MQvv/jplU4NQJwuvvbT5J1WQghOuBf80t7+L1NEnGshIcT59wEoAd3VjT3Llua9ItDCBEndLhCdS9457JIDsQloeEUeb+mNoA+3h9m0EA4IRnIt3b5UAC1433fLqGrUTLGOOe8KYAu7oVzRF4fQqonSZBy7ZAKakHKrwXJli26orTDJDkHQFPG2PZ4jpPQcOKcWwD0Cu3bVI/WbCKiyfXqQGncDHL9plDql0ApKoFU0BCQaK1DjVkB9OKcL2eMuWI9SMLCKdKFqw+gi2fZF7RmE0k6qagQhjadYGzTE0rTjmBWzdZBI8cnAegCoD7nvIwxFtPrIQkLp8gjXSMArb0/LBB9cUiGkGrlw3Rqfxi7DoZclNTdssnxtQbQiDG2MdYDJLLnpADoFtxbVhzcuUf0hSHpjDGo7drA0n8k1NanAYyWCdOh+gC6cc4XMMZi+mYskWNO9QG0866cR490RBuSBGPPXrAMvhpyUanoasjxyQDaIZwLW2M5QELCKTLe1BhAiW/lQtEXhaQbSYLx1N6wDr8uPKBNUkUJgMac822xjDslJJwi401tQxV7mgY2bRV9QUgaMXTtCuv5N0KuUyK6FFJzTQC0ZYx9G8sPJ6rnZAPQ0bfmWzOt20QSQW5UDNvoO6GUdBFdComdBUBHzrmNMVZV0x+OO5wij3TNATTzrVoi+mKQFMcsZlhHXg1Tn1EAo+HLNNAMQHPO+c81fbRL1IB4cwT9DX1rVou+ECSFGbp3h+2Se8HstUWXQhKnAcKdl59r+oOJCqc2ga2rC+Hxir4QJAUxqxm2q26DofNQ0aWQxCsE0AbAhzX9wUSEUy6ATr7fllIfnNSY0rIU2ddNBsupK7oUog0ZQCeEc+JwTX4wEYHSHEChf12Ne20kw5kGnImcO9+iYEp/hQjnRI3E1XOKDIaXIuDL92+IeZY6yTSMIWv0WJjOuEJ0JSQ58gCURl4EjnpQPK5wisxvah7YtqYAPr/oC0BSgSLDft09MHQeIroSkjz5AJon9du6yA6f7fybfknIguYkzRlUZN/ycPh9OJJJTADacc5VxljUvZh4x5yKART5y9aKbjzRO5MBOXc8ScGUuYoQzouoxRtOJQDsgQ2/i2440TNVQfatj0Mp7SG6EiKOHeG8iFrM4RQZDC/hFXuyQ4ePiG440StVQfatk6C27Cm6EiKWDUBJTdYVj7fn1CSw/Teb6FYTnZIk2G98EGrrvqIrIeLZEH4ROGrxhBMDcJJ/+zpVdKuJPmVddSMM7fqLLoPogxHASQjnRlTiCacCAI0C28poGULyD+bBw2A69SLRZRD9YAhvtlsQ7Q/EE07NAFiCO7aKbjTRGUPXLrCOuEd0GUR/LAjnRlTiCafGCPpNwd37RDeY6IjcoAj2sU/Rut6kOkaEV8yNSjzh1CC4p8yEUEh0g4lemAywj38SUOPeiZqkJwPCS6hEJb5w2reFZoaTP9muvJWW0yXHk7Rwqhc8sDOhOwaT1GXsexqM3c8RXQbRNxVAvWg/HFM4cc4NAIqD+3bQvs4EUq18ZI26T3QZRP9UAMWR/DihWHtOhQAKg/t3i24s0QH7mPvATFmiyyCpoTDy54RiDac6AIyhgwdEN5QIZuzdB0qLU0SXQVKHEeH8OKF4wokF9x8S3VAiELOYkXXhHaLLIKmFQeNwqs0dhxX4aYG5TGYZPhLMFvWEX0KA8JriUW2vE2s41QpV7qdv6jKYVJALcz9aZpfUmAygVjQfjDWcCnjlIdptJYNZR4wBVKPoMkjqkRDl+3WxBkxesPIghVOGkouLYOxGc5pITCSENzyI6oOxyOWOIxROGcoyeBS9O0dixRDew+6EYg0Ye8hZIbqRRAApLwfGbmeLLoOkLobwkr0nFHM4cVcV/erMQOYzzwVkWl+QxEzzcMriTgeFU6YxqjD1vVh0FSS1SQCiep0g1ukAZh4MUDhlGGO3UzLiNZXQga3wb1mN4P7tCB3Yg1BlObjbBe71/OVz3OcH93prdGzudgPBoOZtYGYTIOtyto+k1Ksf1coEsVZv5QGagJlpTL3ScKyJcwS2r4VvzXfwl/2KwIYN4E6X6Krib5ZDv20IBANRLfgVazgZ4KvZbwyS2qRa+VBLu4suI2GCuzfCs3g6vIsXIHS4QnQ5pBqxhxOv0bbnJMWZ+gxM/ekDPATfz3PhmvM+AhvKRFeTsbjLHdVYd6zhpHK3U3QbSRIZO58puoTYcQ7viplwffoGgrv2iq6GRCnWcKJF5jKIVFQIuahUdBkxCZStgOO9JxHYtEV0KSSCe6IbEop5OJ/7fKLbSJLE2PVU0SXUGHcdgfPDR+FZ8I3oUsjfBaPbFCXWcAoyg4F6TxnC2DG1du0NrF+CypfuR+jwEdGlkOrI0U2vjDWc/KBHu4wg5edAadhWdBnR4Ryumc/CNX0q6Asb/WKm6FaziDWcfMxspc3JMoChbafU+JbO70HlizfBt/In0ZWQE+GI6jdHzOGUEv9gSdwM7XuLLuGEuLMcRyaPQeAPGvROBcxiiiqcYn23zgkDLTSW9iQJasueoqs4Lu4sR8UjV1AwpRLOoxoRjzWc3ExW6KE+zaktm+v6XTrucaDisasR3L5TdCmkJgxGTcPJwRSVwinNGdrpeMsnzlH18q0IbtkmuhJSQ0xiUb35HGs4VTKrfn+jksRQW3QVXcK/cn3xX/h++ll0GSQGzGSOahZm7OFksVHPKZ2ZDFAathFdRbUC29bA9cn7ossgMWImoyeaz8UaTuWSNZvCKY2pLVsCkg6nsoWCqHrlfiAU3SxjokOq0RHNx2INp8MsK4f+daQxw0mdRJdQLc9379EAeIpjBmNUU/djDaeDsr2AwimN6XG8iXudcE57S3QZJE7MZD4QzediDacDzJ6v/VqjRAyTUZfjTe75b4BX0VI9qY4ZjHui+Vys4bRfstemdXrTlHrSSbobb+LuSrg/nya6DJIAzGTZHs3nYg2nvSwrLwSVtghKR4ZWHUWX8A/ub94Gd0f1JQ/ROZZlXx/N52IOJwBeuXa+6HYSDagtuoku4a/8HrhnfSK6CpIgSmHDNdF8LtZw2gdgn5RfILqdJNFMRigNThZdxV94Fk/T9W4ipAZMxqCh89A/ovloTOHEGPMB2CHXLqJv7NKMWtocYLH+ztIA53DN/Uh0FSRBpNwcZyQ/TvzZOM6zS65dn76xSzNqib56Tf5fFyC0e5/oMkiCSDk5B6P+bBzn2S7XLqaFxNOMWtJBdAl/4Zr7rugSSAJJ1qwdUX82jvNslwsb086a6YQxKE3ai67iT8Fd6+Bf85voMkgCSfbcDVF/No7zbJGLmrsg6Wh8gsRFrlcHzGwXXcaf3N9MFV0CSTApt9ayqD8bx3n+gKw65aJC0e0lCaKWthZdwv/zueFZuEB0FSSRJAlqSbuo9+qKJ5wOAtgqFzcS3WSSIGpz/TzSeZbNAKLcfJGkBik/16m2Pi3qt7bjCScO4HelQbOA6EaTxFCb6Sec3F99KroEkmBSXt5uILqdV4D4wgkANivFLehNzDTArGZItZuKLgMAENi2mpbfTUNSTvSD4UAc4cQY4wDKlIataVvVNKCUNNfN/nSeBTTpMh1JtpyVkdyI7vNxnq9Myi06LOVli243iZParJXoEsJ8bniWLBRdBdGAUr/ZvJp8Pt5w2gFgt1J6kuh2kzipTfQxM9y7cjYNhKchKS/bZTrj8hptxxxXODHG/ABWqc1a0aB4ilMatxNdAgDA8/1M0SUQDUiFdTZH8iL6n4nnhJxzBmCj2ujkCtGNJ7GTauWB2cSvMBE6uA3+32s0ZkpShFxY9FMkL6IWb8+JA9igNOm4FwZaeC5VKSUtRJcAAPAs+gTgtKlPOlLqNpxfk8FwIP4xJwDYCNW4V21eIrr9JEZqMx3MDOccnu9rNF5KUoXJGDD1umB+TX8sEeFUDmCl2rI9/cpLUWrzzqJLQGDjDwgdLBddBtGAXLdwG7PXOlTTn0vUW7trDC271vjkRDxmNulipxXPks9Fl0A0IteptySWn0tUOG1UmnTcDJNR9HUgNaS2bi1+5Uu/B94fYvr3S1KAobTdjFh+Lu5/lZFBro1QDBsNbcT/BiY1YzhZ/GYGvlXzaWeVNMVy7VWmM674pqaD4UCCek6MsSoAPxna9KCVMVOMoe1pokuAZ/Fs0SUQjSj16q+K5EONJSScIvMXVhtO7r1F9MUg0ZMbFEHKLxZaA686CN8vq0RfCqIRubDe3JrObzoqUT0nDmCLlF/8u9KssejrQaJk7Hyq6BLg/XEOEKJNfNKSIgdNfS+YEcsjHZC4AXEA2AlglaFjT5pSkCIM7fqKLgGeJXNFl0A0IhfXK1MatYtqj7rqJCycGGMBAMuMHfrtEX1RyImxXDuURmIXlwsd3IHAhpj/7RKdk4uKZ0ZyISYJC6fIc+VWuV7LX+T6dUVfF3ICxq69hK/f5F1Gc5vSlqqELKdd8FGs401AYntOHOFHuxXG7qfRo53OmboMEF0CPIvpdZV0pTQo3qCU9tgQ63gTkNgxJzDGXAAWGTsPoi1adYxl26CUdBVaQ3DHbwjupBGAdCXXrTctkgcxUxJZUKQLt0kuar5EbtLo3ODmrSKvD/kXxq6nCJ8V7ln2hejLUC0pLwdyg4aQaxdByi2AZMsDM1rATBYAAPd5AH96LIbnmvW+Nr8gVDVg7nPeVM6fYfH0nBIaTowxzjnfD+A7c6+BZzs2T6EdN3XI2Lm/2AI4h3dx1NuXaUeSoDRvBkO77jCUdIDc8GQwk010VUkROrAVwVef1uTYcv26q5UWp2yNJ5iABIcTADDGPJzzpcZuw8ocH7xeCj8tkqknLNsGtbSH0BoCfyxH6FCFsPMrJ7WAqdcgGDsOArNk5vr3zpkvaTa/TKnf6A3GWNzvIyU8nCK2MlvBfGO3HqXeRbRYvZ4Yu/UEJFloDZ6ls5J/UlmCqXdfmAdeDrmoVGj7RQvuKYN34feaHJvZrFVZI++chrHx98q0CicHgPmmU8++3LtoYZZG5yAxMHU7S2wBQT+8Sd5dxdC9O7JG3AqpoKHYtuuEY+pkzXpNcv36s5m9VmUijqVJODHGfJzzn9SWPb+X6tQ+K7R3vyYXgtSMlJ8DpVkXoTX4Vs0Hd7mT097a+bBfcx+UFqcIbbOe+Ncthv/nX7Q5uCRxtWnLJxljCVkAQMsB60oA88ynD6EXp3TC2KOP8ImXniVzknIeQ/fuyJ30CQXTsTiH431tBsEBQK5fZ631wnvWJ+p4WoaTG8D3pu7DNkLV6umR1ISx2xCh5+fOcvh+rtHWZTXHGCznj4L9uufBTDSicCzv0k8Q3LpDs+PL9Rq+jPB9nxCahRNjLARgM8upO9vUq7dmF4RER6pbKHw5Xu+Ps4FAULsTMIasK66HZdhNQtupS34PnB+9otnhpYLcg7bLHno/ct8n5pgaXxIvgM/NA68oF/04kelMpwqe2wTAs0jbReWyrrgBpr6Xim6mLrlmvYjQ4SOaHV9p3PRVZs1J6HKmmoZTZIfPZXJR8y/U9u20PBU5AVP3s4WeP7TvD01XIDAPORumvpcIbaNeBXdvhGvmNM2Oz7IsbqXpSY/WdEffE0nGDG4/gI8tZ17qSMK5SDWU0hJIBWJXvHR/r93NobZqCesFdwltn25xjqo3HtD0cVpp0vgjy+AbnIk+brJeL/lebdlzttKUVskUwdRrkNgCggF4vv9Kk0OzbBvs1z0l/FtIvfIs/ACBDWXancCgBuSiRvdqcWjNw4kxxhljDgAfms8cSb2nZFNkGDuLnXjpW/M1+JGY1rg/PsZgv+4BMHstoe3Tq9DhnXC+N0XTcygN6s+xXfLgrnjfo6tOMl/M/d7YZegcWoguuQwdO4FZc4XW4P72U02Oax5yNtSTxK+Drks8hMoXJ2i75ZaqBpQmLW7X6vBJCyfGWDkk+UPL0EsrknVOApj7CB4Ir9gD/6rVCT+u3KQRrOdqdl+kPNesF7R9nAOgNGn4hW30xI1aHT/ZS5osNnYd/oVcrw6tlJkELMcOtVUfoTV4Fk9P/HtcBhXZ1z0KyDS5tzqBravgmva+ticxqn5D+x53anmKpIYTY+wAZOVjyzlXlifzvJnK1Luf2BUIOIdnQeJXIMi66GpIhc3EtUvHuLMclc/dqfl2W0qjRtOtQ8Zr1msCkt9zAoBlxi7DPpObNKLek8ZMPc8Ven7/+iUI7T+U0GOqbVrBdPplQtulW5yj8sVbEDqQ2Gv+DyaD19j1NE2+oTtW0sOJMXYQjH2YdcG43ck+dyZRmjeFXLdEaA3ubxM8t8lkhO2aR2nawL9wfvAQ/Gt+1fw8atMm71kGXL1J6/OIWkb3F7X1aZ8YunShFQs0Yu53vtDz8yP74Fu+LKHHzLp4LKQc+ra3Ou55r8A9V/tF/Fi2rdJy9rj/JKNNosLpEICPrOff9DtUVVAJ6YtZLTB2Eju3yf39R0Awcb97lJalMPUeJbRNeuVZNBXO995IyrnUVic/prbokZRtc4SEU2TC1hq5bslU85lDaJHxBDP1Ph1QTeIKCAbg+TqBu6uoKuxXPUSPc9XwLvoQjlefAbj2Q7hSUeFm+7XPPa/FhMtqz5eMk1SHMeYE8Jll8LULWI5dVBnphzGYTxfbw/Ct/gqhwxUJO55l+AWQCpsIbZMeuee8jKpXn05KMEGSuLFdl9si921SiN66aSOzZL9pveAK7dZyyDCGzp0hFTYVWoP7q48Sdiypdj4sg8YJbY/u+D2oevU2OD94MznBBEBu1OAb60X/Sepmg0LDiTEWAPC9qddFU5UWzUWWkjYsg68Qev7grnXwr/0tYcezXXYboBqFtklPApt/Qvl9F2i2e0q1TEaPqWf/8ZH7NWlE95wAYB8Ye902+q7faDnf+Bg6d4LSpKPQGtzz3k7YsdS2J0Ntc4bQ9ugFr9gDx//uQcUD1yZ9G3e1ebPHzP2vTtja4NESHk6RwbW1cnHr/1qGj9DwLcU0Z1CRdYnm8+KOi1cdhGdRgn6jSxKyLqJ350IHtsLx3v04dMu58Hw9X/OZ338n1c7fYLti4mPJGgQ/ll66Kn4AcyyDxvbyLv9uVHD7LtH1pBzLOSMh5dUTWoN7wXtI1A7PxlN7Q67XUmh7ROHuSnh/nAXPwtkIrNf0DZHjU9WAsWOPq6SC4oRs9VRTuggnxhjnnO+CanreNnpC94pHbm6S7N8QqUyqUwuWM8eKLSLgg3v+54k5lizBevYNYtuTTDyEwNZV8K9bBt+vK+BftyFhIR8PpUnD562j/rNURK8J0Ek4AeHdWjjnPyulPZ4x9T9zsufL2QIn6qQW2+V3ALLYyayepdMStqCcsVdvSPlilxVOJO51An4vuM+FUOVBhMr3InhgB4K7tyKwfRMCW7cDvoQuvx03qVb+JlPPQXcncjeVmtLVrDbOuQSgHvc6H6l4cNQl9Hh3YoYuXWAf/6LYIngIhycMRWjPPtGXgySCUfWb+w/ubR1x93KR4SR8QPxYjLEQY2wHM1pfsI15kF5tORGDiqyL7xZdBXw/z6VgSiNqq9YPZ114zw8igwnQWTgdY6XSsO0k64jRNDnzOKwjRgsfBAcA1+eJmz5AxJIbFC3NvuXVh0XXAeg0nCKJPds84JoX1bZtNNwiNnUpTRvD3P9q0WUgsH4JApu2iC6DJACzWY8Yu/a9SHSP6ShdhhMAMMYqwNi7tise+JJl20SXoy+yBNvVDwBM/F+fc4a2u3uQJJEkbmjX8Trr8Ju3iS7lz5JEF3ACZVJ+8VO2q+/8A5LeS00eyzkjIdc/SXQZCJQtg/+3pE8cJhpQSpq+YRvz1Iei6ziWru94xlgQwFJDu/7/sZw7ktYdByA3KoZl8PWiywAAOKe/LLoEkgBSYcEv9uufvCFyv+mGrsMJABhjXgCzLENvfNLQpbOQmaq6ociwj5moi11HAmUr4P/1d9FlkDixLMthQ7vOw+W8erp7dUz34QQAjLEqMPa+7fKH3pXr183YjRGs518CubiV6DIAAM5PXxJdAomXqgQMnbtdZLt04nbRpVQnJcIpYjuzFbxkGzdxIUyZt4SGUloC86BrRZcBAPCvW5TQZVGIAIzB0LbtPbYrH58vupR/kzLhdHRpX6Vh24n2MXdsyqgBcpMR9nE62XWEh+B490nRVZA4KS2av26/acrTot6bi0ZK3eGRxa4WGzoPmZA1epzGm3Pph+3KmyEVNBRdBgDA8937CG6nXb1SmVxctDDnnveuT/bicTWVUuEE/DlA/qXp9MvuMg8e5hBdj9aMPXvB2F3s5phHcXclnNPeFF0GiYNUO3+9ZejoYZH7SNdSLpwAgDHmAvCp9fw7Jxk6dUzbb/Ck2vnIuuwh0WX8yTXzv+CVaf/7IG2xXPtey5nnDzL1OLdCdC3RSMlwAgDG2CHIyju2MU88r5Q00XX3NCaqAvv4x8BMWaIrAQCE9m+Ge26C1msiSceslipz34FDzP2vSpl3jVI2nACAMbaLme0v26978lW5uEgX7wMlStaoa6A0aie6jD9Vvf1IQjfJJElkUL3G7j1HWM+dsFJ0KTWR0uEUsUUqKH7GPv7Jt6Va+Wlx9xi6dYPpjMtFl/En7w+fwr96jegySCxUJWDs0vXirMse+VJ0KTWV8uEU+Sp0k1y35An7TY9PlfJydPvVaDSkuoWwXfWo6DL+xB2H4XjnedFlkFjIUtDQtu0429hnput5ysC/SflwAv4MqA1Kw7YP22967GOWbUu5vwgAgMmA7Juf1s04EwA43nsYvCppm7ySRJGlkNqmzbX2m6a8kYrBBKRJOAHHBFSTjg9m3zTpk5QLKMZgH3c35CL9bC7qX/sNvIsXiS6D1JQshdTWrcdn3/raa6kaTEAahRPwZ0CtV0q63Zd906Mfslx7yvzFmIeeC0PHs0SX8SfucaDqjcdFl0FqKhxM12bf/sZLqRxMQJqFExAOKMbYBqWk6/3ZNz/xnpSXo/tBckPnTrCeN0F0GX/h/ORJhA7SKjUpRZEDaps21+RMePOVVA8mIA3D6SjGWJnSpOOD9lufel2qU0u3ASU3KoZtzGR9vDcX4V+/FJ55c0SXQWrCoPoM7dqNzrnt9TdEl5Io+rkjNMI5bxLa98f1R567/Ybg9p3iF0I6Bsu2IXfiu7rYpOAo7q5E+V3nUa8plZgMLmPnbiPtY59Oq1myadtzOsYWqbDZM9m3Pv+g0qK5ft4nMhmQPeFZXQUTADjevp+CKYWwLMsh06mnD7KNeeoL0bUkWtqHU2QMaoeUX/xK9m1TbjR07SL+5TBJQvaNE6E0bCO6kr/wrpgJ7+LFossgUZLycjaZBwzraRs98ft0GGP6u7R/rDsW59yKYKC/44OHXvTMm1tXVB1Z19wM06kXib4cfxGq2IPyCSPAXW7RpZAoSHVqL7UMPHeYud+VB0XXopWMCicA4JwbAfRyz3l5svPjt9shkNw13a2XXAXzgDGiL8PfLwqOPHE5rW6ZIuTGDT/OvuX50Xpc9zuR0v6x7u8i69h8bx407krbmAmfMZs1ad/kmYedp79gAuCeO4WCKRXIUlBpWfpI7sRPLk73YAIysOd0FOdcAlAc2PzTmKrXH7oluH23pguTmwcPh/XCe0Q3+x8C65egYtItQEi3sy0IAGYxH1FbnzzaPv7FL/SyI6/mbRZdgGic8xxesXd41TsTJ/tWrCjQ4hym/gORdelE0U39Z9sr9uDwPaPAj1SJLoUch5Sf87uxS69hWRff/4foWpIp48MJ+HMcqr1r5rMvuT77uD38/oQd2zTwLGSNul9XkywBAEE/Kh6+GIGyzaIrIf+GMcj16nxgOefKa0xdh2fc29c6u2PEiTzmNfb9PPdOx/vPjw7tO6jGe0zLORfAcs7toptWLcfb98Lz1TzRZZB/Y1A9SuOGt+fcN/WlTHmM+zsKp7/hnOeFyncPcUx9/Anf0qW1Yz2O9aIrYB40TnRzquWe/zqc77wiugzyL6S8nN/V1m1H2sc8ldEr/FE4VSPymFfi+frNZ5zT3j6NO13Rf6spS7BddTOMvS4U3Yxq+X78HJXPPwzwtJuzl/okKSTXr/Nf2zUP3qU2bp/xE84onI6Dc14c2LRylOODp+4KbPjDfqLPM6sZ2Tc/CqXFKaJLr1Zg4w+oePQWwJ9++0GkOma17FNbtb4q+8aXZomuRS8onI6Dc84AWOH3ljqnT37BPX9OV/j81V4zqU4t5Nz+PKTCZqLLrlZg2xpUTBwHeNJ2J63UxBikgryPTaefdYNl8A0H0vE1lFhROEXh6Jwo/+qvRjo/fe2OwKYtOcf+f0OnjrBd/SiYNVd0qdUKHdyB8vtH05QBnWFW836lWcn47NvfmJapg97HQ+EUpUgvyoRQ8GTn9MkPeb6e0497vJL1oqtgHnC16PL+ve7KAyh/+HKEdu8TXQo5SpKCcr067xpPOeNWy+Abyqm3VD0KpxqK9KLyA5t/GsI9zpHqSad2A6CfHQmOrdXjQMXDlyK4dYfoUkgEy7WvUxo3HZN9y6tLqLd0fBROMeKcGwA0AjAYwNkAOgPQ9BWYGgkGcOTpa+BfvVZ0JQQATMZKpUH9h+zXTn5BrtVAP+uK6RiFUxz+HDAHWgEYAuBcAE0BxD2BM87CUDnlZviWLBF9iYgkBeWiwo+M3freYhl+8356hIsehVMCcM5lADYAnQCchXBIFQIwiKjH8dbd8HzzlejLktkYg1Q7/1uluOGt9pumrGGMJXdtnjRA4ZRAnHMF4ZDqCmAowr2pOgCStna5c+pEuGen1VLSKUcqyF0u5RfclXPfB4sYYzSpLEYUTho4JqS6AzgHwEAAdaHx+lmuGU/BNf1D0c3PWFJeziqWkzMh96Fp31IoxY/CSUORkMoC0AXAhfj/kEo49+wX4Zz6P9FNzkgs27ZWyrbfkTvps68olBKHwikJImNSFgDtEQ6pMxH+pi8hPF+9AcfbU0Q3M7MwxqXc7KUwGSfmPTHraxpTSjwKpyQ6JqRKEH7c6wegIwA51mN6FrwDx5v/Fd20zKHIfikvZ6aUlz8p5973aaBbQxROAkRCKgvhwfKeCIdUH4S/4YuaZ+EHcLz2LK0wkAwmY4WUm/OusV3nZ62j7t9GoaQ9CieBIvOkzAByEe5N9QdwGsK9qeN+w+dZNBWOV5+hYNKSJHEpx7ZCys171TL8iumG9gMraZ5S8lA46UAkpCQAOQCKAbQD0Bvhb/tK//55CiaNmYyH5Nr5H6vNWk7JuuKx3wCEKJSSj8JJZyJBpSL8iNcIQAeEH/1aA2jmWfi+4njtOQqmRDOoTikvd4GcnzfVet4NM5SSLl4KJLEonHQqElJHg6oIQGP/7wtPq3zxgZv5kSqL6PrSgqq6pIK8RXKtgg+N3fp9Yjp1lAsAp1DSBwqnFHBMUEnwewqcM54ZHti6YVhw9+4uoYPleaLrSykmY7mUm7OQGQ3T1NLWM7IuecgDCiRdonBKQceElcE9d0ov/6bfzgvu39sruHt3M3h8Yl861htZCki52euY2fwV93g+zntm3o+gMEoJFE4pLhJUAMAC29ZkeRZ9OiR0cO/A4IH9nYP79jWGxyfk5WNhZMkvZdvLmMW8kHu9XzCzeWHupM+cAECBlFoonNLQ0cAKlK2QXV++3ZX7/YO4o7JHqLyiNFReURuBYMyTPnVFkoLMZt3NDIbfAf5dqLJqgVxYe1XupM/8FESpj8IpQxwNrIoHRyjc62sn5WSfzr2+jtztbh6qqqzPKx05CIY0fTE5ZoxxZjaVM6tlC1RlNa9yLOYe709y3cL1FETpi8KJAAAOjOokM6u5kZSX25ZZrK0B3ox7vQ0QCBRyr8/OfT4b93jM8PoTu/yLIgeY0eCCQXUwRS2HLO8FsJV7PBt4pWMdQqEyAFtrvb+SVo/MMBROpEYOjOpkBJAf+WNHeIY7AGQjPJFUxV/XVA8CqIz8dwWAAIByAIcAHKr1/kqX6DYRQgghhBBCCCGEEEIIIYQQQgghhBBCCCGx+D8SHHa/vrxdHwAAAABJRU5ErkJggg==" alt="传发金融"
@@ -1092,9 +1098,9 @@ setTimeout(_applyTwConfig, 100);
   <!-- 右侧内容区 -->
   <div id="main-content" role="main" aria-label="主要内容" class="flex-1 flex flex-col overflow-hidden" style="margin-left:0;">
     <!-- 顶部栏 -->
-    <header class="bg-white/70 backdrop-blur-xl border-b border-gray-200/50 px-4 md:px-6 py-3.5 flex items-center gap-4 shrink-0" style="position:sticky;top:0;z-index:10;box-shadow:0 1px 8px rgba(0,0,0,0.04);">
+    <header class="bg-white/70 backdrop-blur-xl border-b border-gray-200/50 px-4 md:px-6 py-3 flex items-center gap-4 shrink-0" style="position:sticky;top:0;z-index:10;box-shadow:0 1px 8px rgba(0,0,0,0.04);">
       <button onclick="toggleSidebar()" class="md:hidden text-gray-500 text-xl p-1 rounded-lg hover:bg-gray-100" aria-label="打开导航菜单" aria-expanded="false"><span class="ico" style="width:20px;height:20px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></span></button>
-      <h2 id="page-title" class="text-base font-bold text-gray-800 flex-1 tracking-wide">数据看板</h2>
+      <h2 id="page-title" class="text-base font-bold text-gray-800 flex-1" style="letter-spacing:0.03em;">数据看板</h2>
       <div class="flex items-center gap-3">
         <span class="text-xs text-gray-400" id="current-time"></span>
         <!-- 待处理事项 badge -->
@@ -1112,7 +1118,7 @@ setTimeout(_applyTwConfig, 100);
     </header>
 
     <!-- 各页面内容 -->
-    <main class="flex-1 overflow-y-auto p-4 md:p-6" id="page-content" style="background:linear-gradient(180deg,#f0f4f8 0%,#e8edf3 100%);">
+    <main class="flex-1 overflow-y-auto p-4 md:p-6" id="page-content" style="background:linear-gradient(180deg,#f8fafc 0%,#f1f5f9 100%);">
 
       <!-- ========== 数据看板 ========== -->
       <div id="view-dashboard" class="hidden">
@@ -1969,7 +1975,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F01" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-01 带教协议书</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-01 带教协议书</h3>
       <button onclick="closeModal('modal-F01')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     
@@ -2045,7 +2051,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F02" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-3xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-02 学习考核评分表</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-02 学习考核评分表</h3>
       <button onclick="closeModal('modal-F02')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 阶段指示器 -->
@@ -2116,7 +2122,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F03" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-03 带教过程评估表</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-03 带教过程评估表</h3>
       <button onclick="closeModal('modal-F03')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-2 gap-3 mb-4">
@@ -2245,7 +2251,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F12" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-12 带教激励核算</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-12 带教激励核算</h3>
       <button onclick="closeModal('modal-F12')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-2 gap-3 mb-4">
@@ -2371,7 +2377,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F04" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-04 话术演练记录表</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-04 话术演练记录表</h3>
       <button onclick="closeModal('modal-F04')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 循环进度提示区 -->
@@ -2399,7 +2405,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F05" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-4xl w-full p-6" style="max-height:90vh;overflow-y:auto;">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-05 周带教工作复盘</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-05 周带教工作复盘</h3>
       <button onclick="closeModal('modal-F05')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 循环进度提示区 -->
@@ -2539,7 +2545,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F06" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-06 新人周工作心得</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-06 新人周工作心得</h3>
       <button onclick="closeModal('modal-F06')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 循环进度提示区 -->
@@ -2568,7 +2574,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F07" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-07 录音学习心得</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-07 录音学习心得</h3>
       <button onclick="closeModal('modal-F07')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 循环进度提示区 -->
@@ -2597,7 +2603,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F08" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-08 话术评分卡</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-08 话术评分卡</h3>
       <button onclick="closeModal('modal-F08')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-3 gap-3 mb-4">
@@ -2639,7 +2645,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F09" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-09 徒弟评师傅</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-09 徒弟评师傅</h3>
       <button onclick="closeModal('modal-F09')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-3 gap-3 mb-4">
@@ -2685,7 +2691,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F10" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-10 主管评师傅</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-10 主管评师傅</h3>
       <button onclick="closeModal('modal-F10')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-3 gap-3 mb-4">
@@ -2728,7 +2734,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F11" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-11 师傅资格认证申请</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-11 师傅资格认证申请</h3>
       <button onclick="closeModal('modal-F11')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-2 gap-4">
@@ -2767,7 +2773,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F13" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-13 60天对标报告</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-13 60天对标报告</h3>
       <button onclick="closeModal('modal-F13')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 自动汇入评分按钮区 -->
@@ -2816,7 +2822,7 @@ setTimeout(_applyTwConfig, 100);
 <div id="modal-F14" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg">F-14 汇总台账</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-14 汇总台账</h3>
       <button onclick="closeModal('modal-F14')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 自动汇总按钮区 -->
@@ -4749,7 +4755,7 @@ function openWecomSetupModal() {
   let html = `<div class="modal-overlay" id="modal-wecom-setup" onclick="if(event.target===this)closeModal('modal-wecom-setup')">
     <div class="modal-box max-w-md w-full p-6" onclick="event.stopPropagation()">
       <div class="flex items-center justify-between mb-4">
-        <h3 class="font-bold text-gray-800 text-lg"><span class="ico ico-sm" style="color:#6b7280;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg></span> 企业微信智能表格对接</h3>
+        <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;"><span class="ico ico-sm" style="color:#6b7280;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg></span> 企业微信智能表格对接</h3>
         <button onclick="closeModal('modal-wecom-setup')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
       </div>
 
