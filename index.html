@@ -565,6 +565,25 @@ setTimeout(_applyTwConfig, 100);
   .gantt-bar.complete { background: var(--chart-success); }
   .gantt-mark { position: absolute; top: -6px; width: 2px; background: var(--chart-warning); height: 36px; border-radius: 1px; }
   .gantt-mark-label { position: absolute; top: -18px; font-size: 9px; color: var(--chart-warning); white-space: nowrap; font-weight: 500; }
+  
+  /* 甘特图增强样式 */
+  .gantt-container { overflow-x: auto; padding: 8px 0; }
+  .gantt-row { display: flex; align-items: center; padding: 6px 12px; border-radius: 10px; transition: background 0.2s; }
+  .gantt-row:nth-child(even) { background: rgba(241,245,249,0.5); }
+  .gantt-row:hover { background: rgba(219,234,254,0.4); }
+  .gantt-track { height: 26px; border-radius: 8px; background: #f1f5f9; overflow: hidden; position: relative; box-shadow: inset 0 2px 4px rgba(0,0,0,0.06); }
+  .gantt-fill { height: 100%; border-radius: 8px; transition: width 0.8s cubic-bezier(0.16,1,0.3,1); display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; position: relative; overflow: hidden; }
+  .gantt-fill::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,transparent 40%,rgba(255,255,255,0.18) 50%,transparent 60%); animation: ganttShimmer 2.5s ease-in-out infinite; }
+  @keyframes ganttShimmer { 0%{transform:translateX(-100%)} 100%{transform:translateX(100%)} }
+  .gantt-fill-label { font-size: 11px; color: #fff; font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,0.2); position: relative; z-index: 1; }
+  .gantt-milestone { display: flex; flex-direction: column; align-items: center; pointer-events: none; position: absolute; transform: translateX(-50%); }
+  .gantt-milestone-label { font-size: 9px; font-weight: 600; white-space: nowrap; margin-bottom: 2px; }
+  .gantt-milestone-line { width: 2px; border-radius: 1px; }
+  .gantt-milestone-dot { border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+  .gantt-today-line { position: absolute; top: -28px; bottom: -4px; width: 2px; background: linear-gradient(180deg, #ef4444, #fca5a5); border-radius: 1px; z-index: 2; }
+  .gantt-today-label { position: absolute; top: -16px; left: 50%; transform: translateX(-50%); font-size: 9px; color: #ef4444; font-weight: 700; white-space: nowrap; background: #fef2f2; padding: 1px 6px; border-radius: 4px; }
+  .gantt-scale { display: flex; margin-left: 100px; margin-bottom: 4px; padding: 0 0 0 0; position: relative; min-width: 300px; }
+  .gantt-scale-item { position: absolute; font-size: 9px; color: #94a3b8; font-weight: 500; transform: translateX(-50%); }
 
   /* 评分表格统一风格 */
   .score-table { border-collapse: separate; border-spacing: 0; font-size: 13px; width: 100%; }
@@ -9079,90 +9098,109 @@ function renderGantt() {
     if(!container) return;
     const today = new Date();
 
-    let html = '<div style="overflow-x:auto;">';
+    // 日期刻度尺
+    let scaleHtml = '<div class="gantt-scale" style="position:relative;height:18px;">';
+    for(let d = 0; d <= 30; d += 5) {
+      const pct = (d / 30 * 100).toFixed(1);
+      scaleHtml += `<span class="gantt-scale-item" style="left:${pct}%;top:0;">${d}天</span>`;
+    }
+    scaleHtml += '</div>';
 
-  DB.trainees.forEach(t => {
-    if(!t.joinDate) return;
-    const join = new Date(t.joinDate);
-    const diffDays = Math.floor((today - join) / 86400000);
-    const progress = Math.min(Math.max(diffDays, 0), 30);
-    const progressPct = (progress / 30 * 100).toFixed(1);
-    const actualDays = Math.max(diffDays, 0);
-    const isComplete = t.status === '已出师';
-    const barColor = isComplete ? '#10b981' : diffDays > 30 ? '#dc2626' : '#1e3a5f';
+    let html = '<div class="gantt-container">' + scaleHtml;
 
-    // 检查各节点的实际完成状态
-    const traineeRecords = (DB.records || []).filter(r => r.traineeName === t.name);
-    const f01Done = traineeRecords.some(r => r.code==='F01' && ['已完成','已审核'].includes(r.status));
-    const weekDone = [1,2,3,4].map(w => {
-      const cutoff = w * 7;
-      return traineeRecords.filter(r => {
-        if(!r.submitTime) return false;
-        const submitted = new Date(r.submitTime);
-        const daysSinceJoin = Math.floor((submitted - join) / 86400000);
-        return daysSinceJoin <= cutoff && ['已完成','已审核'].includes(r.status);
-      }).length;
-    });
-    const f02Done = traineeRecords.some(r => r.code==='F02' && ['已完成','已审核'].includes(r.status));
+    DB.trainees.forEach((t, idx) => {
+      if(!t.joinDate) return;
+      const join = new Date(t.joinDate);
+      const diffDays = Math.floor((today - join) / 86400000);
+      const progress = Math.min(Math.max(diffDays, 0), 30);
+      const progressPct = (progress / 30 * 100).toFixed(1);
+      const actualDays = Math.max(diffDays, 0);
+      const isComplete = t.status === '已出师';
+      const barGradient = isComplete
+        ? 'linear-gradient(90deg, #059669, #10b981, #34d399)'
+        : diffDays > 30
+          ? 'linear-gradient(90deg, #dc2626, #ef4444, #f87171)'
+          : 'linear-gradient(90deg, #1e3a5f, #2d5a8e, #3b82f6)';
 
-    // 关键节点（含完成状态）
-    const marks = [
-      {day:3, label:'F-01协议', color:'#f59e0b', done:f01Done},
-      {day:7, label:'第1周结', color:'#3b82f6', done:weekDone[0]>=2},
-      {day:14, label:'第2周结', color:'#3b82f6', done:weekDone[1]>=4},
-      {day:21, label:'第3周结', color:'#3b82f6', done:weekDone[2]>=6},
-      {day:30, label:'出师评估', color:'#ef4444', done:f02Done},
-    ];
+      // 检查各节点的实际完成状态
+      const traineeRecords = (DB.records || []).filter(r => r.traineeName === t.name);
+      const f01Done = traineeRecords.some(r => r.code==='F01' && ['已完成','已审核'].includes(r.status));
+      const weekDone = [1,2,3,4].map(w => {
+        const cutoff = w * 7;
+        return traineeRecords.filter(r => {
+          if(!r.submitTime) return false;
+          const submitted = new Date(r.submitTime);
+          const daysSinceJoin = Math.floor((submitted - join) / 86400000);
+          return daysSinceJoin <= cutoff && ['已完成','已审核'].includes(r.status);
+        }).length;
+      });
+      const f02Done = traineeRecords.some(r => r.code==='F02' && ['已完成','已审核'].includes(r.status));
 
-    // 节点标签（始终可见，非tooltip）
-    const markLabels = marks.map(m => {
-      const left = (m.day / 30 * 100).toFixed(1);
-      const icon = m.done
-        ? '<svg viewBox="0 0 24 24" fill="#10b981" stroke="#fff" stroke-width="2.5" style="width:10px;height:10px;"><polyline points="20 6 9 17 4 12"/></svg>'
+      // 关键节点
+      const marks = [
+        {day:3, label:'F-01协议', color:'#f59e0b', done:f01Done},
+        {day:7, label:'第1周结', color:'#3b82f6', done:weekDone[0]>=2},
+        {day:14, label:'第2周结', color:'#3b82f6', done:weekDone[1]>=4},
+        {day:21, label:'第3周结', color:'#3b82f6', done:weekDone[2]>=6},
+        {day:30, label:'出师评估', color:'#ef4444', done:f02Done},
+      ];
+
+      // 节点标签
+      const markHtml = marks.map(m => {
+        const left = (m.day / 30 * 100).toFixed(1);
+        const labelColor = m.done ? '#059669' : m.color;
+        const dotBg = m.done ? '#10b981' : m.color;
+        const dotSize = m.done ? 14 : 8;
+        const check = m.done ? '<svg viewBox="0 0 24 24" fill="#fff" stroke="#fff" stroke-width="3" style="width:8px;height:8px;"><polyline points="20 6 9 17 4 12"/></svg>' : '';
+        return `<div class="gantt-milestone" style="left:${left}%;top:-22px;">
+          <span class="gantt-milestone-label" style="color:${labelColor};">${m.label}</span>
+          <div class="gantt-milestone-line" style="height:30px;background:${dotBg};"></div>
+          <div class="gantt-milestone-dot" style="width:${dotSize}px;height:${dotSize}px;background:${dotBg};">${check}</div>
+        </div>`;
+      }).join('');
+
+      // 今日标记
+      const todayPct = (Math.min(diffDays, 30) / 30 * 100).toFixed(1);
+      const todayHtml = diffDays >= 0 && diffDays <= 30
+        ? `<div class="gantt-today-line" style="left:${todayPct}%;">
+             <span class="gantt-today-label">今日</span>
+           </div>`
         : '';
-      const bgColor = m.done ? '#10b981' : m.color;
-      const textColor = '#fff';
-      return `<div style="position:absolute;left:${left}%;top:-20px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;pointer-events:none;">
-        <span style="font-size:9px;color:${m.done?'#10b981':m.color};font-weight:600;white-space:nowrap;">${m.label}</span>
-        <div style="width:2px;height:28px;background:${bgColor};border-radius:1px;margin-top:1px;"></div>
-        ${m.done ? '<div style="width:14px;height:14px;border-radius:50%;background:#10b981;display:flex;align-items:center;justify-content:center;margin-top:1px;"><svg viewBox="0 0 24 24" fill="#fff" stroke="#fff" stroke-width="3" style="width:8px;height:8px;"><polyline points="20 6 9 17 4 12"/></svg></div>' : `<div style="width:8px;height:8px;border-radius:50%;background:${m.color};margin-top:3px;"></div>`}
-      </div>`;
-    }).join('');
 
-    // 今日标记线
-    const todayPct = (Math.min(diffDays, 30) / 30 * 100).toFixed(1);
-    const todayMark = diffDays >= 0 && diffDays <= 30
-      ? `<div style="position:absolute;left:${todayPct}%;top:-24px;bottom:-4px;width:2px;background:#ef4444;border-radius:1px;z-index:2;">
-           <span style="position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:9px;color:#ef4444;font-weight:700;white-space:nowrap;">今日</span>
-         </div>`
-      : '';
+      // 状态徽章
+      let statusHtml;
+      if(isComplete) {
+        statusHtml = '<span class="badge badge-green" style="font-size:11px;">已出师</span>';
+      } else if(diffDays > 30) {
+        statusHtml = `<span class="badge badge-red" style="font-size:11px;">超期${actualDays-30}天</span>`;
+      } else {
+        statusHtml = `<span style="color:#3b82f6;font-weight:700;font-size:12px;">${actualDays}/30</span>`;
+      }
 
-    html += `
-      <div class="flex items-center mb-2" style="padding-left:0;">
-        <div style="width:100px;font-size:13px;font-weight:600;color:#374151;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;">${escHtml(t.name)}
-          <div style="font-size:11px;color:#9ca3af;font-weight:400;">${escHtml(t.team||'')}</div>
-        </div>
-        <div style="flex:1;position:relative;padding:24px 0 8px 0;min-width:300px;">
-          <!-- 节点标签 -->
-          ${markLabels}
-          <!-- 今日标记 -->
-          ${todayMark}
-          <!-- 进度条 -->
-          <div style="height:22px;border-radius:6px;background:#f1f5f9;overflow:hidden;position:relative;">
-            <div style="height:100%;width:${progressPct}%;background:${barColor};border-radius:6px;transition:width 0.8s cubic-bezier(0.16,1,0.3,1);box-shadow:0 1px 3px rgba(0,0,0,0.15);display:flex;align-items:center;justify-content:flex-end;padding-right:6px;">
-              <span style="font-size:11px;color:#fff;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,0.2);">${progress}天</span>
+      html += `
+        <div class="gantt-row">
+          <div style="width:100px;font-size:13px;font-weight:600;color:#374151;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;">
+            ${escHtml(t.name)}
+            <div style="font-size:11px;color:#9ca3af;font-weight:400;">${escHtml(t.team||'')}</div>
+          </div>
+          <div style="flex:1;position:relative;padding:26px 0 8px 0;min-width:300px;">
+            ${markHtml}
+            ${todayHtml}
+            <div class="gantt-track">
+              <div class="gantt-fill" style="width:${progressPct}%;background:${barGradient};">
+                <span class="gantt-fill-label">${progress}天</span>
+              </div>
             </div>
           </div>
+          <div style="width:72px;text-align:right;padding-left:8px;flex-shrink:0;">
+            ${statusHtml}
+          </div>
         </div>
-        <div style="width:72px;text-align:right;font-size:12px;color:#6b7280;padding-left:8px;flex-shrink:0;">
-          ${isComplete ? '<span class="badge badge-green" style="font-size:11px;">已出师</span>' : diffDays > 30 ? `<span class="badge badge-red" style="font-size:11px;">超期${actualDays-30}天</span>` : `<span style="color:#3b82f6;font-weight:600;">${actualDays}/30</span>`}
-        </div>
-      </div>
-    `;
-  });
+      `;
+    });
 
-  html += '</div>';
-  container.innerHTML = html;
+    html += '</div>';
+    container.innerHTML = html;
   } catch(err) {
     console.error('[renderGantt] 错误:', err);
     const container = document.getElementById('gantt-chart');
