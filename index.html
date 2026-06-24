@@ -6556,10 +6556,6 @@ function populateOrgFilterSelects() {
   const myDept1 = currentUser?.orgDept1 || '';
   const filterBar = document.getElementById('org-filter-bar');
 
-  if (scope === 'all') {
-    // 管理员：显示全部筛选器，不锁定
-    return;
-  }
   if (scope === 'self') {
     // 自己的数据：隐藏筛选器，不显示任何筛选选项
     if (filterBar) filterBar.style.display = 'none';
@@ -6874,31 +6870,58 @@ function populateFlOrgSelects() {
     return;
   }
 
-  if (scope === "center" && myCenter) {
-    // 培训专员：锁定分中心筛选
-    centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
-    centerSel.disabled = true;
-    centerSel.style.opacity = '0.6';
+  if (scope === 'center') {
+    if (myCenter) {
+      centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+      centerSel.disabled = true;
+      centerSel.style.opacity = '0.6';
+      // 级联填充dept1
+      if (ORG_STRUCTURE.dept1Map[myCenter]) {
+        dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + ORG_STRUCTURE.dept1Map[myCenter].map(d => `<option value="${d}">${d}</option>`).join('');
+      }
+    } else {
+      if (flFilterBar) flFilterBar.style.display = 'none';
+    }
     return;
   }
-  if (scope === 'department' && myCenter) {
-    centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
-    centerSel.disabled = true;
-    centerSel.style.opacity = '0.6';
-    if (myDept1) {
-      dept1Sel.innerHTML = `<option value="${escHtml(myDept1)}" selected>${escHtml(myDept1)}</option>`;
-      dept1Sel.disabled = true;
-      dept1Sel.style.opacity = '0.6';
+  if (scope === 'department') {
+    if (myCenter) {
+      centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+      centerSel.disabled = true;
+      centerSel.style.opacity = '0.6';
+      if (myDept1) {
+        dept1Sel.innerHTML = `<option value="${escHtml(myDept1)}" selected>${escHtml(myDept1)}</option>`;
+        dept1Sel.disabled = true;
+        dept1Sel.style.opacity = '0.6';
+        // 级联填充dept2
+        if (ORG_STRUCTURE.dept2Map[myDept1]) {
+          dept2Sel.innerHTML = '<option value="">全部二级部门</option>' + ORG_STRUCTURE.dept2Map[myDept1].map(d => `<option value="${d}">${d}</option>`).join('');
+        }
+      }
+    } else {
+      if (flFilterBar) flFilterBar.style.display = 'none';
     }
-  } else {
-    centerSel.innerHTML = '<option value="">全部分中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}">${c}</option>`).join('');
-    centerSel.disabled = false;
-    centerSel.style.opacity = '';
-    dept1Sel.disabled = false;
-    dept1Sel.style.opacity = '';
+    return;
   }
 
-  dept2Sel.innerHTML = '<option value="">全部二级部门</option>';
+  // admin：填充全部选项并级联
+  centerSel.disabled = false;
+  centerSel.style.opacity = '';
+  dept1Sel.disabled = false;
+  dept1Sel.style.opacity = '';
+
+  const curCenter = centerSel.value;
+  const curDept1 = dept1Sel.value;
+  const curDept2 = dept2Sel.value;
+  centerSel.innerHTML = '<option value="">全部分中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}" ${c===curCenter?'selected':''}>${c}</option>`).join('');
+  const centers = curCenter ? [curCenter] : ORG_STRUCTURE.centers;
+  const dept1Options = [...new Set(centers.flatMap(c => ORG_STRUCTURE.dept1Map[c] || []))];
+  const validDept1 = dept1Options.includes(curDept1) ? curDept1 : '';
+  dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + dept1Options.map(d => `<option value="${d}" ${d===validDept1?'selected':''}>${d}</option>`).join('');
+  const dept1s = validDept1 ? [validDept1] : dept1Options;
+  const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.dept2Map[d] || []))];
+  const validDept2 = dept2Options.includes(curDept2) ? curDept2 : '';
+  dept2Sel.innerHTML = '<option value="">全部二级部门</option>' + dept2Options.map(d => `<option value="${d}" ${d===validDept2?'selected':''}>${d}</option>`).join('');
 }
 
 // User modal org cascade helpers
@@ -6967,17 +6990,55 @@ function populateTraineeOrgSelects() {
   const dept1Sel = document.getElementById('trainee-org-dept1');
   const dept2Sel = document.getElementById('trainee-org-dept2');
   if(!centerSel || !dept1Sel || !dept2Sel) return;
-  centerSel.innerHTML = '<option value="">全部分中心</option>';
-  // 如果已有选中值，恢复联动
-  const curCenter = centerSel.dataset.selected || '';
-  const curDept1 = dept1Sel.dataset.selected || '';
-  const curDept2 = dept2Sel.dataset.selected || '';
-  if(curCenter) {
-    centerSel.value = curCenter;
-    onTraineeOrgCenterChange();
-    if(curDept1) { dept1Sel.value = curDept1; onTraineeOrgDept1Change(); }
-    if(curDept2) dept2Sel.value = curDept2;
+
+  const scope = currentUser?.config?.dataScope || 'self';
+  const myCenter = currentUser?.orgCenter || '';
+  const myDept1 = currentUser?.orgDept1 || '';
+
+  // self角色：隐藏筛选栏
+  if (scope === 'self') {
+    const bar = document.getElementById('trainee-org-filter-bar');
+    if (bar) bar.style.display = 'none';
+    return;
   }
+  // center角色：锁定分中心
+  if (scope === 'center') {
+    if (myCenter) {
+      centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+      centerSel.disabled = true;
+    }
+    return;
+  }
+  // department角色：锁定分中心+一级部门
+  if (scope === 'department') {
+    if (myCenter) {
+      centerSel.innerHTML = `<option value="${escHtml(myCenter)}" selected>${escHtml(myCenter)}</option>`;
+      centerSel.disabled = true;
+      if (myDept1 && dept1Sel) {
+        dept1Sel.innerHTML = `<option value="${escHtml(myDept1)}" selected>${escHtml(myDept1)}</option>`;
+        dept1Sel.disabled = true;
+        // 填充二级部门
+        if (ORG_STRUCTURE.dept2Map[myDept1]) {
+          dept2Sel.innerHTML = '<option value="">全部二级部门</option>' + ORG_STRUCTURE.dept2Map[myDept1].map(d => `<option value="${d}">${d}</option>`).join('');
+        }
+      }
+    }
+    return;
+  }
+
+  // admin：填充全部选项
+  const curCenter = centerSel.value;
+  const curDept1 = dept1Sel.value;
+  const curDept2 = dept2Sel.value;
+  centerSel.innerHTML = '<option value="">全部分中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}" ${c===curCenter?'selected':''}>${c}</option>`).join('');
+  const centers = curCenter ? [curCenter] : ORG_STRUCTURE.centers;
+  const dept1Options = [...new Set(centers.flatMap(c => ORG_STRUCTURE.dept1Map[c] || []))];
+  const validDept1 = dept1Options.includes(curDept1) ? curDept1 : '';
+  dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + dept1Options.map(d => `<option value="${d}" ${d===validDept1?'selected':''}>${d}</option>`).join('');
+  const dept1s = validDept1 ? [validDept1] : dept1Options;
+  const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.dept2Map[d] || []))];
+  const validDept2 = dept2Options.includes(curDept2) ? curDept2 : '';
+  dept2Sel.innerHTML = '<option value="">全部二级部门</option>' + dept2Options.map(d => `<option value="${d}" ${d===validDept2?'selected':''}>${d}</option>`).join('');
 }
 
 function populateUserOrgSelects(user) {
