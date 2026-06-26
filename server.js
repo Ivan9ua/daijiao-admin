@@ -441,6 +441,9 @@ app.get('/api/trainees', authMiddleware, async (req, res) => {
 
 app.post('/api/trainees', authMiddleware, async (req, res) => {
   const t = req.body;
+  if (!["admin","manager","trainer"].includes(req.user.role)) {
+    return res.status(403).json({ error: "权限不足" });
+  }
   if (!t.name) return res.status(400).json({ error: '学员姓名不能为空' });
   try {
     await pool.execute(
@@ -725,6 +728,9 @@ app.get('/api/sessions', authMiddleware, async (req, res) => {
 
 app.post('/api/sessions', authMiddleware, async (req, res) => {
   const s = req.body;
+  if (!["admin","manager","trainer"].includes(req.user.role)) {
+    return res.status(403).json({ error: "权限不足" });
+  }
   try {
     await pool.execute(
       'INSERT INTO sessions (id, trainee_name, master_name, start_date, status, unlocked, cycle_counts) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE trainee_name=VALUES(trainee_name), master_name=VALUES(master_name), start_date=VALUES(start_date), status=VALUES(status), unlocked=VALUES(unlocked), cycle_counts=VALUES(cycle_counts)',
@@ -758,6 +764,7 @@ app.put('/api/sessions/:id', authMiddleware, async (req, res) => {
 
 // ── 权限配置 ──
 app.get('/api/role-config', authMiddleware, async (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
   try {
     const [rows] = await pool.execute('SELECT * FROM role_config');
     const config = {};

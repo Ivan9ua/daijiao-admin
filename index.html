@@ -582,8 +582,8 @@ setTimeout(_applyTwConfig, 100);
   .gantt-milestone-dot { border-radius: 50%; display: flex; align-items: center; justify-content: center; }
   .gantt-today-line { position: absolute; top: -28px; bottom: -4px; width: 2px; background: linear-gradient(180deg, #ef4444, #fca5a5); border-radius: 1px; z-index: 2; }
   .gantt-today-label { position: absolute; top: -16px; left: 50%; transform: translateX(-50%); font-size: 9px; color: #ef4444; font-weight: 700; white-space: nowrap; background: #fef2f2; padding: 1px 6px; border-radius: 4px; }
-  .gantt-scale { display: flex; margin-left: 100px; margin-bottom: 4px; padding: 0 0 0 0; position: relative; min-width: 300px; }
-  .gantt-scale-item { position: absolute; font-size: 9px; color: #94a3b8; font-weight: 500; transform: translateX(-50%); }
+  .gantt-scale { display: flex; margin-left: 100px; margin-bottom: 4px; position: relative; min-width: 300px; }
+  .gantt-scale-item { position: absolute; font-size: 10px; color: #94a3b8; font-weight: 600; transform: translateX(-50%); }
 
   /* 评分表格统一风格 */
   .score-table { border-collapse: separate; border-spacing: 0; font-size: 13px; width: 100%; }
@@ -1233,13 +1233,13 @@ setTimeout(_applyTwConfig, 100);
               组织筛选
             </span>
             <select id="org-filter-center" onchange="onOrgFilterChange()">
-              <option value="">全部分中心</option>
+              <option value="">全部中心</option>
             </select>
             <select id="org-filter-dept1" onchange="onOrgFilterChange()">
-              <option value="">全部一级部门</option>
+              <option value="">全部城市</option>
             </select>
             <select id="org-filter-dept2" onchange="onOrgFilterChange()">
-              <option value="">全部二级部门</option>
+              <option value="">全部部门</option>
             </select>
             <select id="org-filter-group" onchange="onOrgFilterChange()">
               <option value="">全部队列</option>
@@ -1260,72 +1260,107 @@ setTimeout(_applyTwConfig, 100);
         </div>
 
         <!-- 警告横幅 -->
-        <div id="alert-banner" class="mb-4 bg-red-50 border border-red-200 rounded-lg px-4 py-3 flex items-center gap-3">
-          <span class="text-red-500 text-lg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:20px;height:20px;" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
-          <div>
-            <span class="font-semibold text-red-700 text-sm">逾期预警：</span>
-            <span id="alert-text" class="text-sm text-red-600"></span>
+                <!-- 逾期预警横幅 -->
+        <div id="alert-banner" class="mb-4 bg-green-50 border border-green-200 rounded-xl px-5 py-3.5 flex items-center gap-3 transition-all">
+          <div class="flex-shrink-0 w-8 h-8 rounded-full bg-green-100 flex items-center justify-center">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;color:#059669;"><path d="M6 9H4.5a2.5 2.5 0 010-5H6"/><path d="M18 9h1.5a2.5 2.5 0 000-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20 7 22h10c0-2-0.85-3.25-2.03-3.79-.5-.23-.97-.66-.97-1.21v-2.34"/><path d="M18 2H6v7a6 6 0 0012 0V2z"/></svg>
+          </div>
+          <div class="flex-1">
+            <span class="font-semibold text-green-700 text-sm">系统状态：</span>
+            <span id="alert-text" class="text-sm text-green-600">加载中...</span>
           </div>
         </div>
 
         <!-- 统计卡片 -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-          <div class="stat-card navy flex flex-col gap-2">
-            <div class="flex items-center justify-between">
-              <div class="text-xs text-gray-500 font-medium">在训新人数</div>
-              <div class="ico-bg ico-bg-secondary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px;" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
+          <div class="stat-card navy" style="border-top:none;">
+            <div class="flex items-center gap-3">
+              <div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#1e3a5f,#2d5a8e);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(30,58,95,0.25);">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:22px;height:22px;" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+              </div>
+              <div>
+                <div class="text-2xl font-bold" style="color:#1e3a5f;line-height:1.1;" id="trainee-count">--</div>
+                <div class="text-xs text-gray-400 mt-0.5" id="trainee-count-sub">在训新人</div>
+              </div>
             </div>
-            <div class="text-3xl font-bold" style="color:#1e3a5f;" id="trainee-count">--</div>
-            <div class="text-xs text-gray-400" id="trainee-count-sub">加载中...</div>
           </div>
-          <div class="stat-card green flex flex-col gap-2">
-            <div class="flex items-center justify-between">
-              <div class="text-xs text-gray-500 font-medium">表单完成率</div>
-              <div class="ico-bg ico-bg-success"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px;" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg></div>
+          <div class="stat-card green" style="border-top:none;">
+            <div class="flex items-center gap-3">
+              <div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#059669,#10b981);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(5,150,105,0.25);">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:22px;height:22px;" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              </div>
+              <div class="flex-1">
+                <div class="text-2xl font-bold" style="color:#059669;line-height:1.1;" id="form-rate">--</div>
+                <div class="text-xs text-gray-400 mt-0.5">表单完成率</div>
+                <div class="progress-bar mt-1.5" style="height:4px;border-radius:2px;"><div class="progress-fill" id="form-rate-bar" style="border-radius:2px;"></div></div>
+              </div>
             </div>
-            <div class="text-3xl font-bold" style="color:#10b981;" id="form-rate">--</div>
-            <div class="progress-bar mt-1"><div class="progress-fill" id="form-rate-bar"></div></div>
           </div>
-          <div class="stat-card amber flex flex-col gap-2">
-            <div class="flex items-center justify-between">
-              <div class="text-xs text-gray-500 font-medium">30天节点提醒</div>
-              <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background:rgba(245,158,11,0.08);"><span class="ico" style="width:20px;height:20px;color:#f59e0b;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span></div>
+          <div class="stat-card amber" style="border-top:none;">
+            <div class="flex items-center gap-3">
+              <div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#d97706,#f59e0b);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(245,158,11,0.25);">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:22px;height:22px;" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              </div>
+              <div>
+                <div class="text-2xl font-bold" style="color:#d97706;line-height:1.1;" id="deadline-count">--</div>
+                <div class="text-xs text-gray-400 mt-0.5" id="deadline-count-sub">节点预警</div>
+              </div>
             </div>
-            <div class="text-3xl font-bold" style="color:#f59e0b;" id="deadline-count">--</div>
-            <div class="text-xs text-gray-400" id="deadline-count-sub">即将到期/已超期</div>
           </div>
-          <div class="stat-card purple flex flex-col gap-2">
-            <div class="flex items-center justify-between">
-              <div class="text-xs text-gray-500 font-medium">师傅合格率</div>
-              <div class="ico-bg ico-bg-info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px;" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg></div>
+          <div class="stat-card purple" style="border-top:none;">
+            <div class="flex items-center gap-3">
+              <div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#4f46e5,#6366f1);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(99,102,241,0.25);">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:22px;height:22px;" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+              </div>
+              <div>
+                <div class="text-2xl font-bold" style="color:#4f46e5;line-height:1.1;" id="master-rate">--</div>
+                <div class="text-xs text-gray-400 mt-0.5" id="master-rate-sub">师傅合格率</div>
+              </div>
             </div>
-            <div class="text-3xl font-bold" style="color:#6366f1;" id="master-rate">--</div>
-            <div class="text-xs text-gray-400" id="master-rate-sub">基于F-03评分</div>
           </div>
         </div>
 
         <!-- 图表行 -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
           <div class="chart-card md:col-span-2">
-            <div class="chart-title"><span class="ico-bg ico-bg-secondary" style="width:24px;height:24px;border-radius:6px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span> 周带教完成趋势（近4周）</div>
+            <div class="chart-title" style="margin-bottom:12px;">
+              <span style="width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#1e3a5f,#2d5a8e);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </span>
+              <span style="font-size:13px;font-weight:600;color:#1e293b;">周带教完成趋势</span>
+              <span style="font-size:11px;color:#94a3b8;margin-left:auto;">近4周</span>
+            </div>
             <div style="height:180px;"><canvas id="chart-trend"></canvas></div>
           </div>
           <div class="chart-card">
-            <div class="chart-title"><span class="ico-bg ico-bg-warning" style="width:24px;height:24px;border-radius:6px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 118 2.83"/><path d="M22 12A10 10 0 0012 2v10z"/></svg></span> 表单状态分布</div>
+            <div class="chart-title" style="margin-bottom:12px;">
+              <span style="width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#d97706,#f59e0b);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 118 2.83"/><path d="M22 12A10 10 0 0012 2v10z"/></svg>
+              </span>
+              <span style="font-size:13px;font-weight:600;color:#1e293b;">表单状态分布</span>
+            </div>
             <div style="height:200px;"><canvas id="chart-pie"></canvas></div>
           </div>
         </div>
 
         <!-- 各新人进度 -->
         <div class="chart-card mb-6">
-          <div class="chart-title"><span class="ico-bg ico-bg-success" style="width:24px;height:24px;border-radius:6px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg></span> 各新人进度对比</div>
-          <div style="height:160px;"><canvas id="chart-bar"></canvas></div>
+          <div class="chart-title" style="margin-bottom:12px;">
+            <span style="width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#059669,#10b981);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+            </span>
+            <span style="font-size:13px;font-weight:600;color:#1e293b;">各新人综合评分对比</span>
+          </div>
+          <div style="height:180px;"><canvas id="chart-bar"></canvas></div>
         </div>
 
         <!-- 逾期明细 -->
         <div class="card">
-          <div class="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
-            <span class="text-red-500"><span class="ico ico-sm" style="color:#ef4444;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></span></span> 逾期未提交明细
+          <div class="flex items-center gap-2 mb-4" style="padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+            <div style="width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#dc2626,#ef4444);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+            </div>
+            <span style="font-size:13px;font-weight:600;color:#1e293b;">逾期未提交明细</span>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -1334,10 +1369,10 @@ setTimeout(_applyTwConfig, 100);
             </table>
           </div>
         </div>
-        </div>
-      </div>
 
-      <!-- ========== 用户管理（管理员） ========== -->
+        </div><!-- /dashboard-content -->
+      </div><!-- /view-dashboard -->
+<!-- ========== 用户管理（管理员） ========== -->
       <div id="view-users" class="hidden">
         <!-- 搜索和操作栏 -->
         <div class="flex flex-wrap items-center gap-2 mb-4">
@@ -1350,7 +1385,7 @@ setTimeout(_applyTwConfig, 100);
             <option value="trainee">新员工</option>
             <option value="master">带教师傅</option>
             <option value="manager">业务主管</option>
-            <option value="trainer">培训专员</option>
+            <option value="trainer">培训/人才发展</option>
             <option value="candidate">候选人</option>
           </select>
           <button class="btn btn-primary ml-auto" onclick="openUserModal()" style="height:32px;padding:0 14px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;">
@@ -1426,9 +1461,9 @@ setTimeout(_applyTwConfig, 100);
                   <th style="white-space:nowrap;">姓名</th>
                   <th style="white-space:nowrap;">角色</th>
                   <th style="white-space:nowrap;">队列</th>
-                  <th style="white-space:nowrap;">分中心</th>
-                  <th style="white-space:nowrap;">一级部门</th>
-                  <th style="white-space:nowrap;">二级部门</th>
+                  <th style="white-space:nowrap;">中心</th>
+                  <th style="white-space:nowrap;">城市</th>
+                  <th style="white-space:nowrap;">部门</th>
                   <th style="white-space:nowrap;">职位</th>
                   <th style="white-space:nowrap;">职级</th>
                   <th style="white-space:nowrap;">关联</th>
@@ -1458,13 +1493,13 @@ setTimeout(_applyTwConfig, 100);
             <option value="中断">中断</option>
           </select>
           <select id="trainee-org-center" class="form-input" style="width:auto;min-width:95px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="onTraineeOrgCenterChange();renderTrainees()">
-            <option value="">分中心</option>
+            <option value="">中心</option>
           </select>
           <select id="trainee-org-dept1" class="form-input" style="width:auto;min-width:95px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="onTraineeOrgDept1Change();renderTrainees()">
-            <option value="">一级部门</option>
+            <option value="">城市</option>
           </select>
           <select id="trainee-org-dept2" class="form-input" style="width:auto;min-width:95px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="renderTrainees()">
-            <option value="">二级部门</option>
+            <option value="">部门</option>
           </select>
           <button class="btn btn-primary ml-auto" onclick="openTraineeModal()" style="height:32px;padding:0 14px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -1480,8 +1515,8 @@ setTimeout(_applyTwConfig, 100);
                 <tr>
                   <th style="white-space:nowrap;">姓名</th>
                   <th style="white-space:nowrap;">队列</th>
-                  <th style="white-space:nowrap;">分中心</th>
-                  <th style="white-space:nowrap;">一级部门</th>
+                  <th style="white-space:nowrap;">中心</th>
+                  <th style="white-space:nowrap;">城市</th>
                   <th style="white-space:nowrap;">带教师傅</th>
                   <th style="white-space:nowrap;">入职日期</th>
                   <th style="white-space:nowrap;">30天进度</th>
@@ -1515,16 +1550,32 @@ setTimeout(_applyTwConfig, 100);
 
       <!-- ========== 表单中心 ========== -->
       <div id="view-form-list" class="hidden">
-        <!-- 带教任务进度卡片（徒弟/师傅/主管可见） -->
+        <!-- 顶部标题栏 -->
+        <div class="flex items-center justify-between mb-5">
+          <div>
+            <h2 style="font-size:18px;font-weight:700;color:#1e293b;margin-bottom:2px;">表单中心</h2>
+            <p style="font-size:13px;color:#94a3b8;">查看和管理所有带教表单</p>
+          </div>
+          <div id="form-list-mode-tabs" style="display:flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:2px;">
+            <button onclick="setFormListMode('all')" id="fl-tab-all" class="fl-mode-tab" style="padding:6px 14px;border-radius:8px;font-size:12px;font-weight:500;border:none;cursor:pointer;transition:all 0.15s;background:#fff;color:#1e293b;box-shadow:0 1px 3px rgba(0,0,0,0.08);">全部</button>
+            <button onclick="setFormListMode('mine')" id="fl-tab-mine" class="fl-mode-tab" style="padding:6px 14px;border-radius:8px;font-size:12px;font-weight:500;border:none;cursor:pointer;transition:all 0.15s;background:transparent;color:#6b7280;">我的</button>
+            <button onclick="setFormListMode('review')" id="fl-tab-review" class="fl-mode-tab" style="padding:6px 14px;border-radius:8px;font-size:12px;font-weight:500;border:none;cursor:pointer;transition:all 0.15s;background:transparent;color:#6b7280;position:relative;">
+              待审核
+
+            </button>
+          </div>
+        </div>
+
+        <!-- 带教任务进度卡片 -->
         <div id="session-progress-card" class="mb-5 hidden">
-          <div class="card" style="border-left:4px solid #f59e0b;">
+          <div class="card" style="padding:20px;border-left:4px solid #f59e0b;">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
               <div style="display:flex;align-items:center;gap:10px;">
-                <div style="width:36px;height:36px;border-radius:10px;background:#fffbeb;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" style="width:18px;height:18px;" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+                <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#f59e0b,#fbbf24);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(245,158,11,0.25);">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:18px;height:18px;" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                 </div>
                 <div>
-                  <div style="font-size:14px;font-weight:600;color:#1f2937;">带教任务进度 <span id="spc-session-name" style="font-weight:400;color:#9ca3af;"></span></div>
+                  <div style="font-size:14px;font-weight:600;color:#1f293b;">带教任务进度 <span id="spc-session-name" style="font-weight:400;color:#9ca3af;"></span></div>
                   <div style="font-size:12px;color:#9ca3af;margin-top:2px;" id="spc-session-meta"></div>
                 </div>
               </div>
@@ -1533,11 +1584,8 @@ setTimeout(_applyTwConfig, 100);
                 <div style="font-size:11px;color:#9ca3af;margin-top:2px;">整体完成度</div>
               </div>
             </div>
-            <!-- 循环表单进度 -->
             <div id="spc-cycle-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;"></div>
-            <!-- 里程碑进度 -->
             <div id="spc-milestone-list" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
-            <!-- 总体进度条 -->
             <div style="height:6px;background:#f1f5f9;border-radius:10px;overflow:hidden;">
               <div id="spc-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#3b82f6,#2563eb);border-radius:10px;transition:width 0.4s ease;"></div>
             </div>
@@ -1547,46 +1595,53 @@ setTimeout(_applyTwConfig, 100);
         <!-- 本角色负责表单统计 -->
         <div id="role-form-summary" class="mb-4 hidden"></div>
 
-        <!-- 筛选和操作栏 -->
-        <div class="flex flex-wrap items-center gap-2 mb-4">
-          <select id="fl-type" class="form-input" style="width:auto;min-width:120px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="renderFormList()">
-            <option value="">全部表单</option>
-            <option value="F01">F-01 带教协议书</option>
-            <option value="F02">F-02 学习考核评分表</option>
-            <option value="F03">F-03 带教过程评估表</option>
-            <option value="F04">F-04 话术演练记录表</option>
-            <option value="F05">F-05 周带教工作复盘</option>
-            <option value="F06">F-06 新人周工作心得</option>
-            <option value="F07">F-07 录音学习心得</option>
-            <option value="F08">F-08 话术评分卡</option>
-            <option value="F09">F-09 徒弟评师傅</option>
-            <option value="F10">F-10 主管评师傅</option>
-            <option value="F11">F-11 师傅资格认证</option>
-            <option value="F12">F-12 激励核算</option>
-            <option value="F13">F-13 60天对标</option>
-            <option value="F14">F-14 汇总台账</option>
-          </select>
-          <select id="fl-trainee" class="form-input" style="width:auto;min-width:90px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="renderFormList()">
-            <option value="">全部学员</option>
-          </select>
-          <select id="fl-status" class="form-input" style="width:auto;min-width:85px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="renderFormList()">
-            <option value="">全部状态</option>
-            <option value="已提交">已提交</option>
-            <option value="待审核">待审核</option>
-            <option value="已审核">已审核</option>
-            <option value="已驳回">已驳回</option>
-            <option value="逾期">逾期</option>
-            <option value="未提交">未提交</option>
-          </select>
-          <select id="fl-org-center" class="form-input" style="width:auto;min-width:90px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="onFlOrgCenterChange();renderFormList()">
-            <option value="">分中心</option>
-          </select>
-          <select id="fl-org-dept1" class="form-input" style="width:auto;min-width:90px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="onFlOrgDept1Change();renderFormList()">
-            <option value="">一级部门</option>
-          </select>
-          <select id="fl-org-dept2" class="form-input" style="width:auto;min-width:90px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="renderFormList()">
-            <option value="">二级部门</option>
-          </select>
+        <!-- 筛选栏 -->
+        <div style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;margin-bottom:16px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+              <select id="fl-type" class="form-input" style="width:auto;min-width:130px;height:34px;font-size:12.5px;padding:4px 28px 4px 10px;border-radius:8px;" onchange="renderFormList()">
+                <option value="">全部表单</option>
+                <option value="F01">F-01 带教协议书</option>
+                <option value="F02">F-02 学习考核评分表</option>
+                <option value="F03">F-03 带教过程评估表</option>
+                <option value="F04">F-04 话术演练记录表</option>
+                <option value="F05">F-05 周带教工作复盘</option>
+                <option value="F06">F-06 新人周工作心得</option>
+                <option value="F07">F-07 录音学习心得</option>
+                <option value="F08">F-08 话术评分卡</option>
+                <option value="F09">F-09 徒弟评师傅</option>
+                <option value="F10">F-10 主管评师傅</option>
+                <option value="F11">F-11 师傅资格认证</option>
+                <option value="F12">F-12 激励核算</option>
+                <option value="F13">F-13 60天对标</option>
+                <option value="F14">F-14 汇总台账</option>
+              </select>
+            </div>
+            <div style="width:1px;height:20px;background:#e2e8f0;"></div>
+            <select id="fl-trainee" class="form-input" style="width:auto;min-width:100px;height:34px;font-size:12.5px;padding:4px 28px 4px 10px;border-radius:8px;" onchange="renderFormList()">
+              <option value="">全部学员</option>
+            </select>
+            <select id="fl-status" class="form-input" style="width:auto;min-width:90px;height:34px;font-size:12.5px;padding:4px 28px 4px 10px;border-radius:8px;" onchange="renderFormList()">
+              <option value="">全部状态</option>
+              <option value="已提交">已提交</option>
+              <option value="待审核">待审核</option>
+              <option value="已审核">已审核</option>
+              <option value="已驳回">已驳回</option>
+              <option value="逾期">逾期</option>
+              <option value="未提交">未提交</option>
+            </select>
+            <div style="width:1px;height:20px;background:#e2e8f0;"></div>
+            <select id="fl-org-center" class="form-input" style="width:auto;min-width:90px;height:34px;font-size:12.5px;padding:4px 28px 4px 10px;border-radius:8px;" onchange="onFlOrgCenterChange();renderFormList()">
+              <option value="">中心</option>
+            </select>
+            <select id="fl-org-dept1" class="form-input" style="width:auto;min-width:90px;height:34px;font-size:12.5px;padding:4px 28px 4px 10px;border-radius:8px;" onchange="onFlOrgDept1Change();renderFormList()">
+              <option value="">城市</option>
+            </select>
+            <select id="fl-org-dept2" class="form-input" style="width:auto;min-width:90px;height:34px;font-size:12.5px;padding:4px 28px 4px 10px;border-radius:8px;" onchange="renderFormList()">
+              <option value="">部门</option>
+            </select>
+          </div>
         </div>
 
         <!-- 批量操作工具栏 -->
@@ -1598,33 +1653,36 @@ setTimeout(_applyTwConfig, 100);
           <span style="font-size:11px;color:#9ca3af;">单次最多 20 条</span>
         </div>
 
-        <!-- 审核看板（仅审核模式显示） -->
+        <!-- 审核看板 -->
         <div id="review-dashboard" class="hidden" style="margin-bottom:16px;"></div>
 
-        <!-- 催办提醒横幅 -->
+        <!-- 催办提醒 -->
         <div id="audit-reminder-banner" class="hidden" style="margin-bottom:16px;"></div>
 
         <!-- 表单列表 -->
-        <div class="card" style="overflow:hidden;">
+        <div class="card" style="overflow:hidden;padding:0;">
           <div class="table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
                   <th style="width:36px;"><input type="checkbox" id="check-all" onchange="toggleAllCheck(this)" /></th>
-                  <th>编号</th>
+                  <th style="width:60px;">编号</th>
                   <th>表单名称</th>
                   <th>提交人</th>
                   <th>归属</th>
                   <th>提交时间</th>
                   <th>状态</th>
-                  <th style="text-align:center;">操作</th>
+                  <th style="text-align:center;width:80px;">操作</th>
                 </tr>
               </thead>
               <tbody id="form-list-table"></tbody>
             </table>
           </div>
+          <!-- 分页 -->
+          <div id="form-list-pagination" style="padding:12px 16px;border-top:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;"></div>
         </div>
       </div>
+
 
       <!-- ========== 进度追踪 ========== -->
       <div id="view-progress" class="hidden">
@@ -1632,7 +1690,7 @@ setTimeout(_applyTwConfig, 100);
         <div class="flex flex-wrap items-center gap-2 mb-4">
           <span style="font-size:12px;font-weight:600;color:#374151;white-space:nowrap;">组织筛选：</span>
           <select id="prog-org-center" class="form-input" style="width:auto;min-width:95px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="onProgOrgFilterChange()">
-            <option value="">全部分中心</option>
+            <option value="">全部中心</option>
           </select>
           <select id="prog-org-dept1" class="form-input" style="width:auto;min-width:95px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="onProgOrgFilterChange()">
             <option value="">全部部门</option>
@@ -1698,88 +1756,148 @@ setTimeout(_applyTwConfig, 100);
 
       <!-- ========== 系统设置 ========== -->
       <div id="view-settings" class="hidden">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="card">
-            <div class="text-sm font-semibold text-gray-700 mb-4">账号安全</div>
-            <div class="space-y-3">
-              <div>
-                <label class="form-label">当前账号</label>
-                <input class="form-input" id="cfg-username" readonly />
+        <!-- 顶部标题 -->
+        <div class="mb-6">
+          <h2 style="font-size:18px;font-weight:700;color:#1e293b;margin-bottom:4px;">系统设置</h2>
+          <p style="font-size:13px;color:#94a3b8;">账号管理、数据导出、系统配置</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <!-- 左列：账号 + 系统信息 -->
+          <div class="md:col-span-1 flex flex-col gap-5">
+            <!-- 账号信息 -->
+            <div class="card" style="padding:20px;">
+              <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+                <div style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#1e3a5f,#2d5a8e);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                </div>
+                <span style="font-size:14px;font-weight:600;color:#1e293b;">账号信息</span>
               </div>
-              <div>
-                <label class="form-label">当前角色</label>
-                <input class="form-input" id="cfg-role" readonly />
+              <div class="space-y-3">
+                <div>
+                  <label style="font-size:11px;color:#94a3b8;font-weight:500;text-transform:uppercase;letter-spacing:0.5px;">账号名</label>
+                  <input class="form-input" id="cfg-username" readonly style="background:#f8fafc;border-color:#e2e8f0;margin-top:4px;" />
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#94a3b8;font-weight:500;text-transform:uppercase;letter-spacing:0.5px;">角色</label>
+                  <input class="form-input" id="cfg-role" readonly style="background:#f8fafc;border-color:#e2e8f0;margin-top:4px;" />
+                </div>
+                <div style="border-top:1px solid #f1f5f9;padding-top:12px;">
+                  <label style="font-size:11px;color:#94a3b8;font-weight:500;text-transform:uppercase;letter-spacing:0.5px;">修改密码</label>
+                  <input type="password" class="form-input" placeholder="新密码（至少6位）" id="new-pwd" style="margin-top:4px;" />
+                  <button class="btn btn-navy btn-sm" style="width:100%;margin-top:8px;justify-content:center;" onclick="changePwd()">确认修改</button>
+                </div>
               </div>
-              <div>
-                <label class="form-label">新密码</label>
-                <input type="password" class="form-input" placeholder="输入新密码（至少6位）" id="new-pwd" />
+            </div>
+
+            <!-- 系统信息 -->
+            <div class="card" style="padding:20px;">
+              <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+                <div style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#6366f1,#818cf8);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                </div>
+                <span style="font-size:14px;font-weight:600;color:#1e293b;">系统信息</span>
               </div>
-              <button class="btn btn-navy" onclick="changePwd()">修改密码</button>
+              <div class="space-y-0">
+                <div class="flex justify-between items-center" style="padding:10px 0;border-bottom:1px solid #f8fafc;">
+                  <span style="font-size:12px;color:#94a3b8;">系统版本</span>
+                  <span style="font-size:12px;font-weight:600;color:#1e293b;background:#f1f5f9;padding:2px 8px;border-radius:6px;">v2.8.0</span>
+                </div>
+                <div class="flex justify-between items-center" style="padding:10px 0;border-bottom:1px solid #f8fafc;">
+                  <span style="font-size:12px;color:#94a3b8;">数据存储</span>
+                  <span style="font-size:12px;font-weight:600;color:#1e293b;" id="cfg-storage-mode">检测中...</span>
+                </div>
+                <div class="flex justify-between items-center" style="padding:10px 0;border-bottom:1px solid #f8fafc;">
+                  <span style="font-size:12px;color:#94a3b8;">当前批次</span>
+                  <span style="font-size:12px;font-weight:600;color:#1e293b;">2026年第一批</span>
+                </div>
+                <div class="flex justify-between items-center" style="padding:10px 0;">
+                  <span style="font-size:12px;color:#94a3b8;">在训人数</span>
+                  <span style="font-size:12px;font-weight:600;color:#1e293b;" id="cfg-trainee-count">检测中...</span>
+                </div>
+              </div>
+              <button class="btn btn-danger btn-sm" style="width:100%;margin-top:12px;justify-content:center;font-size:12px;" onclick="if(confirm('确认清空所有本地数据？'))clearData()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+                清空本地数据
+              </button>
             </div>
           </div>
-          <div class="card">
-            <div class="text-sm font-semibold text-gray-700 mb-4">系统信息</div>
-            <div class="space-y-2 text-sm">
-              <div class="flex justify-between py-2 border-b border-gray-100"><span class="text-gray-500">系统版本</span><span class="font-medium">v2.8.0</span></div>
-              <div class="flex justify-between py-2 border-b border-gray-100"><span class="text-gray-500">数据存储</span><span class="font-medium" id="cfg-storage-mode">检测中...</span></div>
-              <div class="flex justify-between py-2 border-b border-gray-100"><span class="text-gray-500">当前批次</span><span class="font-medium">2026年第一批</span></div>
-              <div class="flex justify-between py-2"><span class="text-gray-500">在训人数</span><span class="font-medium" id="cfg-trainee-count">检测中...</span></div>
-            </div>
-            <button class="btn btn-danger btn-sm mt-4" onclick="if(confirm('确认清空所有本地数据？'))clearData()"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg></span> 清空本地数据</button>
-          </div>
-          <div class="card mt-4 md:mt-0">
-            <div class="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2"><span class="ico-bg ico-bg-success" style="width:24px;height:24px;border-radius:6px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span> 数据导出</div>
-            <div class="space-y-2">
-              <button class="btn btn-primary w-full justify-start" onclick="exportExcel('all')"><span class="ico ico-sm" style="color:#fff;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span> 导出全部数据（Excel）</button>
-              <div class="grid grid-cols-2 gap-2">
-                <button class="btn btn-secondary btn-sm" onclick="exportExcel('trainees')"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></span> 带教对象</button>
-                <button class="btn btn-secondary btn-sm" onclick="exportExcel('records')"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span> 表单记录</button>
-                <button class="btn btn-secondary btn-sm" onclick="exportExcel('sessions')"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg></span> 带教任务</button>
-                <button class="btn btn-secondary btn-sm" onclick="exportExcel('users')"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span> 用户列表</button>
+
+          <!-- 右列：数据导出 + 备份恢复 -->
+          <div class="md:col-span-2 flex flex-col gap-5">
+            <!-- 数据导出 -->
+            <div class="card" style="padding:20px;">
+              <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+                <div style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#059669,#10b981);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                </div>
+                <span style="font-size:14px;font-weight:600;color:#1e293b;">数据导出</span>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <button class="btn btn-primary" style="height:52px;justify-content:center;gap:8px;border-radius:12px;" onclick="exportExcel('all')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px;" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  导出全部数据（Excel）
+                </button>
+                <div></div>
+                <button class="btn btn-secondary btn-sm" style="height:42px;justify-content:center;gap:6px;border-radius:10px;" onclick="exportExcel('trainees')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                  带教对象
+                </button>
+                <button class="btn btn-secondary btn-sm" style="height:42px;justify-content:center;gap:6px;border-radius:10px;" onclick="exportExcel('records')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                  表单记录
+                </button>
+                <button class="btn btn-secondary btn-sm" style="height:42px;justify-content:center;gap:6px;border-radius:10px;" onclick="exportExcel('sessions')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+                  带教任务
+                </button>
+                <button class="btn btn-secondary btn-sm" style="height:42px;justify-content:center;gap:6px;border-radius:10px;" onclick="exportExcel('users')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                  用户列表
+                </button>
               </div>
             </div>
-            <div class="border-t border-gray-100 mt-4 pt-4">
-              <div class="text-sm font-semibold text-gray-700 mb-3"><span class="ico ico-sm" style="color:#6b7280;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg></span> 数据备份与恢复</div>
-              <div class="flex flex-wrap gap-2">
-                <button class="btn btn-navy btn-sm" onclick="exportBackup()"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span> JSON备份</button>
-                <label class="btn btn-secondary btn-sm cursor-pointer">
-                  <span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span> 导入备份
+
+            <!-- 数据备份与恢复 -->
+            <div class="card" style="padding:20px;">
+              <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+                <div style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#d97706,#f59e0b);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg>
+                </div>
+                <span style="font-size:14px;font-weight:600;color:#1e293b;">数据备份与恢复</span>
+              </div>
+              <div class="flex flex-wrap gap-3 mb-3">
+                <button class="btn btn-navy btn-sm" style="height:42px;justify-content:center;gap:6px;border-radius:10px;" onclick="exportBackup()">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  JSON备份
+                </button>
+                <label class="btn btn-secondary btn-sm cursor-pointer" style="height:42px;justify-content:center;gap:6px;border-radius:10px;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  导入备份
                   <input type="file" accept=".json" class="hidden" onchange="importBackup(this.files[0])">
                 </label>
               </div>
-              <p class="text-xs text-gray-400 mt-2"><span class="ico ico-sm" style="color:#f59e0b;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span> 建议每周导出一次备份，防止浏览器缓存清除导致数据丢失</p>
-            </div>
-          </div>
-          <div class="card mt-4 md:mt-0 hidden">
-            <div class="text-sm font-semibold text-gray-700 mb-3"><span class="ico ico-sm" style="color:#6b7280;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg></span> 企业微信智能表格</div>
-            <div class="space-y-3">
-              <div class="flex items-center gap-2">
-                <span class="text-sm text-gray-600">当前模式：</span>
-                <span id="settings-wecom-mode" class="badge badge-green">本地存储</span>
+              <div style="background:#fffbeb;border:1px solid #fef3c7;border-radius:10px;padding:10px 14px;display:flex;align-items:flex-start;gap:8px;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2" style="width:16px;height:16px;flex-shrink:0;margin-top:1px;" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <span style="font-size:11px;color:#92400e;line-height:1.5;">建议每周导出一次备份，防止浏览器缓存清除导致数据丢失。</span>
               </div>
-              <div class="flex items-center gap-2">
-                <span class="text-sm text-gray-600">在线状态：</span>
-                <span id="settings-wecom-online" class="badge badge-green">在线</span>
-              </div>
-              <div class="flex items-center gap-2" id="settings-wecom-docid-row" style="display:none;">
-                <span class="text-sm text-gray-600">文档ID：</span>
-                <span id="settings-wecom-docid" class="text-xs text-gray-400 font-mono">—</span>
-              </div>
-              <button class="btn btn-primary" onclick="openWecomSetupModal()"><span class="ico ico-sm" style="color:#fff;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg></span> 配置企业微信</button>
-              <button class="btn btn-secondary" onclick="syncNow()" id="btn-sync-now" style="display:none;"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg></span> 立即同步</button>
             </div>
-            <p class="text-xs text-gray-400 mt-2">企业微信模式支持多端数据同步，适合团队协作使用</p>
-          </div>
-          <!-- 角色权限配置（仅管理员可见） -->
-          <div class="card mt-4 md:col-span-2" id="role-config-card" style="display:none;">
-            <div class="flex items-center justify-between mb-3">
-              <div class="text-sm font-semibold text-gray-700"><span class="ico ico-sm" style="color:#6b7280;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span> 角色权限配置</div>
-              <span class="text-xs text-gray-400"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span> = 可查看 · <span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> = 可审核 · 修改后点击保存生效</span>
+
+            <!-- 角色权限配置（仅管理员） -->
+            <div class="card" style="padding:20px;display:none;" id="role-config-card">
+              <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+                <div style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#dc2626,#ef4444);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                </div>
+                <span style="font-size:14px;font-weight:600;color:#1e293b;">角色权限配置</span>
+                <span style="margin-left:auto;font-size:11px;color:#94a3b8;">修改后点击保存生效</span>
+              </div>
+              <div id="role-matrix-container" class="text-xs"></div>
             </div>
-            <div id="role-matrix-container" class="text-xs"></div>
           </div>
         </div>
       </div>
+
 
     </main>
   </div>
@@ -1826,19 +1944,19 @@ setTimeout(_applyTwConfig, 100);
         </select>
       </div>
       <div class="col-span-2 md:col-span-1">
-        <label class="form-label">分中心</label>
+        <label class="form-label">中心</label>
         <select id="t-center" class="form-input" onchange="onTModalCenterChange()">
           <option value="">请选择</option>
         </select>
       </div>
       <div class="col-span-2 md:col-span-1">
-        <label class="form-label">一级部门</label>
+        <label class="form-label">城市</label>
         <select id="t-dept1" class="form-input" onchange="onTModalDept1Change()">
           <option value="">请选择</option>
         </select>
       </div>
       <div class="col-span-2 md:col-span-1">
-        <label class="form-label">二级部门</label>
+        <label class="form-label">部门</label>
         <select id="t-dept2" class="form-input">
           <option value="">请选择</option>
         </select>
@@ -1888,7 +2006,7 @@ setTimeout(_applyTwConfig, 100);
             <option value="trainee">新员工（徒弟）</option>
             <option value="master"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c0 1.66 2.69 3 6 3s6-1.34 6-3v-5"/></svg></span> 带教师傅</option>
             <option value="manager"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16"/></svg></span> 业务主管</option>
-            <option value="trainer">培训专员</option>
+            <option value="trainer">培训/人才发展</option>
             <option value="candidate"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span> 师傅候选人</option>
           </select>
         </div>
@@ -1900,7 +2018,7 @@ setTimeout(_applyTwConfig, 100);
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="form-label">分中心</label>
+          <label class="form-label">中心</label>
           <div class="flex gap-2">
             <input id="u-center" class="form-input" placeholder="选择或输入" list="center-list" onchange="onUserCenterChange()" />
             <button type="button" class="btn btn-secondary text-xs px-2" onclick="toggleManualInput('u-center')"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></span></button>
@@ -1908,7 +2026,7 @@ setTimeout(_applyTwConfig, 100);
           <datalist id="center-list"></datalist>
         </div>
         <div>
-          <label class="form-label">一级部门</label>
+          <label class="form-label">城市</label>
           <div class="flex gap-2">
             <input id="u-dept1" class="form-input" placeholder="选择或输入" list="dept1-list" onchange="onUserDept1Change()" />
             <button type="button" class="btn btn-secondary text-xs px-2" onclick="toggleManualInput('u-dept1')"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></span></button>
@@ -1918,7 +2036,7 @@ setTimeout(_applyTwConfig, 100);
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="form-label">二级部门</label>
+          <label class="form-label">部门</label>
           <div class="flex gap-2">
             <input id="u-dept2" class="form-input" placeholder="选择或输入" list="dept2-list" onchange="onUserDept2Change()" />
             <button type="button" class="btn btn-secondary text-xs px-2" onclick="toggleManualInput('u-dept2')"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></span></button>
@@ -2282,9 +2400,9 @@ setTimeout(_applyTwConfig, 100);
     <div class="mb-4 pt-3 border-t border-gray-200">
       <div class="text-xs font-semibold text-gray-500 mb-2">组织架构归属</div>
       <div class="grid grid-cols-3 gap-3">
-        <div><label class="form-label text-xs">分中心</label><select id="f12-org-center" class="form-input text-sm" onchange="onF12CenterChange()" style="min-width:120px;"><option value="">请选择</option></select></div>
-        <div><label class="form-label text-xs">一级部门</label><select id="f12-org-dept1" class="form-input text-sm" onchange="onF12Dept1Change()" style="min-width:120px;"><option value="">请选择</option></select></div>
-        <div><label class="form-label text-xs">二级部门</label><select id="f12-org-dept2" class="form-input text-sm" style="min-width:120px;"><option value="">请选择</option></select></div>
+        <div><label class="form-label text-xs">中心</label><select id="f12-org-center" class="form-input text-sm" onchange="onF12CenterChange()" style="min-width:120px;"><option value="">请选择</option></select></div>
+        <div><label class="form-label text-xs">城市</label><select id="f12-org-dept1" class="form-input text-sm" onchange="onF12Dept1Change()" style="min-width:120px;"><option value="">请选择</option></select></div>
+        <div><label class="form-label text-xs">部门</label><select id="f12-org-dept2" class="form-input text-sm" style="min-width:120px;"><option value="">请选择</option></select></div>
       </div>
     </div>
     <div class="mb-3 flex items-center gap-2">
@@ -2864,9 +2982,9 @@ setTimeout(_applyTwConfig, 100);
     <div class="mb-4 pt-3 border-t border-gray-200">
       <div class="text-xs font-semibold text-gray-500 mb-2">组织架构归属</div>
       <div class="grid grid-cols-3 gap-3">
-        <div><label class="form-label text-xs">分中心</label><select id="f14-center" class="form-input text-sm" onchange="onF14CenterChange()"><option value="">请选择</option></select></div>
-        <div><label class="form-label text-xs">一级部门</label><select id="f14-dept1" class="form-input text-sm" onchange="onF14Dept1Change()"><option value="">请选择</option></select></div>
-        <div><label class="form-label text-xs">二级部门</label><select id="f14-dept2" class="form-input text-sm"><option value="">请选择</option></select></div>
+        <div><label class="form-label text-xs">中心</label><select id="f14-center" class="form-input text-sm" onchange="onF14CenterChange()"><option value="">请选择</option></select></div>
+        <div><label class="form-label text-xs">城市</label><select id="f14-dept1" class="form-input text-sm" onchange="onF14Dept1Change()"><option value="">请选择</option></select></div>
+        <div><label class="form-label text-xs">部门</label><select id="f14-dept2" class="form-input text-sm"><option value="">请选择</option></select></div>
       </div>
     </div>
     <div class="flex gap-3 mt-5 justify-end">
@@ -3354,44 +3472,11 @@ const FORM_NAMES = {
 
 // ── 默认 Mock 用户数据 ─────────────────────────────────────
 const DEFAULT_USERS = [
-  // ====== 管理员 ======
-  {id:'u0', name:'系统管理员', username:'admin', password:'123456', role:'admin', team:'系统管理', status:'active', lastLogin:'', center:'', dept1:'', dept2:'', position:'系统管理员', level:'管理员'},
-
-  // ====== 太原分中心 · 太原业务运营部 · 太原客服管理 ======
-  // 徒弟（新员工）
-  {id:'u1', name:'房航宇', username:'fanghangyu', password:'123456', role:'trainee', team:'服务一组', masterId:'u3', managerId:'u5', status:'active', lastLogin:'', center:'太原分中心', dept1:'太原业务运营部', dept2:'太原客服管理', position:'客服专员', level:'专员'},
-  {id:'u2', name:'赵晓峰', username:'zhaoxiaofeng', password:'123456', role:'trainee', team:'服务二组', masterId:'u4', managerId:'u5', status:'active', lastLogin:'', center:'太原分中心', dept1:'太原业务运营部', dept2:'太原客服管理', position:'客服专员', level:'专员'},
-
-  // 带教师傅
-  {id:'u3', name:'李建国', username:'lijianguo', password:'123456', role:'master', team:'服务一组', managerId:'u5', status:'active', lastLogin:'', center:'太原分中心', dept1:'太原业务运营部', dept2:'太原客服管理', position:'高级客服专员', level:'高级'},
-  {id:'u4', name:'王丽华', username:'wanglihua', password:'123456', role:'master', team:'服务二组', managerId:'u5', status:'active', lastLogin:'', center:'太原分中心', dept1:'太原业务运营部', dept2:'太原客服管理', position:'高级客服专员', level:'高级'},
-
-  // 业务主管
-  {id:'u5', name:'刘霞', username:'liuxia', password:'123456', role:'manager', team:'太原客服管理', status:'active', lastLogin:'', center:'太原分中心', dept1:'太原业务运营部', dept2:'太原客服管理', position:'客服主管', level:'主管'},
-
-  // ====== 太原分中心 · 太原业务运营部 · 太原电销管理 ======
-  // 徒弟
-  {id:'u6', name:'陈思远', username:'chensiyuan', password:'123456', role:'trainee', team:'电销一组', masterId:'u7', managerId:'u8', status:'active', lastLogin:'', center:'太原分中心', dept1:'太原业务运营部', dept2:'太原电销管理', position:'电销专员', level:'专员'},
-
-  // 带教师傅
-  {id:'u7', name:'张伟', username:'zhangwei', password:'123456', role:'master', team:'电销一组', managerId:'u8', status:'active', lastLogin:'', center:'太原分中心', dept1:'太原业务运营部', dept2:'太原电销管理', position:'高级电销专员', level:'高级'},
-
-  // 业务主管
-  {id:'u8', name:'赵明', username:'zhaoming', password:'123456', role:'manager', team:'太原电销管理', status:'active', lastLogin:'', center:'太原分中心', dept1:'太原业务运营部', dept2:'太原电销管理', position:'电销主管', level:'主管'},
-
-  // ====== 培训专员（跨部门） ======
-  {id:'u9', name:'小李', username:'xiaoli', password:'123456', role:'trainer', team:'培训', status:'active', lastLogin:'', center:'太原分中心', dept1:'太原综合管理部', dept2:'培训人才发展', position:'培训专员', level:'专员'},
-
-  // ====== 师傅候选人 ======
-  {id:'u10', name:'孙丽', username:'sunli', password:'123456', role:'candidate', team:'服务一组', status:'active', lastLogin:'', center:'太原分中心', dept1:'太原业务运营部', dept2:'太原客服管理', position:'客服专员', level:'专员'},
+  {id:'admin1', name:'系统管理员', username:'chuanfa', password:'123456', role:'admin', team:'系统管理', status:'active', lastLogin:'', center:'', dept1:'', dept2:'', position:'系统管理员', level:'管理员'},
 ];
 
 // ── 默认 Mock 数据 ─────────────────────────────────────────
-const DEFAULT_TRAINEES = [
-  {id:'t1', name:'房航宇', team:'服务一组', mentor:'李建国', supervisor:'刘霞', joinDate:'2026-06-18', score:0, status:'在训', week:1, center:'太原分中心', dept1:'太原业务运营部', dept2:'太原客服管理', position:'客服专员', level:'专员'},
-  {id:'t2', name:'赵晓峰', team:'服务二组', mentor:'王丽华', supervisor:'刘霞', joinDate:'2026-06-18', score:0, status:'在训', week:1, center:'太原分中心', dept1:'太原业务运营部', dept2:'太原客服管理', position:'客服专员', level:'专员'},
-  {id:'t3', name:'陈思远', team:'电销一组', mentor:'张伟', supervisor:'赵明', joinDate:'2026-06-18', score:0, status:'在训', week:1, center:'太原分中心', dept1:'太原业务运营部', dept2:'太原电销管理', position:'电销专员', level:'专员'},
-];
+const DEFAULT_TRAINEES = [];
 
 const TODAY = new Date();
 const fmtDate = d => d.toISOString().split('T')[0];
@@ -3424,52 +3509,74 @@ const FORM_CYCLE_CONFIG = {
 
 // ── 组织架构常量 ──────────────────────────────────────────
 const ORG_STRUCTURE = {
-  'centers': ['太原分中心', '晋中分中心', '长沙中电中心', '长沙芯城中心', '南宁分中心', '沈阳分中心'],
-  'dept1Map': {
-    '太原分中心': ['太原业务运营部', '太原综合管理部'],
-    '晋中分中心': ['晋中业务运营部', '晋中综合管理部'],
-    '长沙中电中心': ['长沙业务运营部', '长沙综合管理部'],
-    '长沙芯城中心': ['长沙业务运营部', '长沙综合管理部'],
-    '南宁分中心': ['南宁业务运营部', '南宁综合管理部'],
-    '沈阳分中心': ['沈阳业务运营部', '沈阳综合管理部']
+  centers: ["太原中心", "南宁中心", "上海及全国分中心", "南昌中心"],
+  cityMap: {
+    '太原中心': ["太原", "晋中"],
+    '南宁中心': ["南宁", "沈阳"],
+    '上海及全国分中心': ["上海", "成都", "武汉", "郑州", "长沙-芯城", "长沙-中电"],
+    '南昌中心': ["南昌"],
   },
-  'dept2Map': {
-    '太原业务运营部': ['太原客服管理', '太原电销管理', '太原调解管理', '太原资产保全管理'],
-    '太原综合管理部': ['人力行政管理', '培训人才发展', '招聘'],
-    '晋中业务运营部': ['晋中营销管理', '晋中资产保全管理'],
-    '晋中综合管理部': ['人力行政管理', '培训人才发展'],
-    '长沙业务运营部': ['长沙资产保全管理', '长沙分中心管理'],
-    '长沙综合管理部': ['长沙综合管理部'],
-    '南宁业务运营部': ['南宁客服管理', '南宁电销管理', '南宁资产保全管理'],
-    '南宁综合管理部': ['人力行政', '组织人才发展', '招聘'],
-    '沈阳业务运营部': ['沈阳客服管理', '沈阳电销管理', '沈阳资产保全管理'],
-    '沈阳综合管理部': ['人力行政', '组织人才发展', '招聘']
+  deptMap: {
+    '太原': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
+    '晋中': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
+    '南宁': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
+    '沈阳': ["客服管理", "电销管理", "资产保全管理", "组织人才发展"],
+    '上海': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
+    '成都': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
+    '武汉': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
+    '郑州': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
+    '长沙-芯城': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
+    '长沙-中电': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
+    '南昌': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
   },
-  'groupMap': {
-    '太原客服管理': ['服务一组', '服务二组', '服务三组', '服务四组', '质培组'],
-    '太原资产保全管理': ['太原小赢混合S1A', '太原小赢混合S1B', '太原小赢混合S1C', '太原小赢混合S2B', '太原小赢混合S2C', '太原小赢混合S2D', '太原小赢单户S2A', '太原小赢单户S2B', '太原小赢防诉M1A', '资产保全BPO前端', '资产保全BPO后端', '新人待分组', '交通银行三手', '百信银行S2'],
-    '太原电销管理': ['易贷续借-电销二组', '易贷续借-电销三组', '易贷再借离线-电销一组'],
-    '太原调解管理': ['卡贷三手调解二组', '卡贷三手调解三组', '卡贷三手调解四组', '卡贷三手调解五组', '调解1组', '调解2组', '资产重组调解一组'],
-    '培训人才发展': ['培训'],
-    '人力行政管理': ['人力行政管理'],
-    '招聘': ['渠道组', '自招组'],
-    '晋中营销管理': ['信审晋中一组', '信审晋中二组', '信审晋中三组', '信审晋中四组', '晋中营销管理'],
-    '晋中资产保全管理': ['晋中小赢混合S1A', '晋中小赢混合S1C', '晋中小赢混合M1A', '晋中小赢混合M1B', '晋中小赢混合M1D', '晋中小赢混合M2A', '晋中小赢混合M2B', '晋中小赢混合M2C', '晋中小赢混合M2E', '晋中小赢单户S1(X)D'],
-    '长沙资产保全管理': ['小赢二手A组', '小赢二手B组', '小赢一手2A', '小赢一手2B', '小赢一手2C', '小赢一手2D', '小赢M2-2A', '小赢M2-2B', '小赢M2-2C', '字节跳动M6-M8G', '字节跳动M6-M8J', '美团1组', '南昌传扬沈阳三组', '南昌传扬武汉一组', '不考核分组', '资产保全BPO后端'],
-    '长沙综合管理部': ['人力行政', '招聘', '招聘（自招）', '组织人才发展'],
-    '南宁客服管理': ['服务一组', '服务二组', '服务三组', '服务四组', '服务五组', '服务六组', '质培组', '投诉处理一组', '投诉处理二组', '综合受理一组', '综合受理二组', '逾期服务组', '客服异议-客户关怀一组', '接听-新人待分组'],
-    '南宁电销管理': ['续借-电销一组', '离线-电销六组', '要款提现-电销二组', '要款提现-电销三组', '要款提现-电销七组', '自营电销'],
-    '南宁资产保全管理': ['南宁小赢-混合S1A', '南宁小赢-混合S1E', '南宁小赢-混合S2A', '南宁小赢-混合S2B', '南宁小赢-独立S1A', '南宁小赢-独立S1B', '南宁小赢-独立S1F', '南宁小赢-独立S1I', '南宁小赢-独立S1J', '南宁小赢-独立S2A', '南宁小赢-独立S2D', '南宁小赢-独立S2E', '南宁小赢-独立S2G', '南宁小赢-单户S1（X）A', '南宁小赢-单户S1（X）B', '南宁小赢-单户S1（Y）A', '南宁小赢-单户S1（Y）D', '资产保全BPO后端', '资产保全自营前端', '后端-交行消费贷-一手A组', '后端-交行消费贷-一手B组', '后端-交行消费贷-一手C组', '后端-交行消费贷-一手D组', '后端-交行消费贷-一手E组', '后端-交行消费贷-一手F组', '后端-交行消费贷-三手A组', '后端-交行消费贷-三手B组', '后端-交行消费贷-三手C组', '后端-交行消费贷-三手D组', '后端-交行消费贷-三手E组', '后端-交行消费贷-三手F组', '后端-交行消费贷-四手A组', '后端-交行消费贷-四手B组', '后端-交行消费贷-四手C组', '后端-交行消费贷-四手D组', '后端-交行消费贷-四手E组', '后端-交行消费贷-四手F组', '后端-交行消费贷-四手+A组', '后端-交行消费贷-四手+B组', '后端-交行消费贷-四手+C组', '后端-交行消费贷-四手+D组', '后端-交行消费贷-四手+E组', '后端-交行消费贷-四手+F组', '后端-交行消费贷-新人待分组', '后端-交行信用卡-三手A组'],
-    '人力行政': ['人力行政', '人事', '行政'],
-    '组织人才发展': ['培训'],
-    '招聘': ['自招组', '渠道组', '自招/渠道组'],
-    '沈阳客服管理': ['服务一组', '服务二组', '服务三组', '服务四组', '服务五组', '服务六组', '质培组', '投诉处理一组', '投诉处理二组', '综合受理一组', '综合受理二组', '逾期服务组', '客服异议-客户关怀一组', '接听-新人待分组'],
-    '沈阳电销管理': ['续借-电销一组', '离线-电销六组', '要款提现-电销二组', '要款提现-电销三组', '要款提现-电销七组', '自营电销'],
-    '沈阳资产保全管理': ['沈阳小赢-混合S1A', '沈阳小赢-混合S1E', '沈阳小赢-混合S2A', '沈阳小赢-混合S2B', '沈阳小赢-独立S1A', '沈阳小赢-独立S1B', '沈阳小赢-独立S1F', '沈阳小赢-独立S1I', '沈阳小赢-独立S1J', '沈阳小赢-独立S2A', '沈阳小赢-独立S2D', '沈阳小赢-独立S2E', '沈阳小赢-独立S2G', '沈阳小赢-单户S1（X）A', '沈阳小赢-单户S1（X）B', '沈阳小赢-单户S1（Y）A', '沈阳小赢-单户S1（Y）D', '资产保全BPO后端', '资产保全自营前端', '后端-交行消费贷-一手A组', '后端-交行消费贷-一手B组', '后端-交行消费贷-一手C组', '后端-交行消费贷-一手D组', '后端-交行消费贷-一手E组', '后端-交行消费贷-一手F组', '后端-交行消费贷-三手A组', '后端-交行消费贷-三手B组', '后端-交行消费贷-三手C组', '后端-交行消费贷-三手D组', '后端-交行消费贷-三手E组', '后端-交行消费贷-三手F组', '后端-交行消费贷-四手A组', '后端-交行消费贷-四手B组', '后端-交行消费贷-四手C组', '后端-交行消费贷-四手D组', '后端-交行消费贷-四手E组', '后端-交行消费贷-四手F组', '后端-交行消费贷-四手+A组', '后端-交行消费贷-四手+B组', '后端-交行消费贷-四手+C组', '后端-交行消费贷-四手+D组', '后端-交行消费贷-四手+E组', '后端-交行消费贷-四手+F组', '后端-交行消费贷-新人待分组', '后端-交行信用卡-三手A组']
+  groupMap: {
+    '上海|客服管理': ["投诉支持组", "消保处理组"],
+    '上海|电销管理': ["AI电销", "电销外包", "电销管理"],
+    '上海|资产保全管理': ["小嬴科技-二手M5-E", "小嬴科技-二手M5-F", "小嬴科技-二手M5-G", "小嬴科技-二手M5-H", "小嬴科技-单户S2-A", "小嬴科技-单户S2-B", "长假不考核分组"],
+    '南宁|客服管理': ["客服异议-客户关怀一组", "投诉处理一组", "投诉处理一组&投诉处理二组", "投诉处理二组", "服务一组", "服务三组", "服务二组", "服务五组", "服务六组", "服务四组", "综合受理一组", "综合受理二组", "质培组", "逾期服务组"],
+    '南宁|电销管理': ["离线-电销六组", "续借-电销一组", "自营电销", "要款提现-电销七组", "要款提现-电销三组", "要款提现-电销二组"],
+    '南宁|组织人才发展': ["培训"],
+    '南宁|资产保全管理': ["南宁小赢-单户S1（X）A", "南宁小赢-单户S1（X）B", "南宁小赢-单户S1（Y）A", "南宁小赢-单户S1（Y）D", "南宁小赢-混合S1A", "南宁小赢-混合S1E", "南宁小赢-混合S2A", "南宁小赢-混合S2B", "南宁小赢-独立S1A", "南宁小赢-独立S1B", "南宁小赢-独立S1F", "南宁小赢-独立S1I", "南宁小赢-独立S1J", "南宁小赢-独立S2A", "南宁小赢-独立S2D", "南宁小赢-独立S2E", "南宁小赢-独立S2G", "后端-交行信用卡-三手A组", "后端-交行消费贷-一手A组", "后端-交行消费贷-一手B组", "后端-交行消费贷-一手C组", "后端-交行消费贷-一手D组", "后端-交行消费贷-一手E组", "后端-交行消费贷-一手F组", "后端-交行消费贷-三手A组", "后端-交行消费贷-三手B组", "后端-交行消费贷-三手C组", "后端-交行消费贷-三手D组", "后端-交行消费贷-三手E组", "后端-交行消费贷-三手F组", "后端-交行消费贷-四手+A组", "后端-交行消费贷-四手+B组", "后端-交行消费贷-四手+C组", "后端-交行消费贷-四手+D组", "后端-交行消费贷-四手+E组", "后端-交行消费贷-四手+F组", "后端-交行消费贷-四手A组", "后端-交行消费贷-四手B组", "后端-交行消费贷-四手C组", "后端-交行消费贷-四手D组", "后端-交行消费贷-四手E组", "后端-交行消费贷-四手F组", "后端-交行消费贷-新人待分组", "资产保全BPO后端", "资产保全自营前端"],
+    '南昌|客服管理': ["培训组", "外派", "多元客户服务", "客户关怀一组", "客服异议处理", "投诉处理一组", "投诉处理三组", "投诉处理二组", "投诉处理五组", "投诉处理六组", "投诉处理四组", "投诉支持一组", "投诉支持二组", "数据组", "服务一组", "消保热线组", "综合受理一组", "综合受理二组", "质培组", "逾期客户关怀一组", "逾期客户关怀二组", "逾期投诉处理组", "逾期服务一组"],
+    '南昌|电销管理': ["培训组", "数据组", "现金分期", "现金分期08组", "现金分期09组", "现金分期10组", "电销BPO", "电销一组", "电销三组", "电销二组", "电销八组", "电销六组", "自营电销", "账单分期01组", "账单分期06组", "账单分期13组", "账单分期15组", "质检组"],
+    '南昌|组织人才发展': ["人才发展", "企宣", "培训"],
+    '南昌|资产保全管理': ["一手B", "一手D", "一手E", "一手G", "一手H", "一手I", "三手A", "二手A", "二手B", "二手C", "二手D", "二手E", "交行M3A", "交行M3B", "交行M3C", "交行M3培训组", "交行M3数据组", "交行M3质检组", "交行三手A", "传扬M1阶段1-10", "传扬M1阶段11-30", "传扬M2-M3阶段1组", "传扬M4-M7阶段1组", "传扬M4-M7阶段2组", "传扬M8-M26+阶段", "单户S1(X)A", "单户S1(X)B", "单户S2-2A", "单户S2-2B", "单户S2-2D", "单户S2-2E", "单户S2-2G", "单户S2-2K", "南昌交行M3", "南昌江西秒贷", "南昌江西银行", "外派", "客户IB组", "小赢混合M1", "小赢混合M1A", "小赢混合M1B", "小赢混合M1C", "小赢混合M1D", "小赢混合M1E", "小赢混合M1G", "小赢混合M1K", "小赢混合M2B", "小赢混合M2C", "小赢混合M2F", "小赢混合S1-1A", "小赢混合S1-1B", "小赢混合S1-1D", "小赢混合S1-1G", "小赢混合S2A", "小赢混合S2B", "小赢混合S2C", "小赢混合S2H", "小赢混合S2J", "小赢混合S2M", "小赢混合S2O", "小赢混合S2Q", "小赢独立M2B", "小赢独立S2A", "小赢独立S2B", "小赢独立S2C", "小赢独立S2D", "小赢独立一手B", "小赢独立三手B", "小赢独立二手A", "小赢独立二手B", "小赢独立二手C", "工商银行", "广州中邮消金", "招商银行", "支持岗", "数据支持", "海尔消金", "百信M1", "苏银凯基", "资产保全自营前端", "资产保全自营后端", "邮储银行A", "邮储银行B"],
+    '太原|客服管理': ["服务一组", "服务三组", "服务二组", "服务四组", "质培组"],
+    '太原|电销管理': ["太原电销管理", "易贷再借离线-电销一组", "易贷续借-电销三组", "易贷续借-电销二组"],
+    '太原|调解管理': ["卡贷三手调解三组", "卡贷三手调解二组", "卡贷三手调解五组", "卡贷三手调解四组", "调解1组", "调解2组", "资产重组调解一组"],
+    '太原|资产保全管理': ["交通银行三手", "太原小赢单户S2A", "太原小赢单户S2B", "太原小赢混合S1A", "太原小赢混合S1B", "太原小赢混合S1C", "太原小赢混合S2B", "太原小赢混合S2C", "太原小赢混合S2D", "太原小赢防诉M1A", "太原资产保全管理", "百信银行S2"],
+    '成都|组织人才发展': ["人才发展"],
+    '成都|资产保全管理': ["混合S1-A", "独立M2-A", "独立S1-A", "独立S1-B", "独立S1-C", "独立S2-A"],
+    '晋中|资产保全管理': ["晋中小赢单户S1(X)D", "晋中小赢混合M1A", "晋中小赢混合M1B", "晋中小赢混合M1D", "晋中小赢混合M2A", "晋中小赢混合M2B", "晋中小赢混合M2E", "晋中小赢混合S1A", "晋中小赢混合S1C", "资产保全自营前端"],
+    '武汉|资产保全管理': ["太平金服", "小赢M2C", "邮储银行A", "邮储银行B", "邮储银行C", "邮储银行D", "邮储银行E", "邮储银行F", "邮储银行G", "邮储银行H", "邮储银行I"],
+    '郑州|组织人才发展': ["培训"],
+    '郑州|资产保全管理': ["中原银行信用卡M6+", "中原银行原E贷", "小赢一手A", "小赢一手B", "小赢一手C", "小赢一手D", "小赢一手E", "小赢二手A", "小赢二手B", "小赢二手D"],
+    '长沙-中电|资产保全管理': ["南昌传扬武汉一组", "南昌传扬沈阳三组", "外派", "字节跳动M6-M8G", "字节跳动M6-M8J", "小赢二手A组", "小赢二手B组", "美团1组", "资产保全BPO后端"],
+    '长沙-芯城|组织人才发展': ["组织人才发展"],
+    '长沙-芯城|资产保全管理': ["外派长沙", "小赢M2-2A", "小赢M2-2B", "小赢M2-2C", "小赢一手2A", "小赢一手2B", "小赢一手2C", "小赢一手2D"],
   },
-  'positions': ['营销专员', '资产保全专员', '见习资产保全主管', '资产保全经理', '客服专员', '电销专员'],
-  'levels': ['专员', '主管', '经理']
+  positions: ["客服专员", "客服主管", "客服经理", "电销专员", "电销主管", "电销经理", "资产保全专员", "资产保全主管", "资产保全经理", "培训专员", "培训主管", "培训经理", "调解专员", "调解主管", "调解经理"],
+  levels: ["专员", "主管", "经理"],
 };
+
+
+// 五级架构辅助函数：根据城市+部门获取组别列表
+// 如果提供了city，精确匹配 city|dept；否则返回所有匹配dept的组别
+function getGroupsForDept(city, dept) {
+  if (!dept) return [];
+  if (city) {
+    const key = city + '|' + dept;
+    return ORG_STRUCTURE.groupMap?.[key] || [];
+  }
+  // 无city时，聚合所有城市下该部门的组别
+  const result = [];
+  for (const [key, groups] of Object.entries(ORG_STRUCTURE.groupMap || {})) {
+    if (key.endsWith('|' + dept)) {
+      result.push(...groups);
+    }
+  }
+  return [...new Set(result)];
+}
 
 // 带教任务（session）定义：一次完整的带教匹配周期
 // 每个徒弟入职后创建一个 session，跟踪整个带教过程
@@ -3481,7 +3588,7 @@ let _dataCacheTime = 0;
 const DATA_CACHE_TTL = 100; // 100ms 缓存，同一渲染周期内复用
 
 // 数据版本号：每次修改默认数据时递增，自动清理旧 localStorage
-const DATA_VERSION = 'v2.0.0';
+const DATA_VERSION = 'v3.0.0';
 
 function loadData() {
   // 版本检查：版本变更时清理旧数据
@@ -5409,7 +5516,7 @@ const ROLE_CONFIG = {
     dataScope: 'department',
   },
   trainer: {
-    label: '培训专员',
+    label: '培训/人才发展',
     avatar: '培',
     bgColor: '#ec4899',
     forms: ['F01','F02','F08','F09','F10','F12','F13','F14'],
@@ -5438,7 +5545,7 @@ const ROLE_CONFIG = {
 // 演示账号仅在本地开发环境可用
 const _isLocalDev = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 const DEMO_USERS = _isLocalDev ? {
-  admin:     { username: 'admin',       password: '123456', displayName: '管理员' },
+  admin:     { username: 'chuanfa',     password: '123456', displayName: '系统管理员' },
   trainee:   { username: 'fanghangyu',   password: '123456', displayName: '房航宇' },
   master:    { username: 'lijianguo',   password: '123456', displayName: '李建国' },
   manager:   { username: 'liuxia',     password: '123456', displayName: '刘霞' },
@@ -5603,7 +5710,7 @@ function doWechatLogin() {
 
   const roleLabel = {
     trainee:'新员工', master:'带教师傅',
-    manager:'业务主管', trainer:'培训专员',
+    manager:'业务主管', trainer:'培训/人才发展',
     candidate:'<span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span> 师傅候选人', admin:'<span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg></span> 管理员'
   };
 
@@ -6017,7 +6124,7 @@ function renderUsers() {
   const countVals = [counts.trainee, counts.master, counts.manager, counts.trainer, counts.candidate, Object.values(counts).reduce((a,b)=>a+b,0)];
   statNums.forEach((el, i) => { if(el && countVals[i] !== undefined) el.textContent = countVals[i]; });
 
-  const roleLabel = {trainee:'新员工',master:'带教师傅',manager:'业务主管',trainer:'培训专员',candidate:'候选人'};
+  const roleLabel = {trainee:'新员工',master:'带教师傅',manager:'业务主管',trainer:'培训/人才发展',candidate:'候选人'};
   const roleColor = {trainee:'#3b82f6',master:'#10b981',manager:'#8b5cf6',trainer:'#ec4899',candidate:'#06b6d4'};
 
   const tbody = document.getElementById('user-table');
@@ -6378,6 +6485,19 @@ function initApp() {
 const VIEWS = ['dashboard','users','trainees','form-list','progress','settings'];
 let formListMode = 'mine'; // 'mine' 我的表单, 'all' 所有表单
 
+function setFormListMode(mode) {
+  formListMode = mode;
+  // 更新 tab 样式
+  document.querySelectorAll('.fl-mode-tab').forEach(btn => {
+    const isActive = btn.id === 'fl-tab-' + mode;
+    btn.style.background = isActive ? '#fff' : 'transparent';
+    btn.style.color = isActive ? '#1e293b' : '#6b7280';
+    btn.style.boxShadow = isActive ? '0 1px 3px rgba(0,0,0,0.08)' : 'none';
+  });
+  renderSessionProgressCard();
+  renderFormList();
+}
+
 function navTo(viewId, extra) {
   // 权限检查：用户管理和带教对象管理仅 admin 可访问
   if(viewId === 'users' && currentUser && currentUser.role !== 'admin') {
@@ -6566,25 +6686,25 @@ function populateOrgFilterSelects() {
       centerSel.disabled = true;
       centerSel.style.opacity = "0.6";
       // 级联填充dept1/dept2/group
-      const dept1Options = ORG_STRUCTURE.dept1Map[myCenter] || [];
+      const dept1Options = ORG_STRUCTURE.cityMap[myCenter] || [];
       if (dept1Sel) {
         const prevDept1 = dept1Sel.value;
-        dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + dept1Options.map(d => `<option value="${d}" ${d===prevDept1?'selected':''}>${d}</option>`).join('');
+        dept1Sel.innerHTML = '<option value="">全部城市</option>' + dept1Options.map(d => `<option value="${d}" ${d===prevDept1?'selected':''}>${d}</option>`).join('');
         dept1Sel.disabled = false;
         dept1Sel.style.opacity = '';
       }
       const curDept1 = dept1Sel?.value || '';
       const dept1s = curDept1 ? [curDept1] : dept1Options;
-      const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.dept2Map[d] || []))];
+      const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.deptMap[d] || []))];
       if (dept2Sel) {
         const prevDept2 = dept2Sel.value;
-        dept2Sel.innerHTML = '<option value="">全部二级部门</option>' + dept2Options.map(d => `<option value="${d}" ${d===prevDept2?'selected':''}>${d}</option>`).join('');
+        dept2Sel.innerHTML = '<option value="">全部部门</option>' + dept2Options.map(d => `<option value="${d}" ${d===prevDept2?'selected':''}>${d}</option>`).join('');
       }
       if (groupSel) {
         const dept2s = dept2Sel?.value ? [dept2Sel.value] : dept2Options;
-        const groupOptions = [...new Set(dept2s.flatMap(d => ORG_STRUCTURE.groupMap?.[d] || []))];
+        const groupOptions = [...new Set(dept2s.flatMap(d => getGroupsForDept('', d) || []))];
         const prevGroup = groupSel.value;
-        groupSel.innerHTML = '<option value="">全部队列/组别</option>' + groupOptions.map(g => `<option value="${g}" ${g===prevGroup?'selected':''}>${g}</option>`).join('');
+        groupSel.innerHTML = '<option value="">全部组别</option>' + groupOptions.map(g => `<option value="${g}" ${g===prevGroup?'selected':''}>${g}</option>`).join('');
       }
       if (posSel) posSel.innerHTML = '<option value="">全部职位</option>' + ORG_STRUCTURE.positions.map(p => `<option value="${p}">${p}</option>`).join('');
       if (levelSel) levelSel.innerHTML = '<option value="">全部职级</option>' + ORG_STRUCTURE.levels.map(l => `<option value="${l}">${l}</option>`).join('');
@@ -6621,29 +6741,29 @@ function populateOrgFilterSelects() {
 
   // Centers (admin 才填充全部)
   if (!centerSel.disabled) {
-    centerSel.innerHTML = '<option value="">全部分中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}" ${c===curCenter?'selected':''}>${c}</option>`).join('');
+    centerSel.innerHTML = '<option value="">全部中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}" ${c===curCenter?'selected':''}>${c}</option>`).join('');
   }
 
   // Dept1 - 根据选择的中心筛选
   const centers = curCenter ? [curCenter] : ORG_STRUCTURE.centers;
-  const dept1Options = [...new Set(centers.flatMap(c => ORG_STRUCTURE.dept1Map[c] || []))];
+  const dept1Options = [...new Set(centers.flatMap(c => ORG_STRUCTURE.cityMap[c] || []))];
   const validDept1 = dept1Options.includes(curDept1) ? curDept1 : '';
   if (dept1Sel && !dept1Sel.disabled) {
-    dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + dept1Options.map(d => `<option value="${d}" ${d===validDept1?'selected':''}>${d}</option>`).join('');
+    dept1Sel.innerHTML = '<option value="">全部城市</option>' + dept1Options.map(d => `<option value="${d}" ${d===validDept1?'selected':''}>${d}</option>`).join('');
   }
 
   // Dept2 - 根据选择的一级部门筛选
   const dept1s = validDept1 ? [validDept1] : dept1Options;
-  const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.dept2Map[d] || []))];
+  const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.deptMap[d] || []))];
   const validDept2 = dept2Options.includes(curDept2) ? curDept2 : '';
-  if(dept2Sel) dept2Sel.innerHTML = '<option value="">全部二级部门</option>' + dept2Options.map(d => `<option value="${d}" ${d===validDept2?'selected':''}>${d}</option>`).join('');
+  if(dept2Sel) dept2Sel.innerHTML = '<option value="">全部部门</option>' + dept2Options.map(d => `<option value="${d}" ${d===validDept2?'selected':''}>${d}</option>`).join('');
 
   // Group - 根据选择的二级部门筛选
   if(groupSel) {
     const dept2s = validDept2 ? [validDept2] : dept2Options;
-    const groupOptions = [...new Set(dept2s.flatMap(d => ORG_STRUCTURE.groupMap?.[d] || []))];
+    const groupOptions = [...new Set(dept2s.flatMap(d => getGroupsForDept('', d) || []))];
     const validGroup = groupOptions.includes(curGroup) ? curGroup : '';
-    groupSel.innerHTML = '<option value="">全部队列/组别</option>' + groupOptions.map(g => `<option value="${g}" ${g===validGroup?'selected':''}>${g}</option>`).join('');
+    groupSel.innerHTML = '<option value="">全部组别</option>' + groupOptions.map(g => `<option value="${g}" ${g===validGroup?'selected':''}>${g}</option>`).join('');
   }
 
   // Position
@@ -6783,10 +6903,10 @@ function populateProgOrgFilterSelects() {
       centerSel.disabled = true;
       centerSel.style.opacity = "0.6";
       // 级联填充dept1
-      const dept1Options = ORG_STRUCTURE.dept1Map[myCenter] || [];
+      const dept1Options = ORG_STRUCTURE.cityMap[myCenter] || [];
       if (dept1Sel) {
         const prevDept1 = dept1Sel.value;
-        dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + dept1Options.map(d => `<option value="${d}">${d}</option>`).join('');
+        dept1Sel.innerHTML = '<option value="">全部城市</option>' + dept1Options.map(d => `<option value="${d}">${d}</option>`).join('');
         dept1Sel.value = dept1Options.includes(prevDept1) ? prevDept1 : '';
         dept1Sel.disabled = false;
         dept1Sel.style.opacity = '';
@@ -6794,9 +6914,9 @@ function populateProgOrgFilterSelects() {
       // 级联填充dept2
       if (dept2Sel) {
         const dept1s = dept1Sel?.value ? [dept1Sel.value] : dept1Options;
-        const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.dept2Map[d] || []))];
+        const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.deptMap[d] || []))];
         const prevDept2 = dept2Sel.value;
-        dept2Sel.innerHTML = '<option value="">全部二级部门/队列</option>' + dept2Options.map(d => `<option value="${d}">${d}</option>`).join('');
+        dept2Sel.innerHTML = '<option value="">全部部门</option>' + dept2Options.map(d => `<option value="${d}">${d}</option>`).join('');
         dept2Sel.value = dept2Options.includes(prevDept2) ? prevDept2 : '';
       }
     } else {
@@ -6827,21 +6947,21 @@ function populateProgOrgFilterSelects() {
   const curDept1 = dept1Sel?.value || '';
   // 填充中心选项
   if (!centerSel.disabled) {
-    centerSel.innerHTML = '<option value="">全部分中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}">${c}</option>`).join('');
+    centerSel.innerHTML = '<option value="">全部中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}">${c}</option>`).join('');
     centerSel.value = ORG_STRUCTURE.centers.includes(curCenter) ? curCenter : '';
   }
   const centers = curCenter ? [curCenter] : ORG_STRUCTURE.centers;
-  const dept1Options = [...new Set(centers.flatMap(c => ORG_STRUCTURE.dept1Map[c] || []))];
+  const dept1Options = [...new Set(centers.flatMap(c => ORG_STRUCTURE.cityMap[c] || []))];
   const prevDept1 = curDept1;
   if (dept1Sel && !dept1Sel.disabled) {
-    dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + dept1Options.map(d => `<option value="${d}">${d}</option>`).join('');
+    dept1Sel.innerHTML = '<option value="">全部城市</option>' + dept1Options.map(d => `<option value="${d}">${d}</option>`).join('');
     dept1Sel.value = dept1Options.includes(prevDept1) ? prevDept1 : '';
   }
   const dept1s = dept1Sel?.value ? [dept1Sel.value] : dept1Options;
-  const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.dept2Map[d] || []))];
+  const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.deptMap[d] || []))];
   if(dept2Sel) {
     const prevDept2 = dept2Sel.value;
-    dept2Sel.innerHTML = '<option value="">全部二级部门/队列</option>' + dept2Options.map(d => `<option value="${d}">${d}</option>`).join('');
+    dept2Sel.innerHTML = '<option value="">全部部门</option>' + dept2Options.map(d => `<option value="${d}">${d}</option>`).join('');
     dept2Sel.value = dept2Options.includes(prevDept2) ? prevDept2 : '';
   }
 }
@@ -6866,19 +6986,19 @@ function onCenterChange(centerId, dept1Id, dept2Id, ph1, ph2, val) {
   const d1 = document.getElementById(dept1Id);
   const d2 = document.getElementById(dept2Id);
   if(!d1) return;
-  d1.innerHTML = `<option value="">${ph1||'全部一级部门'}</option>`;
-  if(d2) d2.innerHTML = `<option value="">${ph2||'全部二级部门'}</option>`;
-  if(center && ORG_STRUCTURE.dept1Map[center]) {
-    ORG_STRUCTURE.dept1Map[center].forEach(d => { d1.innerHTML += `<option value="${d}">${d}</option>`; });
+  d1.innerHTML = `<option value="">${ph1||'全部城市'}</option>`;
+  if(d2) d2.innerHTML = `<option value="">${ph2||'全部部门'}</option>`;
+  if(center && ORG_STRUCTURE.cityMap[center]) {
+    ORG_STRUCTURE.cityMap[center].forEach(d => { d1.innerHTML += `<option value="${d}">${d}</option>`; });
   }
 }
 function onDept1Change(dept1Id, dept2Id, ph, val) {
   const dept1 = val !== undefined ? val : (document.getElementById(dept1Id)?.value || '');
   const d2 = document.getElementById(dept2Id);
   if(!d2) return;
-  d2.innerHTML = `<option value="">${ph||'全部二级部门'}</option>`;
-  if(dept1 && ORG_STRUCTURE.dept2Map[dept1]) {
-    ORG_STRUCTURE.dept2Map[dept1].forEach(d => { d2.innerHTML += `<option value="${d}">${d}</option>`; });
+  d2.innerHTML = `<option value="">${ph||'全部部门'}</option>`;
+  if(dept1 && ORG_STRUCTURE.deptMap[dept1]) {
+    ORG_STRUCTURE.deptMap[dept1].forEach(d => { d2.innerHTML += `<option value="${d}">${d}</option>`; });
   }
 }
 
@@ -6908,8 +7028,8 @@ function populateFlOrgSelects() {
       centerSel.disabled = true;
       centerSel.style.opacity = '0.6';
       // 级联填充dept1
-      if (ORG_STRUCTURE.dept1Map[myCenter]) {
-        dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + ORG_STRUCTURE.dept1Map[myCenter].map(d => `<option value="${d}">${d}</option>`).join('');
+      if (ORG_STRUCTURE.cityMap[myCenter]) {
+        dept1Sel.innerHTML = '<option value="">全部城市</option>' + ORG_STRUCTURE.cityMap[myCenter].map(d => `<option value="${d}">${d}</option>`).join('');
       }
     } else {
       if (flFilterBar) flFilterBar.style.display = 'none';
@@ -6926,8 +7046,8 @@ function populateFlOrgSelects() {
         dept1Sel.disabled = true;
         dept1Sel.style.opacity = '0.6';
         // 级联填充dept2
-        if (ORG_STRUCTURE.dept2Map[myDept1]) {
-          dept2Sel.innerHTML = '<option value="">全部二级部门</option>' + ORG_STRUCTURE.dept2Map[myDept1].map(d => `<option value="${d}">${d}</option>`).join('');
+        if (ORG_STRUCTURE.deptMap[myDept1]) {
+          dept2Sel.innerHTML = '<option value="">全部部门</option>' + ORG_STRUCTURE.deptMap[myDept1].map(d => `<option value="${d}">${d}</option>`).join('');
         }
       }
     } else {
@@ -6945,15 +7065,15 @@ function populateFlOrgSelects() {
   const curCenter = centerSel.value;
   const curDept1 = dept1Sel.value;
   const curDept2 = dept2Sel.value;
-  centerSel.innerHTML = '<option value="">全部分中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}" ${c===curCenter?'selected':''}>${c}</option>`).join('');
+  centerSel.innerHTML = '<option value="">全部中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}" ${c===curCenter?'selected':''}>${c}</option>`).join('');
   const centers = curCenter ? [curCenter] : ORG_STRUCTURE.centers;
-  const dept1Options = [...new Set(centers.flatMap(c => ORG_STRUCTURE.dept1Map[c] || []))];
+  const dept1Options = [...new Set(centers.flatMap(c => ORG_STRUCTURE.cityMap[c] || []))];
   const validDept1 = dept1Options.includes(curDept1) ? curDept1 : '';
-  dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + dept1Options.map(d => `<option value="${d}" ${d===validDept1?'selected':''}>${d}</option>`).join('');
+  dept1Sel.innerHTML = '<option value="">全部城市</option>' + dept1Options.map(d => `<option value="${d}" ${d===validDept1?'selected':''}>${d}</option>`).join('');
   const dept1s = validDept1 ? [validDept1] : dept1Options;
-  const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.dept2Map[d] || []))];
+  const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.deptMap[d] || []))];
   const validDept2 = dept2Options.includes(curDept2) ? curDept2 : '';
-  dept2Sel.innerHTML = '<option value="">全部二级部门</option>' + dept2Options.map(d => `<option value="${d}" ${d===validDept2?'selected':''}>${d}</option>`).join('');
+  dept2Sel.innerHTML = '<option value="">全部部门</option>' + dept2Options.map(d => `<option value="${d}" ${d===validDept2?'selected':''}>${d}</option>`).join('');
 }
 
 // User modal org cascade helpers
@@ -6967,8 +7087,8 @@ function onUserCenterChange() {
   dept1List.innerHTML = '';
   dept2Inp.value = '';
   dept2List.innerHTML = '';
-  if(center && ORG_STRUCTURE.dept1Map[center]) {
-    ORG_STRUCTURE.dept1Map[center].forEach(d => {
+  if(center && ORG_STRUCTURE.cityMap[center]) {
+    ORG_STRUCTURE.cityMap[center].forEach(d => {
       dept1List.innerHTML += `<option value="${d}">`;
     });
   }
@@ -6980,8 +7100,8 @@ function onUserDept1Change() {
   const dept2List = document.getElementById('dept2-list');
   dept2Inp.value = '';
   dept2List.innerHTML = '';
-  if(dept1 && ORG_STRUCTURE.dept2Map[dept1]) {
-    ORG_STRUCTURE.dept2Map[dept1].forEach(d => {
+  if(dept1 && ORG_STRUCTURE.deptMap[dept1]) {
+    ORG_STRUCTURE.deptMap[dept1].forEach(d => {
       dept2List.innerHTML += `<option value="${d}">`;
     });
   }
@@ -6994,12 +7114,14 @@ function onUserDept1Change() {
 
 function onUserDept2Change() {
   const dept2 = document.getElementById('u-dept2').value;
+  const city = document.getElementById('u-dept1')?.value || '';
   const teamInp = document.getElementById('u-team');
   const teamList = document.getElementById('team-list');
   if(teamInp) teamInp.value = '';
   if(teamList) teamList.innerHTML = '';
-  if(dept2 && ORG_STRUCTURE.groupMap && ORG_STRUCTURE.groupMap[dept2]) {
-    ORG_STRUCTURE.groupMap[dept2].forEach(g => {
+  if(dept2) {
+    const groups = getGroupsForDept(city, dept2);
+    groups.forEach(g => {
       teamList.innerHTML += `<option value="${g}">`;
     });
   }
@@ -7050,8 +7172,8 @@ function populateTraineeOrgSelects() {
         dept1Sel.innerHTML = `<option value="${escHtml(myDept1)}" selected>${escHtml(myDept1)}</option>`;
         dept1Sel.disabled = true;
         // 填充二级部门
-        if (ORG_STRUCTURE.dept2Map[myDept1]) {
-          dept2Sel.innerHTML = '<option value="">全部二级部门</option>' + ORG_STRUCTURE.dept2Map[myDept1].map(d => `<option value="${d}">${d}</option>`).join('');
+        if (ORG_STRUCTURE.deptMap[myDept1]) {
+          dept2Sel.innerHTML = '<option value="">全部部门</option>' + ORG_STRUCTURE.deptMap[myDept1].map(d => `<option value="${d}">${d}</option>`).join('');
         }
       }
     }
@@ -7062,15 +7184,15 @@ function populateTraineeOrgSelects() {
   const curCenter = centerSel.value;
   const curDept1 = dept1Sel.value;
   const curDept2 = dept2Sel.value;
-  centerSel.innerHTML = '<option value="">全部分中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}" ${c===curCenter?'selected':''}>${c}</option>`).join('');
+  centerSel.innerHTML = '<option value="">全部中心</option>' + ORG_STRUCTURE.centers.map(c => `<option value="${c}" ${c===curCenter?'selected':''}>${c}</option>`).join('');
   const centers = curCenter ? [curCenter] : ORG_STRUCTURE.centers;
-  const dept1Options = [...new Set(centers.flatMap(c => ORG_STRUCTURE.dept1Map[c] || []))];
+  const dept1Options = [...new Set(centers.flatMap(c => ORG_STRUCTURE.cityMap[c] || []))];
   const validDept1 = dept1Options.includes(curDept1) ? curDept1 : '';
-  dept1Sel.innerHTML = '<option value="">全部一级部门</option>' + dept1Options.map(d => `<option value="${d}" ${d===validDept1?'selected':''}>${d}</option>`).join('');
+  dept1Sel.innerHTML = '<option value="">全部城市</option>' + dept1Options.map(d => `<option value="${d}" ${d===validDept1?'selected':''}>${d}</option>`).join('');
   const dept1s = validDept1 ? [validDept1] : dept1Options;
-  const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.dept2Map[d] || []))];
+  const dept2Options = [...new Set(dept1s.flatMap(d => ORG_STRUCTURE.deptMap[d] || []))];
   const validDept2 = dept2Options.includes(curDept2) ? curDept2 : '';
-  dept2Sel.innerHTML = '<option value="">全部二级部门</option>' + dept2Options.map(d => `<option value="${d}" ${d===validDept2?'selected':''}>${d}</option>`).join('');
+  dept2Sel.innerHTML = '<option value="">全部部门</option>' + dept2Options.map(d => `<option value="${d}" ${d===validDept2?'selected':''}>${d}</option>`).join('');
 }
 
 function populateUserOrgSelects(user) {
@@ -7090,21 +7212,21 @@ function populateUserOrgSelects(user) {
   
   // Dept1 - populate based on selected center or all
   const c = user?.center;
-  if(c && ORG_STRUCTURE.dept1Map[c]) {
-    dept1List.innerHTML = ORG_STRUCTURE.dept1Map[c].map(d => `<option value="${d}">`).join('');
+  if(c && ORG_STRUCTURE.cityMap[c]) {
+    dept1List.innerHTML = ORG_STRUCTURE.cityMap[c].map(d => `<option value="${d}">`).join('');
   } else {
     // All dept1 options
-    const allDept1 = [...new Set(Object.values(ORG_STRUCTURE.dept1Map || {}).flat())];
+    const allDept1 = [...new Set(Object.values(ORG_STRUCTURE.cityMap || {}).flat())];
     dept1List.innerHTML = allDept1.map(d => `<option value="${d}">`).join('');
   }
   
   // Dept2 - populate based on selected dept1 or all
   const d1 = user?.dept1;
-  if(d1 && ORG_STRUCTURE.dept2Map[d1]) {
-    dept2List.innerHTML = ORG_STRUCTURE.dept2Map[d1].map(d => `<option value="${d}">`).join('');
+  if(d1 && ORG_STRUCTURE.deptMap[d1]) {
+    dept2List.innerHTML = ORG_STRUCTURE.deptMap[d1].map(d => `<option value="${d}">`).join('');
   } else {
     // All dept2 options
-    const allDept2 = [...new Set(Object.values(ORG_STRUCTURE.dept2Map || {}).flat())];
+    const allDept2 = [...new Set(Object.values(ORG_STRUCTURE.deptMap || {}).flat())];
     dept2List.innerHTML = allDept2.map(d => `<option value="${d}">`).join('');
   }
   
@@ -8392,14 +8514,14 @@ const WORKFLOW_CONFIG = {
     onComplete: 'unlockNext',
     onUnlockTarget: ['F09', 'F10'],
   },
-  'F09': { // 师傅看徒评
+  'F09': { // 徒弟评师傅（师傅填写）
     steps: [
       { id: 'master', label: '师傅评分', status: '待师傅评分', role: 'master', action: 'submit', next: 'reviewer' },
       { id: 'reviewer',  label: '专员审核', status: '待师傅评分', role: 'trainer', action: 'approve', next: null },
     ],
-    onComplete: 'calculateF02Score', // 同步更新 F02 分数
+    onComplete: 'calculateF02Score', // F02分数独立计算，此处仅为工作流完成标记
   },
-  'F10': { // 主管看徒评
+  'F10': { // 主管评师傅（主管填写）
     steps: [
       { id: 'manager', label: '主管评分', status: '待主管评分', role: 'manager', action: 'submit', next: 'reviewer' },
       { id: 'reviewer',  label: '专员审核', status: '待师傅评分', role: 'trainer', action: 'approve', next: null },
@@ -8747,7 +8869,7 @@ function renderRoleMatrix() {
     { key: 'trainee', label: '新员工' },
     { key: 'master', label: '带教师傅' },
     { key: 'manager', label: '业务主管' },
-    { key: 'trainer', label: '培训专员' },
+    { key: 'trainer', label: '培训/人才发展' },
     { key: 'candidate', label: '师傅候选人' },
   ];
   const forms = [
@@ -9065,7 +9187,7 @@ function viewRecord(id) {
 
 
 // ── Excel 导出（SheetJS）──────────────────────────────────
-const ROLE_LABELS = { admin:'系统管理员', trainee:'新员工(徒弟)', master:'带教师傅', manager:'业务主管', trainer:'培训专员', candidate:'师傅候选人' };
+const ROLE_LABELS = { admin:'系统管理员', trainee:'新员工(徒弟)', master:'带教师傅', manager:'业务主管', trainer:'培训/人才发展', candidate:'师傅候选人' };
 
 // ── 设置列宽（根据内容自动计算）──
 function _autoWidth(rows) {
@@ -9262,18 +9384,36 @@ function renderGantt() {
     if(!container) return;
     const today = new Date();
 
-    // 日期刻度尺
-    let scaleHtml = '<div class="gantt-scale" style="position:relative;height:18px;">';
-    for(let d = 0; d <= 30; d += 5) {
-      const pct = (d / 30 * 100).toFixed(1);
-      scaleHtml += `<span class="gantt-scale-item" style="left:${pct}%;top:0;">${d}天</span>`;
-    }
-    scaleHtml += '</div>';
+    // 关键节点定义
+    const milestoneDefs = [
+      {day:3, label:'F-01\n协议', color:'#f59e0b'},
+      {day:7, label:'W1\n结', color:'#6366f1'},
+      {day:14, label:'W2\n结', color:'#6366f1'},
+      {day:21, label:'W3\n结', color:'#6366f1'},
+      {day:30, label:'出师\n评估', color:'#ef4444'},
+    ];
 
-    let html = '<div class="gantt-container">' + scaleHtml;
+    // ── 构建表头（刻度尺）──
+    const headerScalePoints = [];
+    for(let d = 0; d <= 30; d += 5) {
+      headerScalePoints.push({ day: d, pct: (d / 30 * 100) });
+    }
+    let headerHtml = `
+      <div class="gantt-row" style="padding:4px 12px 2px 12px;border-bottom:2px solid #e2e8f0;margin-bottom:4px;">
+        <div style="width:100px;flex-shrink:0;font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">成员</div>
+        <div style="flex:1;position:relative;min-width:300px;height:22px;">
+          ${headerScalePoints.map(p => `<span style="position:absolute;left:${p.pct}%;top:50%;transform:translate(-50%,-50%);font-size:10px;color:#94a3b8;font-weight:600;white-space:nowrap;">${p.day}天</span>`).join('')}
+        </div>
+        <div style="width:72px;text-align:right;flex-shrink:0;font-size:11px;color:#94a3b8;font-weight:600;">进度</div>
+      </div>
+    `;
+
+    let bodyHtml = '';
+    let hasData = false;
 
     DB.trainees.forEach((t, idx) => {
       if(!t.joinDate) return;
+      hasData = true;
       const join = new Date(t.joinDate);
       const diffDays = Math.floor((today - join) / 86400000);
       const progress = Math.min(Math.max(diffDays, 0), 30);
@@ -9284,75 +9424,73 @@ function renderGantt() {
         ? 'linear-gradient(90deg, #059669, #10b981, #34d399)'
         : diffDays > 30
           ? 'linear-gradient(90deg, #dc2626, #ef4444, #f87171)'
-          : 'linear-gradient(90deg, #1e3a5f, #2d5a8e, #3b82f6)';
+          : `linear-gradient(90deg, #1e3a5f 0%, #2563eb ${Math.min(progressPct, 80)}%, #60a5fa 100%)`;
 
-      // 检查各节点的实际完成状态
+      // 检查各节点完成状态
       const traineeRecords = (DB.records || []).filter(r => r.traineeName === t.name);
       const f01Done = traineeRecords.some(r => r.code==='F01' && ['已完成','已审核'].includes(r.status));
       const weekDone = [1,2,3,4].map(w => {
-        const cutoff = w * 7;
         return traineeRecords.filter(r => {
           if(!r.submitTime) return false;
           const submitted = new Date(r.submitTime);
           const daysSinceJoin = Math.floor((submitted - join) / 86400000);
-          return daysSinceJoin <= cutoff && ['已完成','已审核'].includes(r.status);
+          return daysSinceJoin <= w * 7 && ['已完成','已审核'].includes(r.status);
         }).length;
       });
       const f02Done = traineeRecords.some(r => r.code==='F02' && ['已完成','已审核'].includes(r.status));
 
-      // 关键节点
-      const marks = [
-        {day:3, label:'F-01协议', color:'#f59e0b', done:f01Done},
-        {day:7, label:'第1周结', color:'#3b82f6', done:weekDone[0]>=2},
-        {day:14, label:'第2周结', color:'#3b82f6', done:weekDone[1]>=4},
-        {day:21, label:'第3周结', color:'#3b82f6', done:weekDone[2]>=6},
-        {day:30, label:'出师评估', color:'#ef4444', done:f02Done},
-      ];
+      // 节点状态
+      const milestones = milestoneDefs.map(m => ({
+        ...m,
+        done: m.day===3 ? f01Done : m.day===7 ? weekDone[0]>=2 : m.day===14 ? weekDone[1]>=4 : m.day===21 ? weekDone[2]>=6 : f02Done
+      }));
 
-      // 节点标签
-      const markHtml = marks.map(m => {
-        const left = (m.day / 30 * 100).toFixed(1);
-        const labelColor = m.done ? '#059669' : m.color;
-        const dotBg = m.done ? '#10b981' : m.color;
-        const dotSize = m.done ? 14 : 8;
-        const check = m.done ? '<svg viewBox="0 0 24 24" fill="#fff" stroke="#fff" stroke-width="3" style="width:8px;height:8px;"><polyline points="20 6 9 17 4 12"/></svg>' : '';
-        return `<div class="gantt-milestone" style="left:${left}%;top:-22px;">
-          <span class="gantt-milestone-label" style="color:${labelColor};">${m.label}</span>
-          <div class="gantt-milestone-line" style="height:30px;background:${dotBg};"></div>
-          <div class="gantt-milestone-dot" style="width:${dotSize}px;height:${dotSize}px;background:${dotBg};">${check}</div>
+      // 节点标记
+      const markHtml = milestones.map(m => {
+        const left = (m.day / 30 * 100);
+        const isDone = m.done;
+        const dotColor = isDone ? '#10b981' : '#d1d5db';
+        const lineColor = isDone ? '#10b981' : '#e2e8f0';
+        const labelColor = isDone ? '#059669' : '#6b7280';
+        return `<div style="position:absolute;left:${left}%;top:-20px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;z-index:3;">
+          <span style="font-size:8px;font-weight:600;color:${labelColor};white-space:nowrap;margin-bottom:1px;line-height:1.1;text-align:center;">${m.label.replace('\n','<br>')}</span>
+          <div style="width:1.5px;height:16px;background:${lineColor};border-radius:1px;"></div>
+          <div style="width:${isDone?'10':'6'}px;height:${isDone?'10':'6'}px;border-radius:50%;background:${dotColor};border:1.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,0.15);display:flex;align-items:center;justify-content:center;">
+            ${isDone ? '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" style="width:5px;height:5px;"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+          </div>
         </div>`;
       }).join('');
 
       // 今日标记
       const todayPct = (Math.min(diffDays, 30) / 30 * 100).toFixed(1);
       const todayHtml = diffDays >= 0 && diffDays <= 30
-        ? `<div class="gantt-today-line" style="left:${todayPct}%;">
-             <span class="gantt-today-label">今日</span>
+        ? `<div style="position:absolute;left:${todayPct}%;top:-22px;bottom:-2px;width:2px;background:linear-gradient(180deg,#ef4444,#fca5a5);border-radius:1px;z-index:4;">
+             <span style="position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:8px;color:#ef4444;font-weight:700;white-space:nowrap;background:#fef2f2;padding:1px 5px;border-radius:3px;border:1px solid #fecaca;">今日</span>
            </div>`
         : '';
 
       // 状态徽章
       let statusHtml;
       if(isComplete) {
-        statusHtml = '<span class="badge badge-green" style="font-size:11px;">已出师</span>';
+        statusHtml = '<span style="display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:600;color:#059669;background:#ecfdf5;padding:2px 8px;border-radius:12px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px;"><path d="M20 6L9 17l-5-5"/></svg>已出师</span>';
       } else if(diffDays > 30) {
-        statusHtml = `<span class="badge badge-red" style="font-size:11px;">超期${actualDays-30}天</span>`;
+        statusHtml = `<span style="display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:600;color:#dc2626;background:#fef2f2;padding:2px 8px;border-radius:12px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px;"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>超期${actualDays-30}天</span>`;
       } else {
-        statusHtml = `<span style="color:#3b82f6;font-weight:700;font-size:12px;">${actualDays}/30</span>`;
+        statusHtml = `<span style="font-size:12px;font-weight:700;color:#2563eb;">${actualDays}<span style="font-weight:400;color:#94a3b8;">/30天</span></span>`;
       }
 
-      html += `
-        <div class="gantt-row">
-          <div style="width:100px;font-size:13px;font-weight:600;color:#374151;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;">
+      bodyHtml += `
+        <div class="gantt-row" style="border-radius:10px;margin:2px 0;transition:all 0.2s;">
+          <div style="width:100px;font-size:13px;font-weight:600;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;line-height:1.3;">
             ${escHtml(t.name)}
-            <div style="font-size:11px;color:#9ca3af;font-weight:400;">${escHtml(t.team||'')}</div>
+            <div style="font-size:10px;color:#94a3b8;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(t.team||t.dept2||'')}</div>
           </div>
-          <div style="flex:1;position:relative;padding:26px 0 8px 0;min-width:300px;">
+          <div style="flex:1;position:relative;padding:24px 0 8px 0;min-width:300px;">
             ${markHtml}
             ${todayHtml}
-            <div class="gantt-track">
-              <div class="gantt-fill" style="width:${progressPct}%;background:${barGradient};">
-                <span class="gantt-fill-label">${progress}天</span>
+            <div class="gantt-track" style="height:22px;border-radius:7px;">
+              <div class="gantt-fill" style="width:${progressPct}%;background:${barGradient};border-radius:7px;">
+                ${progress > 8 ? `<span class="gantt-fill-label" style="font-size:10px;">${progress}天</span>` : ''}
               </div>
             </div>
           </div>
@@ -9363,14 +9501,18 @@ function renderGantt() {
       `;
     });
 
-    html += '</div>';
-    container.innerHTML = html;
+    if(!hasData) {
+      bodyHtml = '<div style="text-align:center;padding:24px;color:#94a3b8;font-size:13px;">暂无带教任务</div>';
+    }
+
+    container.innerHTML = '<div class="gantt-container">' + headerHtml + bodyHtml + '</div>';
   } catch(err) {
     console.error('[renderGantt] 错误:', err);
     const container = document.getElementById('gantt-chart');
     if(container) container.innerHTML = '<div class="text-red-500 text-center py-4">加载甘特图时出错: ' + escHtml(err.message) + '</div>';
   }
 }
+
 
 // ============================================================
 // 表单模态框
@@ -10626,7 +10768,7 @@ async function submitForm(code) {
           // 记录审核日志（含角色信息）
           rec.reviewLogs = rec.reviewLogs || [];
           const now = new Date().toISOString();
-          const roleLabels = {master:'师傅',trainee:'徒弟',manager:'主管',trainer:'培训专员'};
+          const roleLabels = {master:'师傅',trainee:'徒弟',manager:'主管',trainer:'培训/人才发展'};
           rec.reviewLogs.unshift({
             action: 'score',
             step: currentWfStep,
