@@ -1,5 +1,5 @@
 {
-  "ts": "2026-06-24 16:47:13",
+  "ts": "2026-06-27 13:07:40",
   "v": "v6.3",
   "total": 92,
   "passed": 92,
@@ -7,7 +7,7 @@
   "pct": 100,
   "results": [
     {
-      "name": "登录-管理员(admin)",
+      "name": "登录-管理员(chuanfa)",
       "passed": true,
       "detail": "name=系统管理员 role=admin"
     },
@@ -134,7 +134,7 @@
     {
       "name": "F02-找到记录",
       "passed": true,
-      "detail": "id=r_f02_test_1782290483"
+      "detail": "id=r_f02_test_1782536520"
     },
     {
       "name": "F02-师傅评分→徒弟自评",

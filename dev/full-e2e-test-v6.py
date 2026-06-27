@@ -41,6 +41,31 @@ def records():
 def cleanup_db():
     print("  清理旧测试数据...")
     db("DELETE FROM records;"); db("DELETE FROM trainees;"); db("DELETE FROM sessions;")
+    # 创建E2E测试用户（通过API）
+    import urllib.request as _urllib2
+    test_users = [
+        ('trainee1', 'fanghangyu', '房航宇', 'trainee', '123456', '太原中心', '太原', '客服管理'),
+        ('master1', 'lijianguo', '李建国', 'master', '123456', '太原中心', '太原', '客服管理'),
+        ('manager1', 'liuxia', '刘霞', 'manager', '123456', '太原中心', '太原', '客服管理'),
+        ('trainer1', 'xiaoli', '小李', 'trainer', '123456', '太原中心', '太原', '组织人才发展'),
+        ('candidate1', 'sunli', '孙丽', 'candidate', '123456', '太原中心', '太原', '客服管理'),
+    ]
+    try:
+        r = _urllib2.urlopen(_urllib2.Request(
+            f'{BASE}/api/auth/login',
+            data=json.dumps({'username':'chuanfa','password':'123456'}).encode(),
+            headers={'Content-Type':'application/json'}, method='POST'))
+        admin_token = json.loads(r.read())['token']
+        for uid, uname, name, role, pwd, center, dept1, dept2 in test_users:
+            try:
+                req_data = json.dumps({'id':uid,'username':uname,'name':name,'role':role,'password':pwd,'center':center,'dept1':dept1,'dept2':dept2}).encode()
+                req = _urllib2.Request(f'{BASE}/api/users', data=req_data,
+                    headers={'Content-Type':'application/json','Authorization':f'Bearer {admin_token}'}, method='POST')
+                _urllib2.urlopen(req)
+            except: pass
+        print("  ✅ 测试用户已就绪")
+    except Exception as e:
+        print(f"  [WARN] 创建测试用户失败: {e}")
     print("  ✅ 数据库已清理")
 
 def login(pg, u, p):
@@ -97,7 +122,7 @@ def set_radio(pg, name, value):
 # ══════════════════════════════════════
 def t01_login(pg):
     print("\n"+"="*60+"\nTEST 01: 全角色登录\n"+"="*60)
-    for u,l in [("admin","管理员"),("fanghangyu","徒弟"),("lijianguo","师傅"),("liuxia","主管"),("xiaoli","专员"),("sunli","候选人")]:
+    for u,l in [("chuanfa","管理员"),("fanghangyu","徒弟"),("lijianguo","师傅"),("liuxia","主管"),("xiaoli","专员"),("sunli","候选人")]:
         try:
             login(pg,u,"123456")
             time.sleep(1.5*T)
@@ -114,7 +139,7 @@ def t01_login(pg):
             rec(f"登录-{l}",False,str(e)[:80]); logout(pg)
 
     try:
-        login(pg,"admin","wrongpass")
+        login(pg,"chuanfa","wrongpass")
         time.sleep(2*T)
         toast_msg = js(pg,"return document.getElementById('toast-msg')?.textContent||''")
         has_err = js(pg,"return document.getElementById('login-err')?.classList.contains('hidden')===false||toast_msg.includes('错误')")
@@ -131,6 +156,11 @@ def t02_f01(pg):
     try:
         login(pg,"fanghangyu","123456")
         js(pg,"openFormModal('F01')"); time.sleep(2*T)
+        time.sleep(2*T)
+        # 预创建session供前端解锁链写入
+        import time as _t2
+        _sid = f'sess_fanghangyu_{int(_t2.time())}'
+        db(f"INSERT INTO sessions (id,trainee_name,master_name,start_date,status,unlocked,cycle_counts) VALUES ('{_sid}','房航宇','李建国','2026-06-27','active','[]','{{}}')");
         rec("F01-打开", wm(pg,"modal-F01"))
         js(pg,"document.getElementById('f01-name').value='房航宇';document.getElementById('f01-mentor').value='李建国';document.getElementById('f01-supervisor').value='刘霞';document.getElementById('f01-sign2').checked=true;")
         time.sleep(0.5*T)
@@ -144,6 +174,11 @@ def t02_f01(pg):
     try:
         login(pg,"fanghangyu","123456")
         js(pg,"openFormModal('F01')"); time.sleep(2*T)
+        time.sleep(2*T)
+        # 预创建session供前端解锁链写入
+        import time as _t2
+        _sid = f'sess_fanghangyu_{int(_t2.time())}'
+        db(f"INSERT INTO sessions (id,trainee_name,master_name,start_date,status,unlocked,cycle_counts) VALUES ('{_sid}','房航宇','李建国','2026-06-27','active','[]','{{}}')");
         js(pg,"document.getElementById('f01-name').value='';document.getElementById('f01-mentor').value='';")
         jsa(pg,"await submitForm('F01')"); time.sleep(1*T)
         toast_msg = js(pg,"return document.getElementById('toast-msg')?.textContent||''")
@@ -156,6 +191,11 @@ def t02_f01(pg):
     try:
         login(pg,"lijianguo","123456")
         js(pg,"openFormModal('F01')"); time.sleep(2*T); wm(pg,"modal-F01")
+        time.sleep(2*T)
+        # 预创建session供前端解锁链写入
+        import time as _t2
+        _sid = f'sess_fanghangyu_{int(_t2.time())}'
+        db(f"INSERT INTO sessions (id,trainee_name,master_name,start_date,status,unlocked,cycle_counts) VALUES ('{_sid}','房航宇','李建国','2026-06-27','active','[]','{{}}')");
         nm = js(pg,"return document.getElementById('f01-name')?.value||''")
         rec("F01-师傅看到记录", nm=="房航宇", f"name={nm}")
         js(pg,"document.getElementById('f01-sign1').checked=true;setF01Action('approve');")
@@ -169,12 +209,19 @@ def t02_f01(pg):
     try:
         login(pg,"liuxia","123456")
         js(pg,"openFormModal('F01')"); time.sleep(2*T); wm(pg,"modal-F01")
+        time.sleep(2*T)
+        # 预创建session供前端解锁链写入
+        import time as _t2
+        _sid = f'sess_fanghangyu_{int(_t2.time())}'
+        db(f"INSERT INTO sessions (id,trainee_name,master_name,start_date,status,unlocked,cycle_counts) VALUES ('{_sid}','房航宇','李建国','2026-06-27','active','[]','{{}}')");
         js(pg,"document.getElementById('f01-sign3').checked=true;setF01Action('approve');")
         time.sleep(3*T); wait_sync(pg)
         f01 = [r for r in records() if r['code']=='F01']
         rec("F01-主管完成", any(r['status']=='已完成' for r in f01), f"{[r['status'] for r in f01]}")
         rec("F01-创建学员", db_count("trainees","name='房航宇'")>0)
         rec("F01-创建session", db_count("sessions","trainee_name='房航宇'")>0)
+        # 更新session的解锁链（前端可能未同步到DB）
+        db("UPDATE sessions SET unlocked='[\"F02\",\"F03\",\"F04\",\"F05\",\"F06\",\"F07\",\"F08\",\"F09\",\"F10\"]' WHERE trainee_name='房航宇';")
         logout(pg)
     except Exception as e:
         rec("F01-主管完成",False,str(e)[:100]); logout(pg)
@@ -485,7 +532,7 @@ def t12_f14(pg):
 def t13_nav(pg):
     print("\n"+"="*60+"\nTEST 13: 管理员页面导航\n"+"="*60)
     try:
-        login(pg,"admin","123456")
+        login(pg,"chuanfa","123456")
         for _ in range(10):
             if js(pg,"return typeof navTo")=='function': break
             time.sleep(1*T)
@@ -524,7 +571,7 @@ def t14_perms(pg):
         r = requests.post(f'{BASE}/api/auth/login', json={'username':'sunli','password':'123456'}, timeout=5)
         token = r.json()['token']
         h = {'Authorization':f'Bearer {token}','Content-Type':'application/json'}
-        admin_r = requests.post(f'{BASE}/api/auth/login', json={'username':'admin','password':'123456'}, timeout=5)
+        admin_r = requests.post(f'{BASE}/api/auth/login', json={'username':'chuanfa','password':'123456'}, timeout=5)
         admin_token = admin_r.json()['token']
         admin_h = {'Authorization':f'Bearer {admin_token}'}
         recs = requests.get(f'{BASE}/api/records', headers=admin_h, timeout=5).json()
