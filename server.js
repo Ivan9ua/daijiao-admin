@@ -511,10 +511,6 @@ app.get('/api/records', authMiddleware, async (req, res) => {
         // 师傅能看到：自己提交的 + 自己带教的学员 + 待自己审批的工作流记录
         conditions.push('(submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE mentor=?) OR (wf_step IN ("master","submitter") AND code IN ("F01","F02","F03","F04","F05","F06","F07","F08","F09")))');
         params.push(req.user.name, req.user.name);
-      } else if (u && u.role === 'trainee') {
-        // 徒弟：自己提交的 + 自己是学员的 + 待自己操作的工作流记录
-        conditions.push('(submitter_name=? OR trainee_name=? OR (wf_step="trainee" AND code IN ("F02")))');
-        params.push(req.user.name, req.user.name);
       } else if (u && u.role === 'candidate') {
         // 候选人只能看自己提交的记录
         conditions.push('submitter_name=?');
@@ -849,8 +845,6 @@ app.get('/api/db', authMiddleware, async (req, res) => {
         conditions.push('submitter_name=? OR trainee_name=?'); recordsParams.push(req.user.name, req.user.name);
       } else if (u && u.role === 'master') {
         conditions.push('(submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE mentor=?) OR (wf_step IN ("master","submitter") AND code IN ("F01","F02","F03","F04","F05","F06","F07","F08","F09")))'); recordsParams.push(req.user.name, req.user.name);
-      } else if (u && u.role === 'trainee') {
-        conditions.push('(submitter_name=? OR trainee_name=? OR (wf_step="trainee" AND code IN ("F02")))'); recordsParams.push(req.user.name, req.user.name);
       } else if (u && u.role === 'candidate') {
         conditions.push('submitter_name=?'); recordsParams.push(req.user.name);
       } else {
@@ -909,7 +903,7 @@ app.get('/api/db', authMiddleware, async (req, res) => {
       s.startDate = s.start_date;
       s.cycleCounts = s.cycle_counts;
     });
-    res.json({ version: 'v2.0.0', users, trainees, records, sessions });
+    res.json({ version: 'v3.0.0', users, trainees, records, sessions });
   } catch (e) {
     res.status(500).json({ error: '服务内部错误' });
   }

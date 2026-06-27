@@ -3396,7 +3396,7 @@ async function syncFromApi() {
       localStorage.setItem('zf_sessions', JSON.stringify(apiData.sessions || []));
       // 更新内存 DB
       DB = {
-        version: 'v2.0.0',
+        version: DATA_VERSION,
         users: apiData.users || [],
         trainees: apiData.trainees || [],
         records: mergedRecords,
@@ -12737,7 +12737,7 @@ function renderSysStatusDropdown() {
   } catch(e) {}
 
   // 版本
-  const version = 'v2.2';
+  const version = DATA_VERSION;
 
   dropdown.innerHTML = `
     <div class="pd-header">
