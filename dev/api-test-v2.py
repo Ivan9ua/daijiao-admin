@@ -55,11 +55,9 @@ def test_auth():
 
     roles = {
         "admin": ("chuanfa", "123456"),
-        "trainee": ("赵童童", "123456"),
-        "master": ("赵童童", "123456"),
-        "manager": ("聂奇晶", "123456"),
-        "trainer": ("王姣姣", "123456"),
-        "candidate": None,
+        "master": ("万文文", "123456"),
+        "manager": ("万家翔", "123456"),
+        "trainer": ("傅晓敏", "123456"),
     }
     for role, creds in roles.items():
         if not creds:
@@ -74,9 +72,7 @@ def test_auth():
             TOKENS[role] = token
             USER_IDS[role] = user.get("id")
         ok(f"{role} returns token", bool(token))
-        # trainee test uses master account, accept master role
-        expected_role = "master" if role == "trainee" else role
-        ok(f"{role} role match", user.get("role") == expected_role)
+        ok(f"{role} role match", user.get("role") == role)
 
     for role, token in TOKENS.items():
         s, b = req("GET", "/api/auth/verify", token=token)
@@ -85,7 +81,7 @@ def test_auth():
     s, _ = req("GET", "/api/auth/verify", token="bad-token-xyz")
     ok("bad token → 401", s == 401)
 
-    for role in ["admin", "trainee"]:
+    for role in ["admin", "master"]:
         s, b = req("POST", "/api/auth/refresh", token=TOKENS.get(role))
         ok(f"refresh {role} → 200", s == 200 and "token" in b)
 
@@ -98,7 +94,7 @@ def test_users():
     ok("has admin", any(u.get("username") == "chuanfa" for u in b))
     ok("has master", any(u.get("role") == "master" for u in b))
 
-    for role in ["trainee", "master"]:
+    for role in ["master", "trainer"]:
         s2, _ = req("GET", "/api/users", token=TOKENS.get(role))
         ok(f"{role} GET /api/users → {s2}", s2 in [403, 200], "filtered or denied")
 
@@ -144,7 +140,7 @@ def test_trainees():
     ok("GET /api/trainees → 200", s == 200)
     ok("is array", isinstance(b, list))
 
-    for role in ["trainee"]:
+    for role in ["master"]:
         s2, _ = req("GET", "/api/trainees", token=TOKENS.get(role))
         ok(f"{role} GET /api/trainees → {s2}", s2 in [200, 403])
 
@@ -168,7 +164,7 @@ def test_records():
     ok("GET /api/records → 200", s == 200)
     ok("is array", isinstance(b, list))
 
-    for role in ["trainee", "master", "trainer"]:
+    for role in ["master", "trainer"]:
         s2, b2 = req("GET", "/api/records", token=TOKENS.get(role))
         ok(f"{role} GET /api/records → {s2}", s2 == 200, f"count={len(b2) if isinstance(b2,list) else '?'}")
 
@@ -216,8 +212,8 @@ def test_sessions():
     }, token=admin_token)
     ok("PUT /api/sessions/:id (full) → 200", s == 200)
 
-    s2, b2 = req("GET", "/api/sessions", token=TOKENS.get("trainee"))
-    ok(f"trainee GET sessions → {s2}", s2 == 200, f"count={len(b2) if isinstance(b2,list) else '?'}")
+    s2, b2 = req("GET", "/api/sessions", token=TOKENS.get("master"))
+    ok(f"master GET sessions → {s2}", s2 == 200, f"count={len(b2) if isinstance(b2,list) else '?'}")
 
 def test_role_config():
     print("\n── 角色配置 ──")
@@ -235,8 +231,8 @@ def test_role_config():
     ok("PUT role-config → 200", s == 200)
 
     # 非admin不能改配置
-    s2, _ = req("PUT", "/api/role-config/trainee", {"forms": ["F01"]}, token=TOKENS.get("trainee"))
-    ok("trainee PUT role-config → 403", s2 == 403)
+    s2, _ = req("PUT", "/api/role-config/master", {"forms": ["F01"]}, token=TOKENS.get("master"))
+    ok("master PUT role-config → 403", s2 == 403)
 
 def test_db():
     print("\n── 全量数据库 ──")
@@ -247,6 +243,7 @@ def test_db():
     ok("has records", "records" in b and isinstance(b["records"], list))
     ok("has sessions", "sessions" in b and isinstance(b["sessions"], list))
     ok("has trainees", "trainees" in b and isinstance(b["trainees"], list))
+    ok("version=v3.0.0", b.get("version") == "v3.0.0", f"version={b.get('version')}")
 
     for t in b.get("trainees", []):
         if t.get("join_date") and "T" in str(t["join_date"]):
@@ -255,7 +252,7 @@ def test_db():
     ok("POST /api/db → 200", s == 200)
 
     # 非admin只能看到自己的数据
-    for role in ["trainee"]:
+    for role in ["master"]:
         s2, b2 = req("GET", "/api/db", token=TOKENS.get(role))
         ok(f"{role} GET /api/db → {s2}", s2 == 200)
         if s2 == 200 and isinstance(b2, dict):
