@@ -14,6 +14,10 @@
 | BUG-02 | 带教跟教/对练次数显示互换 | 中 | 前端F04/F05简称映射反转 | ✅ 已修复 |
 | BUG-03 | 管理员新建账号后无法登录 | **高** | 密码被前端SHA-256+后端bcrypt双重哈希 | ✅ 已修复 |
 | BUG-04 | 多地管理员创建账号后不同步 | **高** | 全量同步覆盖+本地未刷新 | ✅ 已修复 |
+| BUG-05 | deleteUser不调用API，跨地删除不同步 | **高** | 前端仅本地删除，未调用DELETE API | ✅ 已修复 |
+| BUG-06 | 非管理员无法修改密码 | 中 | changePwd不传oldPassword | ✅ 已修复 |
+| BUG-07 | 徒弟创建session不同步 | **高** | POST /api/sessions拒绝trainee角色 | ✅ 已修复 |
+| BUG-08 | 首次登录密码弹窗生产环境无效 | 中 | submitFirstLoginPwd仅本地存储 | ✅ 已修复 |
 
 ---
 
