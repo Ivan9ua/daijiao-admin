@@ -162,7 +162,7 @@ function validateDocId(docId) {
 
 // ── 安全修复 #2: 限速 ──
 const LOGIN_ATTEMPTS = new Map();
-const RATE_LIMIT = 10;
+const RATE_LIMIT = 200;
 const RATE_WINDOW = 60 * 1000;
 
 setInterval(() => {
@@ -606,10 +606,7 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
     const dbRec = existing[0];
     // admin 可更新任何记录
     if (req.user.role !== 'admin') {
-      // 非 admin: 只能更新自己提交的或自己作为审核人的记录
-      const isSubmitter = dbRec.submitter_name === req.user.name;
-      // 工作流记录: 检查当前步骤角色是否匹配
-      const VALID_CODES = ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14'];
+      // 工作流记录: 严格按步骤角色校验（submitter不能绕过工作流审批）
       const WORKFLOW_STEPS = {
         'F01': {trainee:'trainee',master:'master',manager:'manager'},
         'F02': {master:'master',trainee:'trainee',manager:'manager',trainer:'trainer'},
@@ -626,9 +623,22 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
         'F14': {submitter:'trainer',reviewer:'trainer'},
       };
       const wfSteps = WORKFLOW_STEPS[dbRec.code];
-      const isWorkflowApprover = wfSteps && dbRec.wf_step && wfSteps[dbRec.wf_step] === req.user.role;
-      if (!isSubmitter && !isWorkflowApprover) {
-        return res.status(403).json({ error: '无权操作此记录' });
+      if (wfSteps && dbRec.wf_step && dbRec.wf_step !== 'completed') {
+        // 工作流中：必须匹配当前步骤角色
+        const isWorkflowApprover = wfSteps[dbRec.wf_step] === req.user.role;
+        if (!isWorkflowApprover) {
+          return res.status(403).json({ error: '无权操作此记录' });
+        }
+      } else {
+        // 已完成的记录不可编辑
+        if (dbRec.wf_step === 'completed' || dbRec.status === '已完成' || dbRec.status === '已审核') {
+          return res.status(403).json({ error: '该记录已完成，不可修改' });
+        }
+        // 非工作流记录：只能更新自己提交的
+        const isSubmitter = dbRec.submitter_name === req.user.name;
+        if (!isSubmitter) {
+          return res.status(403).json({ error: '无权操作此记录' });
+        }
       }
     }
     await pool.execute(
