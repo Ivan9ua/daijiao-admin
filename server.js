@@ -28,7 +28,16 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 const mysql = require('mysql2/promise');
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
+
+
+// ── 前端SHA-256密码兼容 ──────────────────────────────────
+const PASSWORD_SALT = 'daijiao-2025';
+function sha256Verify(input, storedHash) {
+  const inputHash = crypto.createHash('sha256').update(PASSWORD_SALT + ':' + input).digest('hex');
+  return storedHash === 'sha256:' + inputHash;
+}
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -245,7 +254,13 @@ app.post('/api/auth/login', async (req, res) => {
 
     const user = rows[0];
     // 安全修复 #8: bcrypt 时序安全比较
-    const match = await bcrypt.compare(password, user.password);
+    // 兼容前端SHA-256密码和后端bcrypt密码
+    let match = false;
+    if (user.password && user.password.startsWith('sha256:')) {
+      match = sha256Verify(password, user.password);
+    } else {
+      match = await bcrypt.compare(password, user.password);
+    }
     if (!match) {
       return res.status(401).json({ error: '账号或密码错误' });
     }
@@ -921,7 +936,15 @@ app.post('/api/db', authMiddleware, async (req, res) => {
 
     if (Array.isArray(data.users)) {
       for (const u of data.users) {
-        const hash = u.password ? await bcrypt.hash(u.password, SALT_ROUNDS) : await bcrypt.hash('123456', SALT_ROUNDS);
+        // 处理密码：前端SHA-256格式直接存储，明文则bcrypt哈希
+        let hash;
+        if (!u.password) {
+          hash = await bcrypt.hash('123456', SALT_ROUNDS);
+        } else if (u.password.startsWith('sha256:') || u.password.startsWith('$2b$') || u.password.startsWith('$2a$')) {
+          hash = u.password;  // 已哈希，直接存储
+        } else {
+          hash = await bcrypt.hash(u.password, SALT_ROUNDS);  // 明文，bcrypt哈希
+        }
         await conn.execute(
           'INSERT INTO users (id,username,password,name,role,team,status,center,dept1,dept2,position,level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),role=VALUES(role),team=VALUES(team),status=VALUES(status),center=VALUES(center),dept1=VALUES(dept1),dept2=VALUES(dept2),position=VALUES(position),level=VALUES(level)',
           [u.id, u.username, hash, u.name, u.role, u.team||'', u.status||'active', u.center||'', u.dept1||'', u.dept2||'', u.position||'', u.level||'']
