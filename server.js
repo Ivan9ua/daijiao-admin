@@ -741,7 +741,7 @@ app.get('/api/sessions', authMiddleware, async (req, res) => {
 
 app.post('/api/sessions', authMiddleware, async (req, res) => {
   const s = req.body;
-  if (!["admin","manager","trainer"].includes(req.user.role)) {
+  if (!["admin","manager","trainer","trainee"].includes(req.user.role)) {
     return res.status(403).json({ error: "权限不足" });
   }
   try {

@@ -5973,7 +5973,23 @@ async function submitFirstLoginPwd() {
   const cp = document.getElementById('first-pwd-confirm')?.value;
   if(!np || np.length < 6) { toast('新密码不少于6位', 'error'); return; }
   if(np !== cp) { toast('两次输入的密码不一致', 'error'); return; }
-  // 保存密码并标记已修改
+  // API模式：调用后端修改密码
+  if(window.apiAdapter && window.apiAdapter.isAvailable && currentUser) {
+    try {
+      const resp = await fetch(API_BASE + '/api/users/' + currentUser.userId + '/password', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
+        body: JSON.stringify({ newPassword: np }),
+      });
+      if(resp.ok) {
+        toast('密码修改成功，下次登录将使用新密码');
+        const modal = document.getElementById('modal-first-pwd');
+        if(modal) modal.remove();
+        return;
+      }
+    } catch(e) { console.warn('[firstPwd] API失败，降级本地:', e.message); }
+  }
+  // 本地降级
   const db = loadData();
   const me = db.users.find(u => u.username === currentUser?.username);
   if(me) {
@@ -6001,10 +6017,16 @@ async function changePwd() {
   // API 模式：调用后端密码修改接口
   if (window.apiAdapter && window.apiAdapter.isAvailable && currentUser) {
     try {
+      // 非admin需要旧密码（从system settings输入框获取）
+      const oldPwdEl = document.getElementById('old-pwd');
+      const body = { newPassword: np };
+      if(currentUser.role !== 'admin' && oldPwdEl) {
+        body.oldPassword = oldPwdEl.value || '';
+      }
       const resp = await fetch(API_BASE + '/api/users/' + currentUser.userId + '/password', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
-        body: JSON.stringify({ newPassword: np }),
+        body: JSON.stringify(body),
       });
       const data = await resp.json();
       if (resp.ok) {
@@ -6020,7 +6042,7 @@ async function changePwd() {
     }
   }
 
-  // 本地降级
+  // 本地降级（仅离线模式）
   const db = loadData();
   const me = db.users.find(u => u.username === currentUser?.username);
   if (me) {
@@ -6357,12 +6379,27 @@ async function toggleUserStatus(id) {
   toast(`账号已${u.status==='active'?'启用':'禁用'}`);
 }
 
-function deleteUser(id) {
+async function deleteUser(id) {
   const u = DB.users.find(x => x.id === id);
   if(!u) return;
   if(!confirm(`确认删除用户「${u.name}」（${u.username}）？删除后其提交的表单记录仍保留。`)) return;
+  // 通过API禁用用户（软删除，保持数据完整性）
+  if(window.apiAdapter && window.apiAdapter.isAvailable) {
+    try {
+      const resp = await fetch(API_BASE + '/api/users/' + id, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
+      });
+      if(!resp.ok) { const d = await resp.json(); toast(d.error || '删除失败', 'error'); return; }
+    } catch(e) { console.warn('[deleteUser] API失败:', e.message); }
+  }
+  // 本地同步
   DB.users = DB.users.filter(x => x.id !== id);
-  if(!persistDB(DB)) return;
+  persistDB(DB);
+  // 刷新本地数据
+  if(window.apiAdapter && window.apiAdapter.isAvailable) {
+    await syncFromApi().catch(() => {});
+  }
   renderUsers();
   toast('用户已删除');
 }
