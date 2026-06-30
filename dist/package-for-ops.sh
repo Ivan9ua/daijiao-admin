@@ -22,9 +22,10 @@ cp package.json "$OUTPUT_DIR/"
 cp ecosystem.config.js "$OUTPUT_DIR/" 2>/dev/null || true
 cp init-admin.js "$OUTPUT_DIR/" 2>/dev/null || true
 
-# 复制schema
+# 复制schema和用户数据
 echo "  复制数据库schema..."
 cp schema.sql "$OUTPUT_DIR/" 2>/dev/null || true
+cp seed-users.sql "$OUTPUT_DIR/" 2>/dev/null || true
 
 # 复制API测试脚本
 echo "  复制API测试脚本..."
@@ -99,7 +100,10 @@ cat > "$OUTPUT_DIR/README.md" << 'READMEEOF'
 
 2. 初始化数据库
    ```bash
+   # 创建表结构
    mysql -u root -p < schema.sql
+   # 导入317个用户数据（必须！）
+   mysql -u root -p daijiao_admin < seed-users.sql
    ```
 
 3. 启动服务
@@ -119,7 +123,7 @@ cat > "$OUTPUT_DIR/README.md" << 'READMEEOF'
 
 ## 默认账号
 
-- 管理员: admin / 123456
+- 管理员: chuanfa / 123456
 
 ## 部署后验证
 
