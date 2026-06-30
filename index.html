@@ -6268,8 +6268,21 @@ async function saveUser() {
     if(!editId) {
       // 新增：检查账号重复
       if(DB.users.find(u => u.username === username)) { toast('账号已存在，请换一个', 'error'); return; }
+      const newUserId = genId('u');
+      // 通过API创建用户（后端负责bcrypt哈希，避免前端SHA-256导致双重哈希）
+      if(window.apiAdapter && window.apiAdapter.isAvailable) {
+        try {
+          const apiResult = await window.apiAdapter.saveUser({
+            id: newUserId, name, username, role, team, status,
+            password: pwd || '123456',  // 明文，后端bcrypt哈希
+            center, dept1, dept2, position, level,
+          });
+          if(apiResult && apiResult.error) { toast(apiResult.error, 'error'); return; }
+        } catch(e) { console.warn('[saveUser] API创建失败，回退本地:', e.message); }
+      }
+      // 同步到本地DB
       const newUser = {
-        id: genId('u'),
+        id: newUserId,
         name, username, role, team, status,
         password: await encodePassword(pwd || '123456'),
         masterId: role==='trainee' ? masterId : '',
@@ -6315,6 +6328,10 @@ async function saveUser() {
     }
 
     if(!persistDB(DB)) return;
+    // 刷新本地数据（从服务器拉取最新用户列表，确保跨中心同步）
+    if(window.apiAdapter && window.apiAdapter.isAvailable) {
+      await syncFromApi().catch(e => console.warn('[saveUser] 刷新失败:', e.message));
+    }
     closeModal('modal-user');
     renderUsers();
     toast(editId ? '用户信息已更新' : '用户添加成功');
@@ -6323,11 +6340,19 @@ async function saveUser() {
   }
 }
 
-function toggleUserStatus(id) {
+async function toggleUserStatus(id) {
   const u = DB.users.find(x => x.id === id);
   if(!u) return;
   u.status = u.status === 'active' ? 'inactive' : 'active';
+  // 通过API更新
+  if(window.apiAdapter && window.apiAdapter.isAvailable) {
+    try { await window.apiAdapter.updateUser(id, { status: u.status }); } catch(e) {}
+  }
   if(!persistDB(DB)) return;
+  // 刷新本地数据
+  if(window.apiAdapter && window.apiAdapter.isAvailable) {
+    await syncFromApi().catch(() => {});
+  }
   renderUsers();
   toast(`账号已${u.status==='active'?'启用':'禁用'}`);
 }

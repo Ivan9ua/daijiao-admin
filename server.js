@@ -339,7 +339,9 @@ app.post('/api/users', authMiddleware, async (req, res) => {
   if (!VALID_ROLES.includes(role)) return res.status(400).json({ error: '无效的角色类型' });
   if (!password || password.length < 6) return res.status(400).json({ error: '密码不能为空且不少于6位' });
   try {
-    const hash = await bcrypt.hash(password, SALT_ROUNDS);
+    // 防止双重哈希：已哈希密码直接存储，明文则bcrypt
+    const isAlreadyHashed = password.startsWith('sha256:') || password.startsWith('$2b$') || password.startsWith('$2a$');
+    const hash = isAlreadyHashed ? password : await bcrypt.hash(password, SALT_ROUNDS);
     await pool.execute(
       'INSERT INTO users (id, username, password, name, role, team, status, center, dept1, dept2, position, level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [id, username, hash, name, role, team || '', status || 'active', center || '', dept1 || '', dept2 || '', position || '', level || '']
@@ -812,14 +814,14 @@ app.get('/api/db', authMiddleware, async (req, res) => {
     // 用户列表：仅 admin 可查看全部，其他角色只看同中心
     let users;
     if (req.user.role === 'admin') {
-      [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id FROM users');
+      [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id, last_login FROM users');
     } else {
       const [uRow] = await pool.execute('SELECT center FROM users WHERE id=?', [req.user.id]);
       const myCenter = uRow[0]?.center || '';
       if (myCenter) {
-        [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id FROM users WHERE center=? OR role IN ("admin","trainer")', [myCenter]);
+        [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id, last_login FROM users WHERE center=? OR role IN ("admin","trainer")', [myCenter]);
       } else {
-        [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id FROM users WHERE id=?', [req.user.id]);
+        [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id, last_login FROM users WHERE id=?', [req.user.id]);
       }
     }
 
@@ -896,6 +898,12 @@ app.get('/api/db', authMiddleware, async (req, res) => {
     if (sessConds.length > 0) sessSql += ' WHERE ' + sessConds.join(' AND ');
     sessSql += ' ORDER BY s.created_at DESC';
     const [sessions] = await pool.execute(sessSql, sessParams);
+    // 用户 camelCase映射
+    users.forEach(u => {
+      u.lastLogin = u.last_login || '';
+      u.masterId = u.master_id || '';
+      u.managerId = u.manager_id || '';
+    });
     records.forEach(r => {
       if (typeof r.data === 'string') try { r.data = JSON.parse(r.data); } catch {}
       if (typeof r.review_logs === 'string') try { r.review_logs = JSON.parse(r.review_logs); } catch {}
