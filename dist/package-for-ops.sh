@@ -4,6 +4,9 @@
 
 set -e
 
+PROJECT_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$PROJECT_ROOT"
+
 VERSION="3.0.2"
 PACKAGE_NAME="daijiao-admin-v${VERSION}"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
@@ -41,8 +44,10 @@ chmod +x "$OUTPUT_DIR/restore-db.sh" 2>/dev/null || true
 echo "  复制文档..."
 mkdir -p "$OUTPUT_DIR/docs"
 cp dist/运维交付文档.md "$OUTPUT_DIR/docs/"
+cp dist/运维部署文档.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 cp dist/交付文档.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 cp docs/全面审计报告_v3.0.2_20260701.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
+cp docs/修复回归报告_v3.0.2_20260702.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 cp docs/Bug修复报告_v3.0.0_20260630.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 
 # 复制环境变量模板
@@ -151,12 +156,14 @@ pm2 restart all     # 重启服务
 
 - [运维交付文档](docs/运维交付文档.md) — 完整部署、运维、故障排查指南
 - [审计报告](docs/全面审计报告_v3.0.2_20260701.md) — 系统安全和功能审计
+- [修复回归报告](docs/修复回归报告_v3.0.2_20260702.md) — F12/candidate权限修复与92/92回归结果
 READMEEOF
 
 # 创建tar.gz包
 echo "📦 创建压缩包..."
 cd /tmp
 tar -czf "${PACKAGE_NAME}_${TIMESTAMP}.tar.gz" "${PACKAGE_NAME}_${TIMESTAMP}"
+cp "/tmp/${PACKAGE_NAME}_${TIMESTAMP}.tar.gz" "$PROJECT_ROOT/dist/"
 
 # 计算包大小
 SIZE=$(du -h "/tmp/${PACKAGE_NAME}_${TIMESTAMP}.tar.gz" | cut -f1)

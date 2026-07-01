@@ -20,6 +20,10 @@ data.json
 dev/check*
 dev/validate*
 dev/generate_*
+dev/backups/
+dev/audit/
+__pycache__/
+*.pyc
 *.bak
 
 # ── macOS ──

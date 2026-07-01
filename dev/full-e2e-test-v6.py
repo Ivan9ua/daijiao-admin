@@ -29,6 +29,17 @@ def db_count(table, where="1=1"):
         if line.isdigit(): return int(line)
     return 0
 
+def wait_db_count(table, where="1=1", min_count=1, timeout=12):
+    """轮询等待异步 API 同步落库，避免浏览器提交后立即查库造成误报。"""
+    deadline = time.time() + timeout
+    last = 0
+    while time.time() < deadline:
+        last = db_count(table, where)
+        if last >= min_count:
+            return last
+        time.sleep(1)
+    return last
+
 def records():
     rows = db("SELECT code,trainee_name,status,wf_step FROM records ORDER BY code;")
     r = []
@@ -478,7 +489,9 @@ def t10_f11(pg):
         js(pg,"var sel=document.getElementById('f11-level');if(sel){sel.value='中级师傅';sel.dispatchEvent(new Event('change'));}")
         js(pg,"document.getElementById('f11-self').value='带教经验丰富，已独立带过3名新员工，均在30天内通过考核，具备中级师傅申请资格。';")
         time.sleep(0.5*T)
+        before = db_count("records", "code='F11'")
         jsa(pg,"await submitForm('F11')"); time.sleep(2*T); wait_sync(pg)
+        wait_db_count("records", "code='F11'", before + 1, timeout=12)
         f11 = [r for r in records() if r['code']=='F11']
         rec("F11-候选人提交", len(f11)>0, f"cnt={len(f11)} {[r['status'] for r in f11]}")
         logout(pg)

@@ -215,6 +215,15 @@ async function auditLog(user, action, targetType, targetId, detail, ip) {
 }
 
 // ── 从表单JSON数据中提取结构化分析字段 ──
+function normalizeFormDate(value) {
+  if (!value) return null;
+  const s = String(value).trim();
+  // F12 核算月份来自 <input type="month">，格式为 YYYY-MM；MySQL DATE 需要 YYYY-MM-DD
+  if (/^\d{4}-\d{2}$/.test(s)) return `${s}-01`;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  return null;
+}
+
 function extractAnalysisFields(code, data) {
   if (!data || typeof data !== 'object') return {};
   const result = { score: null, grade: null, mentor_name: null, form_date: null };
@@ -222,8 +231,7 @@ function extractAnalysisFields(code, data) {
     // 提取师傅/评分人姓名
     result.mentor_name = data.master || data.mentor || data.f01Mentor || data.supervisor || null;
     // 提取表单日期
-    result.form_date = data.date || data.startDate || data.f01Start || data.month || null;
-    if (result.form_date && result.form_date.length > 10) result.form_date = result.form_date.slice(0, 10);
+    result.form_date = normalizeFormDate(data.date || data.startDate || data.f01Start || data.month);
     // 按表单类型提取评分
     if (code === 'F02') {
       const total = parseFloat(String(data.total || '').replace(/[^\d.]/g, ''));
@@ -883,6 +891,9 @@ app.get('/api/db', authMiddleware, async (req, res) => {
     let users;
     if (req.user.role === 'admin') {
       [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id, last_login FROM users');
+    } else if (req.user.role === 'candidate') {
+      // 候选人仅用于 F11 申请，不需要同步同中心用户通讯录；按最小权限只返回本人
+      [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id, last_login FROM users WHERE id=?', [req.user.id]);
     } else {
       const [uRow] = await pool.execute('SELECT center FROM users WHERE id=?', [req.user.id]);
       const myCenter = uRow[0]?.center || '';
@@ -995,7 +1006,7 @@ app.get('/api/db', authMiddleware, async (req, res) => {
       s.startDate = s.start_date;
       s.cycleCounts = s.cycle_counts;
     });
-    res.json({ version: 'v3.0.0', users, trainees, records, sessions });
+    res.json({ version: 'v3.0.2', users, trainees, records, sessions });
   } catch (e) {
     res.status(500).json({ error: '服务内部错误' });
   }

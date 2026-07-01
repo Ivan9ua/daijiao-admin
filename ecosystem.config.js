@@ -1,5 +1,5 @@
 /**
- * PM2 生态系统配置 — 带教管理系统 v3.0.0
+ * PM2 生态系统配置 — 带教管理系统 v3.0.2
  * 用法: pm2 start ecosystem.config.js
  * 开机自启: pm2 startup && pm2 save
  */

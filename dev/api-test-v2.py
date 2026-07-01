@@ -243,7 +243,7 @@ def test_db():
     ok("has records", "records" in b and isinstance(b["records"], list))
     ok("has sessions", "sessions" in b and isinstance(b["sessions"], list))
     ok("has trainees", "trainees" in b and isinstance(b["trainees"], list))
-    ok("version=v3.0.0", b.get("version") == "v3.0.0", f"version={b.get('version')}")
+    ok("version=v3.0.2", b.get("version") == "v3.0.2", f"version={b.get('version')}")
 
     for t in b.get("trainees", []):
         if t.get("join_date") and "T" in str(t["join_date"]):

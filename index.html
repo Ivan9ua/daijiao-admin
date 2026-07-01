@@ -3237,13 +3237,20 @@ var _lastSyncedTrainees = [];
 var _lastSyncedSessions = [];
 var _syncQueue = [];
 var _syncRunning = false;
+var _lastSyncError = null;
 
 async function _processSyncQueue() {
   if (_syncRunning) return;
   _syncRunning = true;
   while (_syncQueue.length > 0) {
     const DB = _syncQueue.shift();
-    try { await _doSyncToApi(DB); } catch(e) { /* silent */ }
+    try {
+      await _doSyncToApi(DB);
+    } catch(e) {
+      _lastSyncError = e;
+      console.error('[sync] API同步失败:', e);
+      toast('服务器同步失败：' + (e?.message || '请稍后重试或联系管理员'), 'error');
+    }
   }
   _syncRunning = false;
 }
@@ -3251,6 +3258,7 @@ async function _processSyncQueue() {
 function _syncIncrementalToApi(DB) {
   // Clone DB snapshot to avoid stale data
   const snapshot = JSON.parse(JSON.stringify(DB));
+  _lastSyncError = null;
   _syncQueue.push(snapshot);
   _processSyncQueue();
 }
@@ -3261,7 +3269,7 @@ function waitForSync(timeout) {
   return new Promise(function(resolve) {
     var start = Date.now();
     function check() {
-      if (!_syncRunning && _syncQueue.length === 0) { resolve(true); return; }
+      if (!_syncRunning && _syncQueue.length === 0) { resolve(!_lastSyncError); return; }
       if (Date.now() - start > timeout) { resolve(false); return; }
       setTimeout(check, 200);
     }
@@ -3293,11 +3301,19 @@ async function _doSyncToApi(DB) {
           const _resp = prev
             ? await fetch(API_BASE + '/api/records/' + rec.id, { method: 'PUT', headers: _headers, body: _body })
             : await fetch(API_BASE + '/api/records', { method: 'POST', headers: _headers, body: _body });
+          if (!_resp.ok) {
+            const _errText = await _resp.text().catch(() => '');
+            // 已存在且无权更新的可见记录，不阻断本人新提交；新建记录失败必须阻断提示
+            if (!prev || _resp.status !== 403) {
+              throw new Error('records ' + (prev ? 'PUT' : 'POST') + ' ' + rec.code + ' 失败: HTTP ' + _resp.status + ' ' + _errText.slice(0, 120));
+            }
+          }
           // POST 成功后立即更新同步基准，防止下次循环重复 POST
           if (!prev && _resp.ok) {
             _lastSyncedRecords.push(JSON.parse(JSON.stringify(rec)));
           }
         } catch (e) {
+          throw e;
         }
       }
     }
@@ -3508,7 +3524,7 @@ const ORG_STRUCTURE = {
   cityMap: {
     '太原中心': ["太原", "晋中"],
     '南宁中心': ["南宁", "沈阳"],
-    '上海及全国分中心': ["上海", "成都", "武汉", "郑州", "长沙-芯城", "长沙-中电"],
+    '上海及全国分中心': ["上海", "成都", "武汉", "郑州", "长沙芯城", "长沙中电"],
     '南昌中心': ["南昌"],
   },
   deptMap: {
@@ -3520,8 +3536,8 @@ const ORG_STRUCTURE = {
     '成都': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
     '武汉': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
     '郑州': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
-    '长沙-芯城': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
-    '长沙-中电': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
+    '长沙芯城': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
+    '长沙中电': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
     '南昌': ["客服管理", "电销管理", "资产保全管理", "组织人才发展", "调解管理"],
   },
   groupMap: {
@@ -3546,9 +3562,9 @@ const ORG_STRUCTURE = {
     '武汉|资产保全管理': ["太平金服", "小赢M2C", "邮储银行A", "邮储银行B", "邮储银行C", "邮储银行D", "邮储银行E", "邮储银行F", "邮储银行G", "邮储银行H", "邮储银行I"],
     '郑州|组织人才发展': ["培训"],
     '郑州|资产保全管理': ["中原银行信用卡M6+", "中原银行原E贷", "小赢一手A", "小赢一手B", "小赢一手C", "小赢一手D", "小赢一手E", "小赢二手A", "小赢二手B", "小赢二手D"],
-    '长沙-中电|资产保全管理': ["南昌传扬武汉一组", "南昌传扬沈阳三组", "外派", "字节跳动M6-M8G", "字节跳动M6-M8J", "小赢二手A组", "小赢二手B组", "美团1组", "资产保全BPO后端"],
-    '长沙-芯城|组织人才发展': ["组织人才发展"],
-    '长沙-芯城|资产保全管理': ["外派长沙", "小赢M2-2A", "小赢M2-2B", "小赢M2-2C", "小赢一手2A", "小赢一手2B", "小赢一手2C", "小赢一手2D"],
+    '长沙中电|资产保全管理': ["南昌传扬武汉一组", "南昌传扬沈阳三组", "外派", "字节跳动M6-M8G", "字节跳动M6-M8J", "小赢二手A组", "小赢二手B组", "美团1组", "资产保全BPO后端"],
+    '长沙芯城|组织人才发展': ["组织人才发展"],
+    '长沙芯城|资产保全管理': ["外派长沙", "小赢M2-2A", "小赢M2-2B", "小赢M2-2C", "小赢一手2A", "小赢一手2B", "小赢一手2C", "小赢一手2D"],
   },
   positions: ["客服专员", "客服主管", "客服经理", "电销专员", "电销主管", "电销经理", "资产保全专员", "资产保全主管", "资产保全经理", "培训专员", "培训主管", "培训经理", "调解专员", "调解主管", "调解经理"],
   levels: ["专员", "主管", "经理"],
@@ -3583,7 +3599,7 @@ var _dataCacheTime = 0;
 const DATA_CACHE_TTL = 100; // 100ms 缓存，同一渲染周期内复用
 
 // 数据版本号：每次修改默认数据时递增，自动清理旧 localStorage
-const DATA_VERSION = 'v3.0.0';
+const DATA_VERSION = 'v3.0.2';
 
 function loadData() {
   // 版本检查：版本变更时清理旧数据
@@ -8718,7 +8734,8 @@ function renderGantt() {
       bodyHtml = '<div style="text-align:center;padding:24px;color:#94a3b8;font-size:13px;">暂无带教任务</div>';
     }
 
-    container.innerHTML = '<div class="gantt-container">' + headerHtml + bodyHtml + '</div>';
+    const ganttHtml = '<div class="gantt-container">' + headerHtml + bodyHtml + '</div>';
+    container.innerHTML = ganttHtml;
   } catch(err) {
     const container = document.getElementById('gantt-chart');
     if(container) container.innerHTML = '<div class="text-red-500 text-center py-4">加载甘特图时出错: ' + escHtml(err.message) + '</div>';
@@ -10236,7 +10253,11 @@ async function submitForm(code) {
       advanceWorkflow(newRec, '', 'submit');
       // advanceWorkflow会覆盖reviewer为当前用户，需要重新设置正确的审核者
       newRec.reviewer = getAutoReviewer(code, formData);
-      persistDB(DB); await waitForSync(5000);
+      persistDB(DB);
+      if(!await waitForSync(5000)) {
+        toast('服务器同步失败，本次提交未确认入库，请稍后重试或联系管理员', 'error');
+        return;
+      }
     }
   }
 

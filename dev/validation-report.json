@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-06-24T16:52:23.768856",
+  "timestamp": "2026-07-02T02:55:55.115430",
   "summary": {
     "total": 58,
     "passed": 58,
@@ -11,12 +11,12 @@
     {
       "name": "index.html 存在",
       "passed": true,
-      "detail": "708KB"
+      "detail": "678KB"
     },
     {
       "name": "server.js 存在",
       "passed": true,
-      "detail": "45KB"
+      "detail": "51KB"
     },
     {
       "name": "Node.js --check 全部主脚本",
@@ -26,7 +26,7 @@
     {
       "name": "div 开闭标签匹配",
       "passed": true,
-      "detail": "开=807 闭=807 差=0"
+      "detail": "开=800 闭=800 差=0"
     },
     {
       "name": "view-dashboard 嵌套层级",
@@ -206,32 +206,32 @@
     {
       "name": "角色 'admin' 已定义",
       "passed": true,
-      "detail": "出现 62 次"
+      "detail": "出现 59 次"
     },
     {
       "name": "角色 'trainee' 已定义",
       "passed": true,
-      "detail": "出现 733 次"
+      "detail": "出现 658 次"
     },
     {
       "name": "角色 'master' 已定义",
       "passed": true,
-      "detail": "出现 234 次"
+      "detail": "出现 216 次"
     },
     {
       "name": "角色 'manager' 已定义",
       "passed": true,
-      "detail": "出现 129 次"
+      "detail": "出现 116 次"
     },
     {
       "name": "角色 'trainer' 已定义",
       "passed": true,
-      "detail": "出现 72 次"
+      "detail": "出现 67 次"
     },
     {
       "name": "角色 'candidate' 已定义",
       "passed": true,
-      "detail": "出现 21 次"
+      "detail": "出现 18 次"
     },
     {
       "name": "ORG_STRUCTURE 已定义",

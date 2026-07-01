@@ -396,8 +396,8 @@ cat dist/运维交付文档.md
 
 **部署包检查**：
 ```bash
-ls -lh dist/daijiao-admin-v3.0.0_*.tar.gz
-tar -tzf dist/daijiao-admin-v3.0.0_*.tar.gz | head -20
+ls -lh dist/daijiao-admin-v3.0.2_*.tar.gz
+tar -tzf dist/daijiao-admin-v3.0.2_*.tar.gz | head -20
 ```
 
 **验证项**：
@@ -635,7 +635,7 @@ npm audit
 
 ```bash
 # 1. 部署包验证
-tar -tzf dist/daijiao-admin-v3.0.0_*.tar.gz | wc -l
+tar -tzf dist/daijiao-admin-v3.0.2_*.tar.gz | wc -l
 
 # 2. 备份测试
 bash backup-db.sh
@@ -702,13 +702,13 @@ mysql -u root -proot123 daijiao_admin -e "
 
 **审计结论**: ✅/❌ 系统可交付上线
 
-**遗留问题**: 
+**遗留问题**:
 - P0: ? 个
 - P1: ? 个
 - P2: ? 个
 - P3: ? 个
 
 **建议**:
-1. ? 
+1. ?
 2. ?
 3. ?
