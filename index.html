@@ -5687,6 +5687,14 @@ function initApp() {
     window.dataAdapter._updateStatusIndicator();
     // 数据加载后再次更新 badge
     updatePendingBadge();
+
+    // ── 多地实时同步：30秒轮询拉取最新数据 ──
+    setInterval(async () => {
+      try {
+        await syncFromApi();
+        updatePendingBadge();
+      } catch(e) { /* 静默失败，下次重试 */ }
+    }, 30000);
   });
 }
 
