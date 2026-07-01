@@ -3233,11 +3233,11 @@ function persistDB(DB) {
 }
 
 // ── 增量同步到 API（非admin用户使用）──────────────────
-let _lastSyncedRecords = [];
-let _lastSyncedTrainees = [];
-let _lastSyncedSessions = [];
-let _syncQueue = [];
-let _syncRunning = false;
+var _lastSyncedRecords = [];
+var _lastSyncedTrainees = [];
+var _lastSyncedSessions = [];
+var _syncQueue = [];
+var _syncRunning = false;
 
 async function _processSyncQueue() {
   if (_syncRunning) return;
@@ -3583,8 +3583,8 @@ function getGroupsForDept(city, dept) {
 const DEFAULT_SESSIONS = [];
 
 // ── 数据层（localStorage 持久化 + 缓存）────────────────────
-let _dataCache = null;
-let _dataCacheTime = 0;
+var _dataCache = null;
+var _dataCacheTime = 0;
 const DATA_CACHE_TTL = 100; // 100ms 缓存，同一渲染周期内复用
 
 // 数据版本号：每次修改默认数据时递增，自动清理旧 localStorage
@@ -3656,8 +3656,8 @@ function saveData(data) {
 }
 
 // ── 索引缓存（O(1) 查找优化）──────────────────────────────
-let _indexCache = null;
-let _indexCacheTime = 0;
+var _indexCache = null;
+var _indexCacheTime = 0;
 const INDEX_CACHE_TTL = 100; // 与数据缓存同步
 
 function getIndex() {
@@ -5092,7 +5092,7 @@ function filterByDataScope(records) {
   // scope === 'self'
   return records.filter(r => r.traineeName === currentUser?.displayName || r.submitterName === currentUser?.displayName);
 }
-let DB = loadData();
+var DB = loadData();
 
 // ── 会话（带教任务）操作 ────────────────────────────────────
 function getMySession() {
@@ -5446,8 +5446,8 @@ function renderSessionProgressCard() {
 }
 
 // ── 表单更正状态 ────────────────────────────────────────
-let currentCorrectId = null; // 当前正在更正的记录ID
-let originalBtnTexts = {}; // 保存原始按钮文本
+var currentCorrectId = null; // 当前正在更正的记录ID
+var originalBtnTexts = {}; // 保存原始按钮文本
 
 // ── 角色权限配置 ────────────────────────────────────────
 // 表单对应责任人：
@@ -5466,7 +5466,7 @@ let originalBtnTexts = {}; // 保存原始按钮文本
 // F-13 60天对标报告      → 培训专员
 // F-14 汇总台账          → 培训专员/项目区域负责人
 
-const ROLE_CONFIG = {
+var ROLE_CONFIG = {
   admin: {
     label: '系统管理员',
     avatar: '管',
@@ -5592,6 +5592,7 @@ async function doLogin() {
         orgDept2: user.dept2 || '',
         orgPosition: user.position || '',
         orgLevel: user.level || '',
+        pwdChanged: user.pwdChanged || false,
       };
       localStorage.setItem('zf_auth', '1');
       localStorage.setItem('zf_user', JSON.stringify(currentUser));
@@ -5602,9 +5603,16 @@ async function doLogin() {
       // API 登录成功后同步数据到本地
       await syncFromApi().catch(e => console.warn('[Login] 数据同步失败:', e));
       // sync完成后重渲染当前页面（initApp可能在sync前已用旧数据渲染）
-      try { if(typeof renderDashboard === 'function') renderDashboard(); } catch(e) {}
+      try {
+        const cv = localStorage.getItem('zf_current_view') || 'dashboard';
+        navTo(cv, cv === 'form-list' ? localStorage.getItem('zf_form_list_mode') || 'mine' : undefined);
+      } catch(e) {}
       if(btn) { btn.disabled = false; btn.textContent = '登 录'; }
       toast('登录成功');
+      // 首次登录检测：如果密码未修改过，弹出修改密码提示
+      if(!currentUser.pwdChanged) {
+        setTimeout(() => showFirstLoginPwdModal(), 500);
+      }
       return;
     }
 
@@ -5775,7 +5783,7 @@ function doLogout() {
 }
 
 // ── 初始化控制变量（必须在 restoreSession 之前声明）──
-let _initAppCalled = false;
+var _initAppCalled = false;
 
 // 登录状态恢复
 async function restoreSession() {
@@ -5821,6 +5829,13 @@ async function restoreSession() {
     document.getElementById('page-app').classList.remove('hidden');
     applyRoleMenu();
     initApp();
+    // 刷新页面时从服务器同步最新数据
+    syncFromApi().then(() => {
+      try {
+        const cv = localStorage.getItem('zf_current_view') || 'dashboard';
+        navTo(cv, cv === 'form-list' ? localStorage.getItem('zf_form_list_mode') || 'mine' : undefined);
+      } catch(e) {}
+    }).catch(e => console.warn('[restoreSession] 数据同步失败:', e));
   } catch(e) {
     console.warn('[restoreSession] 恢复失败:', e);
     // 连续失败超过 3 次则清除登录状态，防止无限循环
@@ -5979,7 +5994,7 @@ async function submitFirstLoginPwd() {
       const resp = await fetch(API_BASE + '/api/users/' + currentUser.userId + '/password', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
-        body: JSON.stringify({ newPassword: np }),
+        body: JSON.stringify({ newPassword: np, firstLogin: true }),
       });
       if(resp.ok) {
         toast('密码修改成功，下次登录将使用新密码');

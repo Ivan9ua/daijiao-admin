@@ -26,6 +26,13 @@ cp init-admin.js "$OUTPUT_DIR/" 2>/dev/null || true
 echo "  复制数据库schema..."
 cp schema.sql "$OUTPUT_DIR/" 2>/dev/null || true
 cp seed-users.sql "$OUTPUT_DIR/" 2>/dev/null || true
+cp fix-double-hash.js "$OUTPUT_DIR/" 2>/dev/null || true
+cp manage.sh "$OUTPUT_DIR/" 2>/dev/null || true
+cp backup-db.sh "$OUTPUT_DIR/" 2>/dev/null || true
+cp restore-db.sh "$OUTPUT_DIR/" 2>/dev/null || true
+chmod +x "$OUTPUT_DIR/backup-db.sh" 2>/dev/null || true
+chmod +x "$OUTPUT_DIR/restore-db.sh" 2>/dev/null || true
+chmod +x "$OUTPUT_DIR/manage.sh" 2>/dev/null || true
 
 # 复制API测试脚本
 echo "  复制API测试脚本..."
@@ -37,6 +44,13 @@ cp dev/full-e2e-test-v6.py "$OUTPUT_DIR/dev/" 2>/dev/null || true
 echo "  复制文档..."
 mkdir -p "$OUTPUT_DIR/docs"
 cp dist/运维交付文档.md "$OUTPUT_DIR/docs/"
+cp dist/交付文档.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
+cp dist/Bug修复报告_v3.0.0_20260630.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
+cp dist/全面审计报告_v3.0.0_20260630.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
+cp dist/运维部署文档.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
+cp dist/更新日志_v3.0.0_20260701.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
+cp dist/系统优化完成报告_v3.0.0_20260701.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
+cp dist/优化任务完成审计报告_v3.0.0_20260701.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 
 # 复制环境变量模板
 echo "  复制.env模板..."
@@ -124,6 +138,19 @@ cat > "$OUTPUT_DIR/README.md" << 'READMEEOF'
 ## 默认账号
 
 - 管理员: chuanfa / 123456
+
+## 数据库备份
+
+```bash
+# 手动备份
+./manage.sh backup
+
+# 配置每日自动备份（凌晨2点，保留30天）
+./manage.sh setup-cron
+
+# 恢复数据库
+./manage.sh restore backups/daijiao_admin_20260701_020000.sql.gz
+```
 
 ## 部署后验证
 

@@ -1,6 +1,7 @@
 /**
- * PM2 生态系统配置 — 带教管理系统
+ * PM2 生态系统配置 — 带教管理系统 v3.0.0
  * 用法: pm2 start ecosystem.config.js
+ * 开机自启: pm2 startup && pm2 save
  */
 module.exports = {
   apps: [{
@@ -10,7 +11,9 @@ module.exports = {
     exec_mode: 'fork',
     autorestart: true,
     watch: false,
-    max_memory_restart: '512M',
+    max_memory_restart: '1G',    // 500+用户需要更大内存
+
+    // 生产环境变量
     env: {
       NODE_ENV: 'production',
       PORT: 3000,
@@ -19,18 +22,28 @@ module.exports = {
       NODE_ENV: 'development',
       PORT: 3000,
     },
+
     // 日志
     log_file: './logs/combined.log',
     out_file: './logs/out.log',
     error_file: './logs/error.log',
     log_date_format: 'YYYY-MM-DD HH:mm:ss',
     merge_logs: true,
+    // 日志轮转（防止单文件过大）
+    max_size: '10M',
+    retain: '7',
+
     // 优雅关闭
     kill_timeout: 5000,
     listen_timeout: 10000,
-    // 重启策略
+
+    // 重启策略：指数退避
     min_uptime: '10s',
-    max_restarts: 10,
-    restart_delay: 5000,
+    max_restarts: 20,           // 最大重启次数（从10提高到20）
+    restart_delay: 5000,        // 初始重启延迟5秒
+    exp_backoff_restart_delay: 100,  // 指数退避：100ms → 200ms → 400ms → ...
+
+    // 健康检查（PM2+ 模块）
+    // 注: PM2+ 需要额外安装，此处使用自定义健康检查脚本
   }],
 };

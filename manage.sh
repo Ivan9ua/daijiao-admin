@@ -124,7 +124,7 @@ case "${1:-help}" in
       echo ""
       echo "✅ 部署成功！"
       echo "   访问: http://$(hostname -I 2>/dev/null | awk '{print $1}' || echo 'localhost'):${PORT:-3000}"
-      echo "   默认账号: admin / ${ADMIN_PASSWORD:-123456}"
+      echo "   默认账号: chuanfa / ${ADMIN_PASSWORD:-123456}"
     else
       echo "❌ 服务启动失败，请检查日志: ./manage.sh logs"
     fi
@@ -134,6 +134,26 @@ case "${1:-help}" in
     echo "    ⚠️  请立即修改 admin 默认密码"
     echo "    ⚠️  确保 MySQL 不对外开放 (仅 localhost)"
     echo "    ⚠️  配置防火墙仅开放 ${PORT:-3000} 端口"
+    ;;
+
+  backup)
+    echo "💾 执行数据库备份..."
+    bash "$APP_DIR/backup-db.sh"
+    ;;
+
+  restore)
+    bash "$APP_DIR/restore-db.sh" "${2:-}"
+    ;;
+
+  setup-cron)
+    echo "⏰ 配置定时备份 (每天凌晨2点)..."
+    CRON_CMD="0 2 * * * ${APP_DIR}/backup-db.sh >> ${APP_DIR}/backups/cron.log 2>&1"
+    (crontab -l 2>/dev/null | grep -v 'backup-db.sh'; echo "$CRON_CMD") | crontab -
+    echo "✅ 定时备份已配置"
+    echo "   执行时间: 每天 02:00"
+    echo "   备份目录: ${APP_DIR}/backups/"
+    echo "   保留天数: 30天"
+    crontab -l | grep backup-db
     ;;
 
   help|*)
@@ -146,6 +166,9 @@ case "${1:-help}" in
     echo "  restart  重启服务"
     echo "  status   查看状态 + 健康检查"
     echo "  logs     查看日志 (可选: ./manage.sh logs 100)"
-    echo "  deploy   一键部署（检查配置→安装→建库→启动→验证）"
+    echo "  deploy   一键部署（检查配置→安装→建库→启动→验证）
+  backup   手动备份数据库
+  restore  恢复数据库 (可选: ./restore-db.sh <文件路径>)
+  setup-cron 配置每日自动备份（凌晨2点）"
     ;;
 esac

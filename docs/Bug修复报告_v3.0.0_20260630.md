@@ -1,7 +1,7 @@
 # 传发金融·标准带教管理系统 — Bug修复报告
 
-**版本**: v3.0.0 → v3.0.0（修复版）  
-**日期**: 2026年6月30日  
+**版本**: v3.0.0 → v3.0.1  
+**日期**: 2026年7月1日  
 **编写**: 综合管理部·人才发展团队  
 
 ---
@@ -18,6 +18,9 @@
 | BUG-06 | 非管理员无法修改密码 | 中 | changePwd不传oldPassword | ✅ 已修复 |
 | BUG-07 | 徒弟创建session不同步 | **高** | POST /api/sessions拒绝trainee角色 | ✅ 已修复 |
 | BUG-08 | 首次登录密码弹窗生产环境无效 | 中 | submitFirstLoginPwd仅本地存储 | ✅ 已修复 |
+| BUG-09 | 登录后页面空白+所有功能区块不显示 | **严重** | 顶层 const/let TDZ 时序问题（ROLE_CONFIG/_initAppCalled 等14个变量在声明前被函数引用） | ✅ 已修复 |
+| BUG-10 | 登录后数据不同步（用户管理/表单中心等页面空数据） | **高** | syncFromApi() 仅重渲染 dashboard，未重渲染当前页面 | ✅ 已修复 |
+| BUG-11 | 刷新页面后数据丢失 | **高** | restoreSession() 未调用 syncFromApi() 从服务器加载最新数据 | ✅ 已修复 |
 
 ---
 
@@ -188,4 +191,55 @@ curl http://localhost:3000/api/health
 ---
 
 **文档编写**: 综合管理部·人才发展团队  
-**日期**: 2026年6月30日
+**日期**: 2026年7月1日
+
+---
+
+## 三、v3.0.1 紧急修复（2026-07-01）
+
+### BUG-09：登录后页面空白（**严重**）
+
+**现象**: 使用 chuanfa/123456 登录后，页面右下角报错 `Cannot access 'ROLE_CONFIG' before initialization`，所有功能区块（数据看板、用户管理、表单中心等）完全不显示。
+
+**根因分析**:
+- `index.html` 第 5469 行 `const ROLE_CONFIG = {...}` 在脚本中后段声明
+- 但 `getEffectiveRoleConfig()` 函数（第 8887 行定义）在第 5049 行即被调用，此时 `ROLE_CONFIG` 尚未初始化
+- JavaScript 的 TDZ（Temporal Dead Zone）规则：`const`/`let` 在声明前被引用会抛出 ReferenceError
+- 同类问题涉及 14 个变量：`ROLE_CONFIG`, `_initAppCalled`, `DB`, `_dataCache`, `_dataCacheTime`, `_indexCache`, `_indexCacheTime`, `_lastSyncedRecords/Trainees/Sessions`, `_syncQueue`, `_syncRunning`, `currentCorrectId`, `originalBtnTexts`
+
+**修复内容** (`index.html`):
+- 将上述 14 个顶层 `const`/`let` 变量改为 `var`（`var` 有 hoisting，不存在 TDZ）
+- 语法验证通过（`new Function(script)` 无报错）
+
+### BUG-10：登录后数据不同步（**高**）
+
+**现象**: 登录成功后，数据看板有数据，但切换到「用户管理」「表单中心」等页面时显示空数据。
+
+**根因分析**:
+- 登录流程：`initApp()` 用空 `DB` 先渲染 → `syncFromApi()` 从 API 加载数据 → 仅调用 `renderDashboard()` 重渲染
+- 如果用户默认停留页是 dashboard，只重渲染了 dashboard；若切换到其他页面则无数据
+
+**修复内容** (`index.html`):
+- syncFromApi 完成后改用 `navTo(currentView)` 重渲染当前页面（而非仅 renderDashboard）
+
+### BUG-11：刷新页面数据丢失（**高**）
+
+**现象**: F5 刷新浏览器后，页面空白或显示「暂无数据」。
+
+**根因分析**:
+- `restoreSession()` 从 localStorage 恢复登录状态后调用 `initApp()` 渲染页面
+- 但未调用 `syncFromApi()` 从服务器加载最新数据，DB 仍为 localStorage 中的旧数据
+
+**修复内容** (`index.html`):
+- `restoreSession()` 中增加 `syncFromApi()` 调用
+- 同步完成后调用 `navTo(currentView)` 重渲染当前页面
+
+### 验证结果
+
+| 测试场景 | 修复前 | 修复后 |
+|----------|--------|--------|
+| chuanfa 登录 | ❌ 页面空白+TDZ报错 | ✅ 正常进入数据看板 |
+| 登录后切到用户管理 | ❌ 空数据 | ✅ 显示 321 个用户 |
+| F5 刷新页面 | ❌ 数据丢失 | ✅ 数据正常恢复 |
+| JS 语法验证 | ❌ 部分变量 TDZ | ✅ 全部通过 |
+

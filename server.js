@@ -134,7 +134,7 @@ async function initDB() {
     charset: 'utf8mb4',
     timezone: '+08:00',
     waitForConnections: true,
-    connectionLimit: parseInt(process.env.DB_POOL_SIZE) || 20,
+    connectionLimit: parseInt(process.env.DB_POOL_SIZE) || 100,
     queueLimit: 0,
     enableKeepAlive: true,
     keepAliveInitialDelay: 30000,
@@ -214,6 +214,43 @@ async function auditLog(user, action, targetType, targetId, detail, ip) {
   } catch (e) { /* 审计日志失败不阻塞业务 */ }
 }
 
+// ── 从表单JSON数据中提取结构化分析字段 ──
+function extractAnalysisFields(code, data) {
+  if (!data || typeof data !== 'object') return {};
+  const result = { score: null, grade: null, mentor_name: null, form_date: null };
+  try {
+    // 提取师傅/评分人姓名
+    result.mentor_name = data.master || data.mentor || data.f01Mentor || data.supervisor || null;
+    // 提取表单日期
+    result.form_date = data.date || data.startDate || data.f01Start || data.month || null;
+    if (result.form_date && result.form_date.length > 10) result.form_date = result.form_date.slice(0, 10);
+    // 按表单类型提取评分
+    if (code === 'F02') {
+      const total = parseFloat(String(data.total || '').replace(/[^\d.]/g, ''));
+      if (!isNaN(total) && total > 0) { result.score = total; result.grade = data.grade || null; }
+    } else if (code === 'F03') {
+      const total = parseFloat(String(data.total || '').replace(/[^\d.]/g, ''));
+      if (!isNaN(total) && total > 0) result.score = total;
+    } else if (code === 'F04') {
+      const s = parseFloat(data.score);
+      if (!isNaN(s)) result.score = s;
+    } else if (code === 'F08') {
+      const total = parseFloat(String(data.total || '').replace(/[^\d.]/g, ''));
+      if (!isNaN(total) && total > 0) { result.score = total; result.grade = data.grade || null; }
+    } else if (code === 'F09') {
+      const total = parseFloat(String(data.total || '').replace(/[^\d.]/g, ''));
+      if (!isNaN(total) && total > 0) { result.score = total; result.grade = data.grade || null; }
+    } else if (code === 'F10') {
+      const total = parseFloat(String(data.total || '').replace(/[^\d.]/g, ''));
+      if (!isNaN(total) && total > 0) { result.score = total; result.grade = data.grade || null; }
+    } else if (code === 'F12') {
+      const total = parseFloat(String(data.total || '').replace(/[^\d.]/g, ''));
+      if (!isNaN(total)) result.score = total;
+    }
+  } catch (e) { /* 提取失败不阻塞业务 */ }
+  return result;
+}
+
 // ═══════════════════════════════════════════════════════
 // API 路由
 // ═══════════════════════════════════════════════════════
@@ -274,6 +311,7 @@ app.post('/api/auth/login', async (req, res) => {
     auditLog({ name: user.name, role: user.role }, 'login', 'user', user.id, null, ip);
 
     res.json({
+      success: true,
       token,
       expiresAt,
       user: {
@@ -286,6 +324,7 @@ app.post('/api/auth/login', async (req, res) => {
         dept2: user.dept2,
         position: user.position,
         level: user.level,
+        pwdChanged: !!user.pwd_changed,
       },
     });
   } catch (e) {
@@ -326,6 +365,11 @@ app.get('/api/users', authMiddleware, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
   try {
     const [rows] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id, last_login FROM users ORDER BY role, name');
+    rows.forEach(u => {
+      u.lastLogin = u.last_login || '';
+      u.masterId = u.master_id || '';
+      u.managerId = u.manager_id || '';
+    });
     res.json(rows);
   } catch (e) {
     res.status(500).json({ error: '服务内部错误' });
@@ -343,7 +387,7 @@ app.post('/api/users', authMiddleware, async (req, res) => {
     const isAlreadyHashed = password.startsWith('sha256:') || password.startsWith('$2b$') || password.startsWith('$2a$');
     const hash = isAlreadyHashed ? password : await bcrypt.hash(password, SALT_ROUNDS);
     await pool.execute(
-      'INSERT INTO users (id, username, password, name, role, team, status, center, dept1, dept2, position, level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO users (id, username, password, name, role, team, status, center, dept1, dept2, position, level, pwd_changed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE)',
       [id, username, hash, name, role, team || '', status || 'active', center || '', dept1 || '', dept2 || '', position || '', level || '']
     );
     auditLog(req.user, 'create', 'user', id, { name, role }, req.ip);
@@ -378,7 +422,7 @@ app.put('/api/users/:id', authMiddleware, async (req, res) => {
 
 // ── 密码修改（用户自己改密码）──
 app.put('/api/users/:id/password', authMiddleware, async (req, res) => {
-  const { oldPassword, newPassword } = req.body;
+  const { oldPassword, newPassword, firstLogin } = req.body;
   if (!newPassword || newPassword.length < 6) {
     return res.status(400).json({ error: '新密码不能为空且不少于6位' });
   }
@@ -391,12 +435,23 @@ app.put('/api/users/:id/password', authMiddleware, async (req, res) => {
     if (req.user.role !== 'admin') {
       const [rows] = await pool.execute('SELECT password FROM users WHERE id=?', [req.params.id]);
       if (rows.length === 0) return res.status(404).json({ error: '用户不存在' });
-      const match = await bcrypt.compare(oldPassword || '', rows[0].password);
-      if (!match) return res.status(401).json({ error: '旧密码错误' });
+      // 首次登录改密：验证当前密码是否为默认密码，是则免旧密码验证
+      if (firstLogin) {
+        const DEFAULT_PWD = '123456';
+        const isDefault = await bcrypt.compare(DEFAULT_PWD, rows[0].password);
+        if (!isDefault) {
+          // 已非默认密码，要求输入旧密码
+          const match = await bcrypt.compare(oldPassword || '', rows[0].password);
+          if (!match) return res.status(401).json({ error: '旧密码错误' });
+        }
+      } else {
+        const match = await bcrypt.compare(oldPassword || '', rows[0].password);
+        if (!match) return res.status(401).json({ error: '旧密码错误' });
+      }
     }
     const hash = await bcrypt.hash(newPassword, SALT_ROUNDS);
-    await pool.execute('UPDATE users SET password=? WHERE id=?', [hash, req.params.id]);
-    auditLog(req.user, 'password_change', 'user', req.params.id, null, req.ip);
+    await pool.execute('UPDATE users SET password=?, pwd_changed=TRUE WHERE id=?', [hash, req.params.id]);
+    auditLog(req.user, firstLogin ? 'first_password_change' : 'password_change', 'user', req.params.id, null, req.ip);
     res.json({ success: true });
   } catch (e) {
     res.status(500).json({ error: '服务内部错误' });
@@ -553,6 +608,7 @@ app.get('/api/records', authMiddleware, async (req, res) => {
       if (typeof r.review_logs === 'string') try { r.review_logs = JSON.parse(r.review_logs); } catch {}
       // 字段名映射
       r.wfStep = r.wf_step;
+      r.mentorName = r.mentor_name; r.formDate = r.form_date;
       r.wfRejectStep = r.wf_reject_step;
       r.traineeName = r.trainee_name;
       r.traineeId = r.trainee_id;
@@ -578,16 +634,17 @@ app.post('/api/records', authMiddleware, async (req, res) => {
     return res.status(400).json({ error: '无效的表单代码' });
   }
   try {
+    const af = extractAnalysisFields(r.code, r.data || {});
     await pool.execute(
-      `INSERT INTO records (id, code, name, trainee_id, trainee_name, submitter_name, submitter_center, submitter_dept1, submitter_dept2, submitter_position, submitter_level, session_id, status, data, wf_step, wf_reject_step, reviewer, review_time, review_comment, review_logs, submit_time)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),data=VALUES(data),wf_step=VALUES(wf_step),wf_reject_step=VALUES(wf_reject_step),reviewer=VALUES(reviewer),review_time=VALUES(review_time),review_comment=VALUES(review_comment),review_logs=VALUES(review_logs),session_id=VALUES(session_id)`,
+      `INSERT INTO records (id, code, name, trainee_id, trainee_name, submitter_name, submitter_center, submitter_dept1, submitter_dept2, submitter_position, submitter_level, session_id, status, data, wf_step, wf_reject_step, reviewer, review_time, review_comment, review_logs, submit_time, score, grade, mentor_name, form_date)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),data=VALUES(data),wf_step=VALUES(wf_step),wf_reject_step=VALUES(wf_reject_step),reviewer=VALUES(reviewer),review_time=VALUES(review_time),review_comment=VALUES(review_comment),review_logs=VALUES(review_logs),session_id=VALUES(session_id)`,
       [r.id, r.code, r.name||'', r.trainee_id||'', r.trainee_name||'', r.submitter_name||'',
        r.submitter_center||'', r.submitter_dept1||'', r.submitter_dept2||'', r.submitter_position||'', r.submitter_level||'',
        r.session_id||'', r.status||'待审核', JSON.stringify(r.data||{}),
        r.wf_step||'', r.wf_reject_step||'', r.reviewer||'', 
        r.review_time ? r.review_time.replace('T',' ').slice(0,19) : null, 
        r.review_comment||'',
-       JSON.stringify(r.review_logs||[]), (r.submit_time||new Date().toISOString()).replace('T',' ').slice(0,19)]
+       JSON.stringify(r.review_logs||[]), (r.submit_time||new Date().toISOString()).replace('T',' ').slice(0,19), af.score, af.grade, af.mentor_name, af.form_date]
     );
     auditLog(req.user, 'create', 'record', r.id, { code: r.code, trainee: r.trainee_name }, req.ip);
     res.json({ success: true });
@@ -641,11 +698,12 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
         }
       }
     }
+    const af = extractAnalysisFields(r.code || dbRec.code, r.data || {});
     await pool.execute(
-      `UPDATE records SET status=?, data=?, wf_step=?, wf_reject_step=?, reviewer=?, review_time=?, review_comment=?, review_logs=?, session_id=IFNULL(NULLIF(?,\'\'),session_id) WHERE id=?`,
+      `UPDATE records SET status=?, data=?, wf_step=?, wf_reject_step=?, reviewer=?, review_time=?, review_comment=?, review_logs=?, score=?, grade=?, mentor_name=?, form_date=?, session_id=IFNULL(NULLIF(?,\'\'),session_id) WHERE id=?`,
       [r.status, JSON.stringify(r.data||{}), r.wf_step||'', r.wf_reject_step||'',
        r.reviewer||'', r.review_time ? r.review_time.replace('T',' ').slice(0,19) : null, r.review_comment||'',
-       JSON.stringify(r.review_logs||[]), r.session_id||'', req.params.id]
+       JSON.stringify(r.review_logs||[]), af.score, af.grade, af.mentor_name, af.form_date, r.session_id||'', req.params.id]
     );
 
     // ── 服务端解锁链 + F01学员创建：工作流完成后自动处理 ──
@@ -919,6 +977,7 @@ app.get('/api/db', authMiddleware, async (req, res) => {
       if (typeof r.review_logs === 'string') try { r.review_logs = JSON.parse(r.review_logs); } catch {}
       // camelCase映射
       r.wfStep = r.wf_step;
+      r.mentorName = r.mentor_name; r.formDate = r.form_date;
       r.wfRejectStep = r.wf_reject_step;
       r.traineeName = r.trainee_name;
       r.traineeId = r.trainee_id;
@@ -981,13 +1040,14 @@ app.post('/api/db', authMiddleware, async (req, res) => {
 
     if (Array.isArray(data.records)) {
       for (const r of data.records) {
+        const af = extractAnalysisFields(r.code, r.data || {});
         await conn.execute(
-          'INSERT INTO records (id,code,name,trainee_id,trainee_name,submitter_name,submitter_center,submitter_dept1,submitter_dept2,submitter_position,submitter_level,session_id,status,data,wf_step,wf_reject_step,reviewer,review_time,review_comment,review_logs,submit_time) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),data=VALUES(data),wf_step=VALUES(wf_step),reviewer=VALUES(reviewer),review_time=VALUES(review_time),review_comment=VALUES(review_comment),review_logs=VALUES(review_logs)',
+          'INSERT INTO records (id,code,name,trainee_id,trainee_name,submitter_name,submitter_center,submitter_dept1,submitter_dept2,submitter_position,submitter_level,session_id,status,data,wf_step,wf_reject_step,reviewer,review_time,review_comment,review_logs,submit_time,score,grade,mentor_name,form_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),data=VALUES(data),wf_step=VALUES(wf_step),reviewer=VALUES(reviewer),review_time=VALUES(review_time),review_comment=VALUES(review_comment),review_logs=VALUES(review_logs),score=VALUES(score),grade=VALUES(grade),mentor_name=VALUES(mentor_name),form_date=VALUES(form_date)',
           [r.id, r.code, r.name||'', r.trainee_id||'', r.trainee_name||'', r.submitter_name||'',
            r.submitter_center||'', r.submitter_dept1||'', r.submitter_dept2||'', r.submitter_position||'', r.submitter_level||'',
            r.session_id||'', r.status||'待审核', JSON.stringify(r.data||{}),
            r.wf_step||'', r.wf_reject_step||'', r.reviewer||'', r.review_time ? r.review_time.replace('T',' ').slice(0,19) : null, r.review_comment||'',
-           JSON.stringify(r.review_logs||[]), (r.submit_time||new Date().toISOString()).replace('T',' ').slice(0,19)]
+           JSON.stringify(r.review_logs||[]), (r.submit_time||new Date().toISOString()).replace('T',' ').slice(0,19), af.score, af.grade, af.mentor_name, af.form_date]
         );
       }
     }

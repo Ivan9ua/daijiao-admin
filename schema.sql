@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS users (
   master_id   VARCHAR(20)   DEFAULT '' COMMENT '关联师傅ID',
   manager_id  VARCHAR(20)   DEFAULT '' COMMENT '关联主管ID',
   last_login  DATETIME      DEFAULT NULL,
+  pwd_changed BOOLEAN       DEFAULT FALSE COMMENT '是否已修改过密码(首次登录检测)',
   created_at  DATETIME      DEFAULT CURRENT_TIMESTAMP,
   updated_at  DATETIME      DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_role (role),
@@ -76,6 +77,10 @@ CREATE TABLE IF NOT EXISTS records (
   session_id        VARCHAR(30)   DEFAULT '',
   status            VARCHAR(30)   NOT NULL DEFAULT '未提交',
   data              JSON          DEFAULT NULL COMMENT '表单数据',
+  score             DECIMAL(5,1)  DEFAULT NULL COMMENT '表单评分(F02/F03/F04/F08/F09/F10)',
+  grade             VARCHAR(20)   DEFAULT NULL COMMENT '评级(优秀/达标/预警/不达标)',
+  mentor_name       VARCHAR(50)   DEFAULT NULL COMMENT '师傅/评分人姓名',
+  form_date         DATE          DEFAULT NULL COMMENT '表单内日期字段',
   wf_step           VARCHAR(20)   DEFAULT '' COMMENT '工作流当前步骤',
   wf_reject_step    VARCHAR(20)   DEFAULT '' COMMENT '驳回步骤',
   reviewer          VARCHAR(50)   DEFAULT '',
@@ -91,7 +96,10 @@ CREATE TABLE IF NOT EXISTS records (
   INDEX idx_submitter (submitter_center, submitter_dept1),
   INDEX idx_wf_step (wf_step),
   INDEX idx_reviewer (reviewer),
-  INDEX idx_submit_time (submit_time)
+  INDEX idx_submit_time (submit_time),
+  INDEX idx_score (score),
+  INDEX idx_mentor_name (mentor_name),
+  INDEX idx_form_date (form_date)
 ) ENGINE=InnoDB;
 
 -- ── 带教任务表 ──────────────────────────────────────────
