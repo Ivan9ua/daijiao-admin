@@ -1009,7 +1009,7 @@ setTimeout(_applyTwConfig, 100);
         <label class="form-label" style="font-size:13px;color:#6b7280;">密码</label>
         <input id="login-pass" type="password" class="login-input" placeholder="请输入密码" />
       </div>
-      <p id="login-err" class="text-red-500 text-sm hidden">⚠️ 账号或密码错误，请检查后重试</p>
+      <p id="login-err" class="text-red-500 text-sm hidden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-right:4px;"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> 账号或密码错误，请检查后重试</p>
       <button onclick="doLogin()" class="login-btn" aria-label="登录系统">登 录</button>
     </div>
     <div class="mt-6 pt-4 border-t border-gray-100 text-center">
@@ -5967,7 +5967,7 @@ function showFirstLoginPwdModal() {
         <button id="first-pwd-submit-btn" class="btn btn-primary" style="flex:1;background:#f59e0b;">确认修改</button>
         <button id="first-pwd-skip-btn" class="btn btn-secondary" style="flex:1;">稍后修改</button>
       </div>
-      <p style="font-size:11px;color:#9ca3af;text-align:center;margin-top:12px;margin-bottom:0;">⚠️ 稍后修改将在下次登录时再次提醒</p>
+      <p style="font-size:11px;color:#9ca3af;text-align:center;margin-top:12px;margin-bottom:0;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;display:inline-block;vertical-align:-1px;margin-right:3px;"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> 稍后修改将在下次登录时再次提醒</p>
     </div>
   </div>`;
   const div = document.createElement('div');
@@ -11806,7 +11806,7 @@ function initF02ScoreTable(record) {
     html += `<tr style="background:#f0f9ff;">
       <td colspan="${3 + (showTraineeCol ? 1 : 0) + (showManagerCol ? 1 : 0)}" class="text-xs py-2 px-2">
         <div style="display:flex;align-items:center;gap:8px;">
-          <span style="color:#1e40af;font-weight:600;">📅 带教周期评分进度</span>
+          <span style="color:#1e40af;font-weight:600;"><span class="ico">${I.calendar}</span> 带教周期评分进度</span>
           ${weekStatus.map((done, i) => `
             <span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:6px;font-size:11px;${i+1 === currentF02Week ? 'background:#2563eb;color:#fff;font-weight:600;' : done ? 'background:#ecfdf5;color:#059669;' : 'background:#f3f4f6;color:#9ca3af;'}">
               ${done ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:11px;height:11px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
@@ -12565,7 +12565,7 @@ function toast(msg, type='success') {
   const s = styles[type]||styles.success;
   inner.style.background = s.bg;
   icon.innerHTML = s.icon;
-  msgEl.textContent = msg;
+  msgEl.innerHTML = emojiToSvg(msg.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'));
   
   // 入场动画
   el.style.opacity = '0';
@@ -13042,27 +13042,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       if (node.nodeType === 3) { // text node
         let text = node.textContent;
-        let changed = false;
-        for (const [emoji, [svg, cls]] of Object.entries(emojiMap)) {
-          if (text.includes(emoji)) { changed = true; text = text.replaceAll(emoji, ''); }
-        }
-        for (const [emoji, [svg, cls]] of Object.entries(roleIconMap)) {
-          if (text.includes(emoji)) { changed = true; text = text.replaceAll(emoji, ''); }
-        }
-        // Status text replacements - 将状态 emoji 替换为 SVG 图标
-        const statusTexts = [
-          ['✅ ', I.check,  'ico ico-sm'],   // ✅
-          ['❌ ', I.xCircle,'ico ico-sm'],   // ❌
-          ['⚠️ ', I.alert, 'ico ico-sm'], // ⚠️
-          ['🟢 ', '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#10b981;"></span>', ''], // 🟢
-          ['🔴 ', '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#ef4444;"></span>', ''], // 🔴
-          ['⛔ ', I.xCircle,'ico ico-sm'],   // ⛔
-          ['✨ ', I.star,   'ico ico-sm'],   // ✨
-          ['📝 ', I.edit,   'ico ico-sm'],   // 📝
-          ['🔄 ', I.refresh,'ico ico-sm'],   // 🔄
-        ];
-        for (const [e, r] of statusTexts) {
-          if (text.includes(e)) { changed = true; text = text.replace(new RegExp(e.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'), r); }
+        if (!text || !text.trim()) return;
+        // 用 emojiToSvg 统一替换所有 emoji → SVG 图标
+        const escaped = text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        const converted = emojiToSvg(escaped);
+        if (converted !== escaped) {
+          const span = document.createElement('span');
+          span.innerHTML = converted;
+          node.parentNode.replaceChild(span, node);
         }
         return;
       }
