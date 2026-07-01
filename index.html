@@ -1130,7 +1130,7 @@ setTimeout(_applyTwConfig, 100);
         </div>
         <!-- 系统状态指示器 -->
         <div class="relative" id="sys-status-wrap">
-          <span id="wecom-status-indicator" class="badge badge-green text-xs cursor-pointer" onclick="toggleSysStatusDropdown(event)" title="系统状态"><span class="status-dot green" style="margin-right:4px;"></span>本地</span>
+          <span id="sys-status-indicator" class="badge badge-green text-xs cursor-pointer" onclick="toggleSysStatusDropdown(event)" title="系统状态"><span class="status-dot green" style="margin-right:4px;"></span>本地</span>
           <div class="pending-dropdown hidden" id="sys-status-dropdown" style="width:260px;"></div>
         </div>
       </div>
@@ -3218,7 +3218,6 @@ function persistDB(DB) {
       } else {
         // admin用户：使用全量同步
         window.apiAdapter.saveDB(DB).catch(e => {
-          console.warn('[persistDB] API保存失败，回退到增量同步:', e);
           _syncIncrementalToApi(DB);
         });
       }
@@ -3244,7 +3243,7 @@ async function _processSyncQueue() {
   _syncRunning = true;
   while (_syncQueue.length > 0) {
     const DB = _syncQueue.shift();
-    try { await _doSyncToApi(DB); } catch(e) { console.warn('[syncQueue] error:', e.message); }
+    try { await _doSyncToApi(DB); } catch(e) { /* silent */ }
   }
   _syncRunning = false;
 }
@@ -3299,7 +3298,6 @@ async function _doSyncToApi(DB) {
             _lastSyncedRecords.push(JSON.parse(JSON.stringify(rec)));
           }
         } catch (e) {
-          console.warn('[syncIncremental] 记录同步失败:', rec.id, e.message);
         }
       }
     }
@@ -3319,7 +3317,7 @@ async function _doSyncToApi(DB) {
               unlocked: sess.unlocked || [], cycle_counts: sess.cycleCounts || {},
             }),
           });
-        } catch (e) { console.warn('[syncIncremental] session同步失败:', sess.id, e.message); }
+        } catch(e) { /* silent */ }
       }
     }
     _lastSyncedSessions = JSON.parse(JSON.stringify(DB.sessions || []));
@@ -3340,13 +3338,12 @@ async function _doSyncToApi(DB) {
               level: t.level || '', f01_signed: t.f01Signed || false,
             }),
           });
-        } catch (e) { console.warn('[syncIncremental] trainee同步失败:', t.id, e.message); }
+        } catch(e) { /* silent */ }
       }
     }
     _lastSyncedTrainees = JSON.parse(JSON.stringify(DB.trainees || []));
     
   } catch (e) {
-    console.warn('[syncIncremental] 同步失败:', e.message);
   }
 }
 
@@ -3408,11 +3405,9 @@ async function syncFromApi() {
       _lastSyncedRecords = JSON.parse(JSON.stringify(DB.records));
       _lastSyncedTrainees = JSON.parse(JSON.stringify(DB.trainees));
       _lastSyncedSessions = JSON.parse(JSON.stringify(DB.sessions || []));
-      console.log('[syncFromApi] 数据已同步: users=' + DB.users.length + ', records=' + DB.records.length);
       return true;
     }
   } catch (e) {
-    console.warn('[syncFromApi] API同步失败，使用本地数据:', e.message);
   }
   return false;
 }
@@ -3595,7 +3590,6 @@ function loadData() {
   try {
     const savedVer = localStorage.getItem('zf_data_version');
     if (savedVer !== DATA_VERSION) {
-      console.log('[data] 版本变更 ' + (savedVer||'无') + ' → ' + DATA_VERSION + '，清理旧数据');
       // 只清理数据缓存，不清理登录状态
       ['zf_users','zf_trainees','zf_records','zf_sessions','zf_role_config'].forEach(k => localStorage.removeItem(k));
       localStorage.setItem('zf_data_version', DATA_VERSION);
@@ -3932,33 +3926,16 @@ class ApiAdapter {
 window.apiAdapter = new ApiAdapter();
 
 // ════════════════════════════════════════════════════════════
-// ── DataAdapter 适配器 + 策略模式（企业微信智能表格对接）────
+// ── DataAdapter 适配器 + 策略模式────
 // ════════════════════════════════════════════════════════════
 
 // ── 环境检测 ──────────────────────────────────────────────
 function detectEnvironment() {
-  // 1. 检查是否有 MCP 桥接函数（Agent 环境）
-  if (typeof window.__wecom_mcp_call === 'function') return 'wecom-mcp';
-  // 2. 检查是否配置了后端代理地址（浏览器环境）
-  const config = getWecomConfig();
-  if (config.proxyUrl) return 'wecom-http';
-  // 3. 默认本地模式
   return 'local';
 }
 
-// ── 企业微信配置管理 ──────────────────────────────────────
-function getWecomConfig() {
-  try {
-    const raw = localStorage.getItem('zf_wecom_config');
-    return raw ? JSON.parse(raw) : {};
-  } catch (e) {
-    return {};
-  }
-}
+// ── (已移除) 配置管理 ──────────────────────────────────────
 
-function setWecomConfig(config) {
-  localStorage.setItem('zf_wecom_config', JSON.stringify(config));
-}
 
 // ── IStrategy 策略接口（通用 CRUD 基类）────────────────────
 class IStrategy {
@@ -4001,567 +3978,8 @@ class LocalStorageStrategy extends IStrategy {
   // CRUD 方法继承自 IStrategy 基类
 }
 
-// ── 企业微信智能表格 Schema 定义 ──────────────────────────
-const WECOM_SHEET_SCHEMAS = {
-  users: {
-    title: 'users',
-    fields: [
-      { field_title: 'rowId', field_type: 1 },        // 文本
-      { field_title: 'username', field_type: 1 },
-      { field_title: 'password', field_type: 1 },
-      { field_title: 'role', field_type: 3, field_type_config: { options: [
-        { id: 'opt_admin', text: 'admin' },
-        { id: 'opt_director', text: 'director' },
-        { id: 'opt_supervisor', text: 'supervisor' },
-        { id: 'opt_mentor', text: 'mentor' },
-        { id: 'opt_trainee', text: 'trainee' },
-      ]}},
-      { field_title: 'name', field_type: 1 },
-      { field_title: 'orgCenter', field_type: 1 },
-      { field_title: 'orgDept1', field_type: 1 },
-      { field_title: 'orgDept2', field_type: 1 },
-      { field_title: 'orgPosition', field_type: 1 },
-      { field_title: 'orgLevel', field_type: 1 },
-      { field_title: 'phone', field_type: 1 },
-      { field_title: 'status', field_type: 3, field_type_config: { options: [
-        { id: 'opt_active', text: 'active' },
-        { id: 'opt_disabled', text: 'disabled' },
-      ]}},
-      { field_title: 'createdAt', field_type: 5 },     // 日期
-      { field_title: 'updatedAt', field_type: 5 },
-    ]
-  },
-  trainees: {
-    title: 'trainees',
-    fields: [
-      { field_title: 'rowId', field_type: 1 },
-      { field_title: 'name', field_type: 1 },
-      { field_title: 'master', field_type: 1 },
-      { field_title: 'joindate', field_type: 5 },
-      { field_title: 'orgCenter', field_type: 1 },
-      { field_title: 'orgDept1', field_type: 1 },
-      { field_title: 'orgDept2', field_type: 1 },
-      { field_title: 'level', field_type: 1 },
-      { field_title: 'phone', field_type: 1 },
-      { field_title: 'status', field_type: 3, field_type_config: { options: [
-        { id: 'opt_active', text: 'active' },
-        { id: 'opt_graduated', text: 'graduated' },
-        { id: 'opt_terminated', text: 'terminated' },
-      ]}},
-      { field_title: 'f01Signed', field_type: 3, field_type_config: { options: [
-        { id: 'opt_yes', text: 'yes' },
-        { id: 'opt_no', text: 'no' },
-      ]}},
-      { field_title: 'f01SignDate', field_type: 5 },
-      { field_title: 'createdAt', field_type: 5 },
-      { field_title: 'updatedAt', field_type: 5 },
-    ]
-  },
-  records: {
-    title: 'records',
-    fields: [
-      { field_title: 'rowId', field_type: 1 },
-      { field_title: 'formCode', field_type: 3, field_type_config: { options: [
-        { id: 'opt_F01', text: 'F01' },{ id: 'opt_F02', text: 'F02' },
-        { id: 'opt_F03', text: 'F03' },{ id: 'opt_F04', text: 'F04' },
-        { id: 'opt_F05', text: 'F05' },{ id: 'opt_F06', text: 'F06' },
-        { id: 'opt_F07', text: 'F07' },{ id: 'opt_F08', text: 'F08' },
-        { id: 'opt_F09', text: 'F09' },{ id: 'opt_F10', text: 'F10' },
-        { id: 'opt_F11', text: 'F11' },{ id: 'opt_F12', text: 'F12' },
-        { id: 'opt_F13', text: 'F13' },{ id: 'opt_F14', text: 'F14' },
-      ]}},
-      { field_title: 'trainee', field_type: 1 },
-      { field_title: 'master', field_type: 1 },
-      { field_title: 'joindate', field_type: 5 },
-      { field_title: 'date', field_type: 5 },
-      { field_title: 'status', field_type: 3, field_type_config: { options: [
-        { id: 'opt_draft', text: 'draft' },
-        { id: 'opt_submitted', text: 'submitted' },
-        { id: 'opt_approved', text: 'approved' },
-        { id: 'opt_rejected', text: 'rejected' },
-        { id: 'opt_completed', text: 'completed' },
-      ]}},
-      { field_title: 'orgCenter', field_type: 1 },
-      { field_title: 'orgDept1', field_type: 1 },
-      { field_title: 'orgDept2', field_type: 1 },
-      { field_title: 'dataJson', field_type: 1 },
-      { field_title: 'dataJson2', field_type: 1 },
-      { field_title: 'reviewLogsJson', field_type: 1 },
-      { field_title: 'f02Step', field_type: 3, field_type_config: { options: [
-        { id: 'opt_new_score', text: 'new_score' },
-        { id: 'opt_mentor_score', text: 'mentor_score' },
-        { id: 'opt_supervisor_score', text: 'supervisor_score' },
-        { id: 'opt_trainee_score', text: 'trainee_score' },
-        { id: 'opt_completed', text: 'completed' },
-      ]}},
-      { field_title: 'mentorScore', field_type: 2 },    // 数字
-      { field_title: 'supervisorScore', field_type: 2 },
-      { field_title: 'traineeScore', field_type: 2 },
-      { field_title: 'totalScore', field_type: 2 },
-      { field_title: 'createdAt', field_type: 5 },
-      { field_title: 'updatedAt', field_type: 5 },
-    ]
-  },
-  sessions: {
-    title: 'sessions',
-    fields: [
-      { field_title: 'rowId', field_type: 1 },
-      { field_title: 'userId', field_type: 1 },
-      { field_title: 'loginAt', field_type: 5 },
-      { field_title: 'loginIp', field_type: 1 },
-      { field_title: 'deviceInfo', field_type: 1 },
-      { field_title: 'lastActiveAt', field_type: 5 },
-      { field_title: 'status', field_type: 3, field_type_config: { options: [
-        { id: 'opt_active', text: 'active' },
-        { id: 'opt_expired', text: 'expired' },
-      ]}},
-      { field_title: 'updatedAt', field_type: 5 },
-    ]
-  }
-};
-
-// ── 数据转换工具：DB对象 ↔ 智能表格记录 ─────────────────
-const DATAJSON_MAX_LEN = 5000;
-
-function userToSheetRow(user) {
-  return {
-    rowId: { text: user.id || '' },
-    username: { text: user.username || '' },
-    password: { text: user.password || '' },
-    role: { id: 'opt_' + (user.role || 'trainee'), text: user.role || 'trainee' },
-    name: { text: user.name || '' },
-    orgCenter: { text: user.center || '' },
-    orgDept1: { text: user.dept1 || '' },
-    orgDept2: { text: user.dept2 || '' },
-    orgPosition: { text: user.position || '' },
-    orgLevel: { text: user.level || '' },
-    phone: { text: user.phone || '' },
-    status: { id: user.status === 'active' ? 'opt_active' : 'opt_disabled', text: user.status || 'active' },
-    createdAt: { timestamp: user.createdAt ? Date.parse(user.createdAt) : 0 },
-    updatedAt: { timestamp: Date.now() },
-  };
-}
-
-function sheetRowToUser(row) {
-  return {
-    id: row.rowId?.text || '',
-    username: row.username?.text || '',
-    password: row.password?.text || '',
-    role: row.role?.text || 'trainee',
-    name: row.name?.text || '',
-    center: row.orgCenter?.text || '',
-    dept1: row.orgDept1?.text || '',
-    dept2: row.orgDept2?.text || '',
-    position: row.orgPosition?.text || '',
-    level: row.orgLevel?.text || '',
-    phone: row.phone?.text || '',
-    status: row.status?.text || 'active',
-    team: '',
-    masterId: '',
-    managerId: '',
-    lastLogin: '',
-    createdAt: row.createdAt?.timestamp ? new Date(row.createdAt.timestamp).toISOString() : '',
-    updatedAt: row.updatedAt?.timestamp ? new Date(row.updatedAt.timestamp).toISOString() : '',
-  };
-}
-
-function traineeToSheetRow(trainee) {
-  return {
-    rowId: { text: trainee.id || '' },
-    name: { text: trainee.name || '' },
-    master: { text: trainee.mentor || '' },
-    joindate: { timestamp: trainee.joinDate ? Date.parse(trainee.joinDate) : 0 },
-    orgCenter: { text: trainee.center || '' },
-    orgDept1: { text: trainee.dept1 || '' },
-    orgDept2: { text: trainee.dept2 || '' },
-    level: { text: trainee.level || '' },
-    phone: { text: trainee.phone || '' },
-    status: { id: 'opt_' + (trainee.status || 'active'), text: trainee.status === '在训' ? 'active' : (trainee.status === '已出师' ? 'graduated' : (trainee.status || 'active')) },
-    f01Signed: { id: trainee.f01Signed ? 'opt_yes' : 'opt_no', text: trainee.f01Signed ? 'yes' : 'no' },
-    f01SignDate: { timestamp: trainee.f01SignDate ? Date.parse(trainee.f01SignDate) : 0 },
-    createdAt: { timestamp: trainee.createdAt ? Date.parse(trainee.createdAt) : 0 },
-    updatedAt: { timestamp: Date.now() },
-  };
-}
-
-function sheetRowToTrainee(row) {
-  const statusMap = { active: '在训', graduated: '已出师', terminated: '中断' };
-  return {
-    id: row.rowId?.text || '',
-    name: row.name?.text || '',
-    mentor: row.master?.text || '',
-    joinDate: row.joindate?.timestamp ? new Date(row.joindate.timestamp).toISOString().split('T')[0] : '',
-    center: row.orgCenter?.text || '',
-    dept1: row.orgDept1?.text || '',
-    dept2: row.orgDept2?.text || '',
-    level: row.level?.text || '',
-    phone: row.phone?.text || '',
-    status: statusMap[row.status?.text] || row.status?.text || '在训',
-    f01Signed: row.f01Signed?.text === 'yes',
-    f01SignDate: row.f01SignDate?.timestamp ? new Date(row.f01SignDate.timestamp).toISOString().split('T')[0] : '',
-    team: '',
-    supervisor: '',
-    score: 0,
-    week: 1,
-    position: '',
-    createdAt: row.createdAt?.timestamp ? new Date(row.createdAt.timestamp).toISOString() : '',
-    updatedAt: row.updatedAt?.timestamp ? new Date(row.updatedAt.timestamp).toISOString() : '',
-  };
-}
-
-function recordToSheetRow(record) {
-  const fullJson = JSON.stringify(record.data || {});
-  const dataJson = fullJson.slice(0, DATAJSON_MAX_LEN);
-  const dataJson2 = fullJson.length > DATAJSON_MAX_LEN ? fullJson.slice(DATAJSON_MAX_LEN) : '';
-  const reviewLogsJson = JSON.stringify(record.reviewLogs || []);
-  // 将中文状态映射为英文
-  const statusMap = { '未提交': 'draft', '待审核': 'submitted', '已提交': 'submitted', '待师傅评分': 'submitted', '待主管评分': 'submitted', '待徒弟评分': 'submitted', '已审核': 'approved', '已驳回': 'rejected', '已完成': 'completed' };
-  const statusVal = statusMap[record.status] || 'draft';
-  const f02StepMap = { 'master': 'new_score', 'trainee': 'mentor_score', 'manager': 'trainee_score', 'trainer': 'supervisor_score', 'completed': 'completed' };
-  return {
-    rowId: { text: record.id || '' },
-    formCode: { id: 'opt_' + (record.code || 'F01'), text: record.code || 'F01' },
-    trainee: { text: record.traineeName || '' },
-    master: { text: record.data?.master || record.data?.mentor || '' },
-    joindate: { timestamp: record.data?.joindate ? Date.parse(record.data.joindate) : 0 },
-    date: { timestamp: record.submitTime ? Date.parse(record.submitTime) : 0 },
-    status: { id: 'opt_' + statusVal, text: statusVal },
-    orgCenter: { text: record.submitterCenter || '' },
-    orgDept1: { text: record.submitterDept1 || '' },
-    orgDept2: { text: record.submitterDept2 || '' },
-    dataJson: { text: dataJson },
-    dataJson2: { text: dataJson2 },
-    reviewLogsJson: { text: reviewLogsJson },
-    f02Step: { id: 'opt_' + (f02StepMap[record.f02Step] || 'mentor_score'), text: f02StepMap[record.f02Step] || 'mentor_score' },
-    mentorScore: record.data?.f02MentorScores || record.f02MentorScores ? ((record.data?.f02MentorScores || record.f02MentorScores).reduce((a, b) => a + (parseInt(b) || 0), 0) || 0) : 0,
-    supervisorScore: record.f02ManagerScores ? (record.f02ManagerScores.reduce((a, b) => a + (parseInt(b) || 0), 0) || 0) : 0,
-    traineeScore: record.f02TraineeScores ? (record.f02TraineeScores.reduce((a, b) => a + (parseInt(b) || 0), 0) || 0) : 0,
-    totalScore: record.data?.total || 0,
-    createdAt: { timestamp: record.createdAt ? Date.parse(record.createdAt) : 0 },
-    updatedAt: { timestamp: Date.now() },
-  };
-}
-
-function sheetRowToRecord(row) {
-  const statusCnMap = { draft: '未提交', submitted: '待审核', approved: '已审核', rejected: '已驳回', completed: '已完成' };
-  const fullJson = (row.dataJson?.text || '') + (row.dataJson2?.text || '');
-  let data = {};
-  try { data = JSON.parse(fullJson || '{}'); } catch (e) { data = {}; }
-  let reviewLogs = [];
-  try { reviewLogs = JSON.parse(row.reviewLogsJson?.text || '[]'); } catch (e) { reviewLogs = []; }
-  const f02StepMap = { new_score: 'master', mentor_score: 'trainee', supervisor_score: 'manager', trainee_score: 'trainer', completed: 'completed' };
-  return {
-    id: row.rowId?.text || '',
-    code: row.formCode?.text || 'F01',
-    name: FORM_NAMES[row.formCode?.text] || row.formCode?.text || '',
-    traineeName: row.trainee?.text || '',
-    traineeId: '',
-    submitTime: row.date?.timestamp ? new Date(row.date.timestamp).toISOString().split('T')[0] : '',
-    status: statusCnMap[row.status?.text] || row.status?.text || '未提交',
-    data: data,
-    reviewLogs: reviewLogs,
-    f02Step: f02StepMap[row.f02Step?.text] || '',
-    sessionId: '',
-    submitterCenter: row.orgCenter?.text || '',
-    submitterDept1: row.orgDept1?.text || '',
-    submitterDept2: row.orgDept2?.text || '',
-    createdAt: row.createdAt?.timestamp ? new Date(row.createdAt.timestamp).toISOString() : '',
-    updatedAt: row.updatedAt?.timestamp ? new Date(row.updatedAt.timestamp).toISOString() : '',
-  };
-}
-
-function sessionToSheetRow(session) {
-  return {
-    rowId: { text: session.id || '' },
-    userId: { text: session.traineeId || '' },
-    loginAt: { timestamp: session.startDate ? Date.parse(session.startDate) : 0 },
-    loginIp: { text: '' },
-    deviceInfo: { text: '' },
-    lastActiveAt: { timestamp: 0 },
-    status: { id: session.status === 'active' ? 'opt_active' : 'opt_expired', text: session.status || 'active' },
-    updatedAt: { timestamp: Date.now() },
-  };
-}
-
-function sheetRowToSession(row) {
-  return {
-    id: row.rowId?.text || '',
-    traineeId: row.userId?.text || '',
-    traineeName: '',
-    masterName: '',
-    startDate: row.loginAt?.timestamp ? new Date(row.loginAt.timestamp).toISOString().split('T')[0] : '',
-    status: row.status?.text || 'active',
-    cycleCounts: {},
-  };
-}
-
-// ── WeComMCPStrategy（Agent 环境）──────────────────────────
-class WeComMCPStrategy extends IStrategy {
-  constructor() {
-    super();
-    this.docId = '';
-    this.sheetIds = {};     // { users: 'sheetId', trainees: 'sheetId', ... }
-    this.fieldMaps = {};    // { users: { rowId: 'fieldId', ... }, ... }
-    this._cacheDB = null;
-  }
-
-  async init(config) {
-    this.docId = config.docId || '';
-    if (!this.docId) throw new Error('未配置企业微信文档 docId');
-    await this._loadSheetMeta();
-    return true;
-  }
-
-  async _mcpCall(toolName, params) {
-    if (typeof window.__wecom_mcp_call !== 'function') {
-      throw new Error('MCP 桥接函数不可用');
-    }
-    return await window.__wecom_mcp_call(toolName, params);
-  }
-
-  async _loadSheetMeta() {
-    try {
-      const info = await this._mcpCall('mcp__企业微信文档__smartsheet_get_sheet', { docid: this.docId });
-      const sheets = info?.data?.sheets || info?.sheets || [];
-      this.sheetIds = {};
-      this.fieldMaps = {};
-      for (const sheet of sheets) {
-        const title = sheet.title || sheet.name || '';
-        const sheetId = sheet.sheet_id || sheet.id || '';
-        const key = Object.keys(WECOM_SHEET_SCHEMAS).find(k => WECOM_SHEET_SCHEMAS[k].title === title);
-        if (key) {
-          this.sheetIds[key] = sheetId;
-          // 加载字段映射
-          const fieldsResp = await this._mcpCall('mcp__企业微信文档__smartsheet_get_fields', {
-            docid: this.docId, sheet_id: sheetId,
-          });
-          const fields = fieldsResp?.data?.fields || fieldsResp?.fields || [];
-          this.fieldMaps[key] = {};
-          fields.forEach(f => {
-            this.fieldMaps[key][f.field_title] = f.field_id;
-          });
-        }
-      }
-    } catch (e) {
-      console.error('[WeComMCP] 加载表格元数据失败:', e);
-      throw e;
-    }
-  }
-
-  async _ensureSheets() {
-    if (Object.keys(this.sheetIds).length >= 4) return;
-    // 获取已有子表
-    const info = await this._mcpCall('mcp__企业微信文档__smartsheet_get_sheet', { docid: this.docId });
-    const sheets = info?.data?.sheets || info?.sheets || [];
-    const existingTitles = sheets.map(s => s.title || s.name || '');
-    // 创建缺失的子表
-    for (const [key, schema] of Object.entries(WECOM_SHEET_SCHEMAS)) {
-      if (existingTitles.includes(schema.title)) continue;
-      const createResp = await this._mcpCall('mcp__企业微信文档__smartsheet_add_sheet', {
-        docid: this.docId, title: schema.title,
-      });
-      const newSheetId = createResp?.data?.sheet_id || createResp?.sheet_id || '';
-      if (newSheetId) {
-        this.sheetIds[key] = newSheetId;
-      }
-    }
-    // 为每个子表创建字段
-    for (const [key, schema] of Object.entries(WECOM_SHEET_SCHEMAS)) {
-      if (!this.sheetIds[key]) continue;
-      if (this.fieldMaps[key] && Object.keys(this.fieldMaps[key]).length > 0) continue;
-      const fieldsResp = await this._mcpCall('mcp__企业微信文档__smartsheet_get_fields', {
-        docid: this.docId, sheet_id: this.sheetIds[key],
-      });
-      const existingFields = fieldsResp?.data?.fields || fieldsResp?.fields || [];
-      this.fieldMaps[key] = {};
-      existingFields.forEach(f => {
-        this.fieldMaps[key][f.field_title] = f.field_id;
-      });
-      // 获取默认字段
-      const defaultField = existingFields[0];
-      // 更新默认字段名为第一个字段
-      if (defaultField && schema.fields.length > 0) {
-        await this._mcpCall('mcp__企业微信文档__smartsheet_update_fields', {
-          docid: this.docId, sheet_id: this.sheetIds[key],
-          fields: [{ field_id: defaultField.field_id, field_title: schema.fields[0].field_title, field_type: schema.fields[0].field_type }],
-        });
-        this.fieldMaps[key][schema.fields[0].field_title] = defaultField.field_id;
-      }
-      // 添加剩余字段
-      const remaining = schema.fields.slice(1).filter(f => !this.fieldMaps[key][f.field_title]);
-      if (remaining.length > 0) {
-        const addResp = await this._mcpCall('mcp__企业微信文档__smartsheet_add_fields', {
-          docid: this.docId, sheet_id: this.sheetIds[key],
-          fields: remaining,
-        });
-        const addedFields = addResp?.data?.fields || addResp?.fields || [];
-        addedFields.forEach(f => {
-          this.fieldMaps[key][f.field_title] = f.field_id;
-        });
-      }
-    }
-  }
-
-  async loadDB() {
-    if (!this.docId) return loadData();
-    try {
-      await this._ensureSheets();
-      const db = { users: [], trainees: [], records: [], sessions: [] };
-      for (const key of ['users', 'trainees', 'records', 'sessions']) {
-        if (!this.sheetIds[key]) continue;
-        const resp = await this._mcpCall('mcp__企业微信文档__smartsheet_get_records', {
-          docid: this.docId, sheet_id: this.sheetIds[key],
-        });
-        const records = resp?.data?.records || resp?.records || [];
-        const convertFn = { users: sheetRowToUser, trainees: sheetRowToTrainee, records: sheetRowToRecord, sessions: sheetRowToSession }[key];
-        db[key] = records.map(r => convertFn(r.fields || r));
-      }
-      // 为records匹配traineeId（使用本地索引优化）
-      const traineeNameMap = new Map(db.trainees.map(t => [t.name, t]));
-      db.records.forEach(rec => {
-        const t = traineeNameMap.get(rec.traineeName);
-        if (t) rec.traineeId = t.id;
-      });
-      this._cacheDB = db;
-      return db;
-    } catch (e) {
-      console.error('[WeComMCP] loadDB 失败，回退本地:', e);
-      return loadData();
-    }
-  }
-
-  async saveDB(db) {
-    // MCP模式：全量写入，逐表覆盖
-    try {
-      await this._ensureSheets();
-      for (const key of ['users', 'trainees', 'records', 'sessions']) {
-        if (!this.sheetIds[key]) continue;
-        // 先读取所有记录ID以便删除
-        const resp = await this._mcpCall('mcp__企业微信文档__smartsheet_get_records', {
-          docid: this.docId, sheet_id: this.sheetIds[key],
-        });
-        const existingRecords = resp?.data?.records || resp?.records || [];
-        // 删除已有记录
-        if (existingRecords.length > 0) {
-          const recordIds = existingRecords.map(r => r.record_id || r.id).filter(Boolean);
-          if (recordIds.length > 0) {
-            await this._mcpCall('mcp__企业微信文档__smartsheet_delete_records', {
-              docid: this.docId, sheet_id: this.sheetIds[key],
-              record_ids: recordIds,
-            });
-          }
-        }
-        // 写入新记录
-        const convertFn = { users: userToSheetRow, trainees: traineeToSheetRow, records: recordToSheetRow, sessions: sessionToSheetRow }[key];
-        const rows = db[key] || [];
-        if (rows.length > 0) {
-          const chunkSize = 100;
-          for (let i = 0; i < rows.length; i += chunkSize) {
-            const chunk = rows.slice(i, i + chunkSize);
-            const records = chunk.map(item => ({ fields: convertFn(item) }));
-            await this._mcpCall('mcp__企业微信文档__smartsheet_add_records', {
-              docid: this.docId, sheet_id: this.sheetIds[key],
-              records: records,
-            });
-          }
-        }
-      }
-      // 同时更新本地缓存
-      saveData(db);
-      this._cacheDB = db;
-      return true;
-    } catch (e) {
-      console.error('[WeComMCP] saveDB 失败，仅保存本地:', e);
-      saveData(db);
-      return false;
-    }
-  }
-  // CRUD 方法继承自 IStrategy 基类
-}
-
-// ── WeComHTTPStrategy（浏览器环境）────────────────────────
-class WeComHTTPStrategy extends IStrategy {
-  constructor() {
-    super();
-    this.proxyUrl = '';
-    this.docId = '';
-    this._cacheDB = null;
-  }
-
-  async init(config) {
-    this.proxyUrl = config.proxyUrl || '';
-    this.docId = config.docId || '';
-    if (!this.proxyUrl) throw new Error('未配置后端代理地址');
-    if (!this.docId) throw new Error('未配置企业微信文档 docId');
-    // 测试连接
-    try {
-      const resp = await fetch(this.proxyUrl + '/api/health');
-      if (!resp.ok) throw new Error('代理服务器不可用');
-    } catch (e) {
-      throw new Error('无法连接后端代理: ' + e.message);
-    }
-    return true;
-  }
-
-  async _apiCall(method, path, body) {
-    const url = this.proxyUrl + '/api/sheet/' + path;
-    const opts = {
-      method: method,
-      headers: { 'Content-Type': 'application/json' },
-    };
-    if (body) opts.body = JSON.stringify(body);
-    opts.headers['X-Wecom-DocId'] = this.docId;
-    const resp = await fetch(url, opts);
-    if (!resp.ok) {
-      const errText = await resp.text();
-      throw new Error('API调用失败 (' + resp.status + '): ' + errText);
-    }
-    return await resp.json();
-  }
-
-  async loadDB() {
-    try {
-      const data = await this._apiCall('GET', 'all');
-      const db = {
-        users: (data.users || []).map(sheetRowToUser),
-        trainees: (data.trainees || []).map(sheetRowToTrainee),
-        records: (data.records || []).map(sheetRowToRecord),
-        sessions: (data.sessions || []).map(sheetRowToSession),
-      };
-      // 为records匹配traineeId
-      db.records.forEach(rec => {
-        const t = db.trainees.find(tr => tr.name === rec.traineeName);
-        if (t) rec.traineeId = t.id;
-      });
-      this._cacheDB = db;
-      return db;
-    } catch (e) {
-      console.error('[WeComHTTP] loadDB 失败，回退本地:', e);
-      return loadData();
-    }
-  }
-
-  async saveDB(db) {
-    try {
-      await this._apiCall('PUT', 'all', {
-        users: db.users.map(userToSheetRow),
-        trainees: db.trainees.map(traineeToSheetRow),
-        records: db.records.map(recordToSheetRow),
-        sessions: (db.sessions || []).map(sessionToSheetRow),
-      });
-      saveData(db);
-      this._cacheDB = db;
-      return true;
-    } catch (e) {
-      console.error('[WeComHTTP] saveDB 失败，仅保存本地:', e);
-      saveData(db);
-      return false;
-    }
-  }
-
-  // CRUD 方法继承自 IStrategy 基类
-}
-
+// ── (已移除) Schema 定义 ──────────────────────────
+// ── (已移除) HTTP策略────────────────────────
 // ── 离线写操作队列 ─────────────────────────────────────────
 class OfflineQueue {
   constructor() {
@@ -4583,7 +4001,6 @@ class OfflineQueue {
     try {
       localStorage.setItem('zf_offline_queue', JSON.stringify(this.queue));
     } catch (e) {
-      console.error('[OfflineQueue] 保存队列失败:', e);
     }
   }
 
@@ -4628,13 +4045,12 @@ class OfflineQueue {
           case 'addTrainee': await dataAdapter.addTrainee(op.data); break;
           case 'updateTrainee': await dataAdapter.updateTrainee(op.id, op.data); break;
           case 'deleteTrainee': await dataAdapter.deleteTrainee(op.id); break;
-          default: console.warn('[OfflineQueue] 未知操作类型:', op.type);
+          default: break;
         }
         this.dequeue(item.id);
       } catch (e) {
         item.retries = (item.retries || 0) + 1;
         if (item.retries >= this.maxRetries) {
-          console.error('[OfflineQueue] 操作重试次数超限，丢弃:', item);
           this.dequeue(item.id);
         } else {
           this._saveQueue();
@@ -4661,39 +4077,12 @@ class DataAdapter {
   }
 
   async _doInit() {
-    const env = detectEnvironment();
-    const config = getWecomConfig();
-    try {
-      if (env === 'wecom-mcp') {
-        this.strategy = new WeComMCPStrategy();
-        await this.strategy.init(config);
-        this._mode = 'wecom-mcp';
-        this._isOnline = true;
-        console.log('[DataAdapter] 初始化完成: MCP模式');
-      } else if (env === 'wecom-http') {
-        this.strategy = new WeComHTTPStrategy();
-        await this.strategy.init(config);
-        this._mode = 'wecom-http';
-        this._isOnline = true;
-        console.log('[DataAdapter] 初始化完成: HTTP代理模式');
-      } else {
-        this.strategy = new LocalStorageStrategy();
-        await this.strategy.init(config);
-        this._mode = 'local';
-        this._isOnline = true;
-        console.log('[DataAdapter] 初始化完成: 本地模式');
-      }
-    } catch (e) {
-      console.warn('[DataAdapter] 策略初始化失败，回退本地模式:', e);
-      this.strategy = new LocalStorageStrategy();
-      await this.strategy.init({});
-      this._mode = 'local';
-      this._isOnline = false;
-    }
-    // 启动网络监听
+    this.strategy = new LocalStorageStrategy();
+    await this.strategy.init({});
+    this._mode = 'local';
+    this._isOnline = true;
     this._setupNetworkListeners();
-    // 重放离线队列
-    if (this._isOnline && this._offlineQueue.length > 0) {
+    if (this._offlineQueue.length > 0) {
       await this._offlineQueue.replay(this);
     }
     this._updateStatusIndicator();
@@ -4702,7 +4091,6 @@ class DataAdapter {
   _setupNetworkListeners() {
     window.addEventListener('online', async () => {
       this._isOnline = true;
-      console.log('[DataAdapter] 网络已恢复');
       // 重放离线队列
       if (this._offlineQueue.length > 0) {
         toast('网络已恢复，正在同步离线操作...', 'info');
@@ -4713,15 +4101,14 @@ class DataAdapter {
     });
     window.addEventListener('offline', () => {
       this._isOnline = false;
-      console.log('[DataAdapter] 网络已断开');
       this._updateStatusIndicator();
     });
   }
 
   _updateStatusIndicator() {
-    const el = document.getElementById('wecom-status-indicator');
+    const el = document.getElementById('sys-status-indicator');
     if (!el) return;
-    const modeLabels = { local: '本地存储', 'wecom-mcp': '企业微信(MCP)', 'wecom-http': '企业微信(HTTP)' };
+    const modeLabels = { local: '本地存储' };
     const statusDot = this._isOnline ? '<span class="status-dot green"></span>' : '<span class="status-dot red"></span>';
     const queueInfo = this._offlineQueue.length > 0 ? ` (${this._offlineQueue.length}待同步)` : '';
     el.innerHTML = `${statusDot} ${modeLabels[this._mode] || '本地'}${queueInfo}`;
@@ -4825,13 +4212,7 @@ class DataAdapter {
   async switchMode(newMode, config) {
     try {
       let newStrategy;
-      if (newMode === 'wecom-mcp') {
-        newStrategy = new WeComMCPStrategy();
-        await newStrategy.init(config);
-      } else if (newMode === 'wecom-http') {
-        newStrategy = new WeComHTTPStrategy();
-        await newStrategy.init(config);
-      } else {
+      if (true) {
         newStrategy = new LocalStorageStrategy();
         await newStrategy.init({});
       }
@@ -4839,9 +4220,9 @@ class DataAdapter {
       this._mode = newMode;
       this._isOnline = true;
       // 更新配置
-      setWecomConfig({ ...getWecomConfig(), ...config, mode: newMode });
+      /* removed */;
       this._updateStatusIndicator();
-      toast('已切换到' + { local: '本地', 'wecom-mcp': '企业微信(MCP)', 'wecom-http': '企业微信(HTTP)' }[newMode] + '模式');
+      toast('已切换到本地模式');
       return true;
     } catch (e) {
       toast('模式切换失败: ' + e.message, 'error');
@@ -4849,188 +4230,18 @@ class DataAdapter {
     }
   }
 
-  // 通过MCP创建新文档
-  async createWecomDoc() {
-    if (typeof window.__wecom_mcp_call !== 'function') {
-      throw new Error('MCP 桥接函数不可用，无法创建文档');
-    }
-    const resp = await window.__wecom_mcp_call('mcp__企业微信文档__create_doc', {
-      doc_type: 10,  // 智能表格
-      doc_name: '带教管理系统数据',
-    });
-    const docId = resp?.data?.docid || resp?.docid || '';
-    if (!docId) throw new Error('创建文档失败：未返回 docId');
-    // 保存docId到配置
-    const config = getWecomConfig();
-    config.docId = docId;
-    setWecomConfig(config);
-    return docId;
-  }
 }
 
 // ── 全局 DataAdapter 实例 ──────────────────────────────────
 window.dataAdapter = new DataAdapter();
 
 // ── 初始化引导 UI 相关函数 ─────────────────────────────────
-function openWecomSetupModal() {
-  // 移除已存在的弹窗，避免重复
-  const existing = document.getElementById('modal-wecom-setup');
-  if(existing) existing.remove();
-  const config = getWecomConfig();
-  const currentMode = window.dataAdapter.mode || 'local';
-  let html = `<div class="modal-overlay" id="modal-wecom-setup" onclick="if(event.target===this)closeModal('modal-wecom-setup')">
-    <div class="modal-box max-w-md w-full p-6" onclick="event.stopPropagation()">
-      <div class="flex items-center justify-between mb-4">
-        <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;"><span class="ico ico-sm" style="color:#6b7280;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg></span> 企业微信智能表格对接</h3>
-        <button onclick="closeModal('modal-wecom-setup')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
-      </div>
-
-      <div class="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
-        选择数据存储模式。企业微信模式支持多端同步，本地模式仅使用浏览器存储。
-      </div>
-
-      <div class="space-y-3 mb-4">
-        <div class="p-3 border rounded-lg cursor-pointer hover:bg-gray-50 transition ${currentMode === 'local' ? 'border-amber-400 bg-amber-50' : 'border-gray-200'}" onclick="selectWecomMode('local')">
-          <div class="flex items-center gap-2">
-            <input type="radio" name="wecom-mode" value="local" ${currentMode === 'local' ? 'checked' : ''} onchange="selectWecomMode('local')" />
-            <span class="font-medium"><span class="ico ico-sm" style="color:#6b7280;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg></span> 纯本地模式</span>
-          </div>
-          <p class="text-xs text-gray-500 mt-1 ml-6">数据仅存储在浏览器 localStorage，无需配置</p>
-        </div>
-        <div class="p-3 border rounded-lg cursor-pointer hover:bg-gray-50 transition ${currentMode === 'wecom-mcp' ? 'border-amber-400 bg-amber-50' : 'border-gray-200'}" onclick="selectWecomMode('wecom-mcp')">
-          <div class="flex items-center gap-2">
-            <input type="radio" name="wecom-mode" value="wecom-mcp" ${currentMode === 'wecom-mcp' ? 'checked' : ''} onchange="selectWecomMode('wecom-mcp')" />
-            <span class="font-medium"><span class="ico ico-sm" style="color:#6b7280;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="9" cy="16" r="1"/><circle cx="15" cy="16" r="1"/><path d="M12 11V7"/><circle cx="12" cy="5" r="2"/></svg></span> 企业微信（Agent环境）</span>
-          </div>
-          <p class="text-xs text-gray-500 mt-1 ml-6">通过 CodeBuddy Agent 的 MCP 工具直接操作企业微信智能表格</p>
-        </div>
-        <div class="p-3 border rounded-lg cursor-pointer hover:bg-gray-50 transition ${currentMode === 'wecom-http' ? 'border-amber-400 bg-amber-50' : 'border-gray-200'}" onclick="selectWecomMode('wecom-http')">
-          <div class="flex items-center gap-2">
-            <input type="radio" name="wecom-mode" value="wecom-http" ${currentMode === 'wecom-http' ? 'checked' : ''} onchange="selectWecomMode('wecom-http')" />
-            <span class="font-medium"><span class="ico ico-sm" style="color:#6b7280;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg></span> 企业微信（HTTP代理）</span>
-          </div>
-          <p class="text-xs text-gray-500 mt-1 ml-6">通过后端代理服务器访问企业微信API，适用于普通浏览器环境</p>
-        </div>
-      </div>
-
-      <div id="wecom-mcp-config" class="hidden space-y-3 mb-4 p-3 bg-gray-50 rounded-lg">
-        <div>
-          <label class="form-label">文档 docId</label>
-          <div class="flex gap-2">
-            <input id="wecom-docid-input" class="form-input flex-1" placeholder="输入已有的文档ID" value="${config.docId || ''}" />
-            <button class="btn btn-secondary btn-sm" onclick="createNewWecomDoc()">新建文档</button>
-          </div>
-          <p class="text-xs text-gray-400 mt-1">在企业微信文档中创建的智能表格的 docid</p>
-        </div>
-      </div>
-
-      <div id="wecom-http-config" class="hidden space-y-3 mb-4 p-3 bg-gray-50 rounded-lg">
-        <div>
-          <label class="form-label">后端代理地址</label>
-          <input id="wecom-proxy-input" class="form-input" placeholder="如：http://localhost:3000" value="${config.proxyUrl || ''}" />
-        </div>
-        <div>
-          <label class="form-label">文档 docId</label>
-          <input id="wecom-http-docid-input" class="form-input" placeholder="输入企业微信智能表格 docid" value="${config.docId || ''}" />
-        </div>
-      </div>
-
-      <div class="flex justify-end gap-3">
-        <button class="btn btn-secondary" onclick="closeModal('modal-wecom-setup')">取消</button>
-        <button class="btn btn-primary" onclick="saveWecomSetup()">确认切换</button>
-      </div>
-    </div>
-  </div>`;
-  document.body.insertAdjacentHTML('beforeend', html);
-}
-
-function selectWecomMode(mode) {
-  // 更新radio
-  document.querySelectorAll('input[name="wecom-mode"]').forEach(r => r.checked = r.value === mode);
-  // 更新高亮
-  document.querySelectorAll('#modal-wecom-setup .p-3.border').forEach(el => {
-    el.classList.remove('border-amber-400', 'bg-amber-50');
-    el.classList.add('border-gray-200');
-  });
-  const radios = document.querySelectorAll('input[name="wecom-mode"]');
-  radios.forEach(r => {
-    if (r.checked && r.closest('.p-3')) {
-      r.closest('.p-3').classList.remove('border-gray-200');
-      r.closest('.p-3').classList.add('border-amber-400', 'bg-amber-50');
-    }
-  });
-  // 显示/隐藏配置区
-  document.getElementById('wecom-mcp-config')?.classList.toggle('hidden', mode !== 'wecom-mcp');
-  document.getElementById('wecom-http-config')?.classList.toggle('hidden', mode !== 'wecom-http');
-}
-
-async function createNewWecomDoc() {
-  try {
-    toast('正在创建企业微信智能表格...', 'info');
-    const docId = await window.dataAdapter.createWecomDoc();
-    document.getElementById('wecom-docid-input').value = docId;
-    toast('文档创建成功！docId: ' + docId, 'success');
-  } catch (e) {
-    toast('创建文档失败: ' + e.message, 'error');
-  }
-}
-
-async function saveWecomSetup() {
-  const selectedRadio = document.querySelector('input[name="wecom-mode"]:checked');
-  if (!selectedRadio) { toast('请选择模式', 'error'); return; }
-  const mode = selectedRadio.value;
-  const config = getWecomConfig();
-
-  if (mode === 'wecom-mcp') {
-    const docId = document.getElementById('wecom-docid-input')?.value?.trim();
-    if (!docId) { toast('请输入或创建文档 docId', 'error'); return; }
-    config.docId = docId;
-    config.proxyUrl = '';
-  } else if (mode === 'wecom-http') {
-    const proxyUrl = document.getElementById('wecom-proxy-input')?.value?.trim();
-    const docId = document.getElementById('wecom-http-docid-input')?.value?.trim();
-    if (!proxyUrl) { toast('请输入后端代理地址', 'error'); return; }
-    if (!docId) { toast('请输入文档 docId', 'error'); return; }
-    config.proxyUrl = proxyUrl;
-    config.docId = docId;
-  } else {
-    config.proxyUrl = '';
-    // 保留docId供后续切换
-  }
-
-  setWecomConfig(config);
-  const success = await window.dataAdapter.switchMode(mode, config);
-  if (success) {
-    closeModal('modal-wecom-setup');
-    // 重新加载数据
-    DB = await window.dataAdapter.loadDB();
-    if (typeof renderDashboard === 'function') renderDashboard();
-  }
-}
-
 // ── 同步进度提示 ──────────────────────────────────────────
-function showSyncProgress(msg) {
-  let el = document.getElementById('sync-progress-bar');
-  if (!el) {
-    el = document.createElement('div');
-    el.id = 'sync-progress-bar';
-    el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#f59e0b;color:#fff;text-align:center;padding:6px;font-size:13px;transition:opacity 0.3s;';
-    document.body.appendChild(el);
-  }
-  el.textContent = msg || '正在同步...';
-  el.style.opacity = '1';
-}
-function hideSyncProgress() {
-  const el = document.getElementById('sync-progress-bar');
-  if (el) el.style.opacity = '0';
-}
-
 // ── 立即同步 ──────────────────────────────────────────────
 async function syncNow() {
   const da = window.dataAdapter;
   if (da.mode === 'local') { toast('当前为本地模式，无需同步', 'info'); return; }
   try {
-    showSyncProgress('正在从企业微信拉取数据...');
     DB = await da.loadDB();
     hideSyncProgress();
     toast('数据同步完成', 'success');
@@ -5353,7 +4564,6 @@ function renderProgressView() {
     }).join('');
   }
   } catch(err) {
-    console.error('[renderProgressView] 错误:', err);
     const overviewList = document.getElementById('session-overview-list');
     const cycleOverview = document.getElementById('cycle-overview');
     if(overviewList) overviewList.innerHTML = '<div class="text-red-500 text-center py-4">加载进度数据时出错: ' + escHtml(err.message || String(err)) + '</div>';
@@ -5560,7 +4770,7 @@ var currentUser = null;
 async function doLogin() {
   const userInput = document.getElementById('login-user');
   const passInput = document.getElementById('login-pass');
-  if(!userInput || !passInput) { console.error('[Login] 输入框元素不存在'); return; }
+  if(!userInput || !passInput) { return; }
   const u = userInput.value.trim();
   const p = passInput.value.trim();
   const errEl = document.getElementById('login-err');
@@ -5601,7 +4811,7 @@ async function doLogin() {
       initApp();
       renderAuditBanner();
       // API 登录成功后同步数据到本地
-      await syncFromApi().catch(e => console.warn('[Login] 数据同步失败:', e));
+      await syncFromApi().catch(() => {});
       // sync完成后重渲染当前页面（initApp可能在sync前已用旧数据渲染）
       try {
         const cv = localStorage.getItem('zf_current_view') || 'dashboard';
@@ -5697,74 +4907,10 @@ async function doLogin() {
     if(errEl) errEl.classList.remove('hidden');
     toast('账号或密码错误，或账号已被禁用', 'error');
   } catch(e) {
-    console.error('[Login] 登录异常:', e);
     toast('登录出错：' + (e.message || '未知错误'), 'error');
   } finally {
     if(btn) { btn.disabled = false; btn.textContent = '登 录'; }
   }
-}
-
-// 企业微信 SSO 登录（演示模式：模拟扫码选择账号）
-function doWechatLogin() {
-  // 移除已存在的弹窗，避免重复
-  const existing = document.getElementById('modal-wx-login');
-  if(existing) existing.remove();
-  const users = DB.users.filter(u => u.status === 'active');
-  const byRole = {};
-  users.forEach(u => {
-    if(!byRole[u.role]) byRole[u.role] = [];
-    byRole[u.role].push(u);
-  });
-
-  const roleLabel = {
-    trainee:'新员工', master:'带教师傅',
-    manager:'业务主管', trainer:'培训/人才发展',
-    candidate:'<span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span> 师傅候选人', admin:'<span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg></span> 管理员'
-  };
-
-  let html = `<div class="modal-overlay" onclick="if(event.target===this)closeModal('modal-wx-login')">
-    <div class="modal-box max-w-sm w-full p-6" onclick="event.stopPropagation()">
-      <div class="flex items-center justify-between mb-4">
-        <h3 class="font-bold text-lg" style="color:#07c160;"><span class="ico ico-sm" style="color:#07c160;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/></svg></span> 企业微信快捷登录</h3>
-        <button onclick="closeModal('modal-wx-login')" class="text-gray-400 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
-      </div>
-      <p class="text-sm text-gray-500 mb-4">请选择您的企业微信账号（实际部署时此处为扫码二维码）</p>
-      <div class="space-y-2 max-h-80 overflow-y-auto">`;
-
-  ['admin','trainer','manager','master','trainee','candidate'].forEach(role => {
-    const list = byRole[role];
-    if(!list || list.length === 0) return;
-    html += `<div class="border rounded-lg p-2">
-      <div class="text-xs font-semibold text-gray-500 mb-1">${roleLabel[role]||role}</div>`;
-    list.forEach(u => {
-      html += `<button onclick="doWechatSelect('${escHtml(u.username)}')" class="w-full text-left px-3 py-2 rounded hover:bg-gray-50 flex items-center gap-2 text-sm">
-        <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white" style="background:${ROLE_CONFIG[u.role]?.bgColor||'#666'}">${escHtml(u.name[0]||'?')}</span>
-        <span>${escHtml(u.name)}</span>
-        <span class="ml-auto text-xs text-gray-400">${escHtml(u.team||'')}</span>
-      </button>`;
-    });
-    html += `</div>`;
-  });
-
-  html += `</div>
-      <p class="text-xs text-gray-400 mt-3 text-center">演示模式 · 正式环境请配置企业微信 OAuth2 应用</p>
-    </div>
-  </div>`;
-
-  const div = document.createElement('div');
-  div.id = 'modal-wx-login';
-  div.innerHTML = html;
-  document.body.appendChild(div);
-  requestAnimationFrame(() => div.querySelector('.modal-overlay').classList.remove('hidden'));
-}
-
-function doWechatSelect(username) {
-  closeModal('modal-wx-login');
-  // 安全：不硬编码密码，要求用户输入
-  document.getElementById('login-user').value = username;
-  document.getElementById('login-pass').value = '';
-  document.getElementById('login-pass').focus();
-  toast('请输入密码登录', 'info');
 }
 
 function doLogout() {
@@ -5835,14 +4981,12 @@ async function restoreSession() {
         const cv = localStorage.getItem('zf_current_view') || 'dashboard';
         navTo(cv, cv === 'form-list' ? localStorage.getItem('zf_form_list_mode') || 'mine' : undefined);
       } catch(e) {}
-    }).catch(e => console.warn('[restoreSession] 数据同步失败:', e));
+    }).catch(() => {});
   } catch(e) {
-    console.warn('[restoreSession] 恢复失败:', e);
     // 连续失败超过 3 次则清除登录状态，防止无限循环
     const failCount = parseInt(sessionStorage.getItem('_restoreFailCount') || '0') + 1;
     sessionStorage.setItem('_restoreFailCount', String(failCount));
     if (failCount >= 3) {
-      console.warn('[restoreSession] 连续失败 3 次，清除登录状态');
       localStorage.removeItem('zf_auth');
       localStorage.removeItem('zf_user');
       sessionStorage.removeItem('_restoreFailCount');
@@ -6002,7 +5146,7 @@ async function submitFirstLoginPwd() {
         if(modal) modal.remove();
         return;
       }
-    } catch(e) { console.warn('[firstPwd] API失败，降级本地:', e.message); }
+    } catch(e) { /* silent */ }
   }
   // 本地降级
   const db = loadData();
@@ -6053,7 +5197,6 @@ async function changePwd() {
         return;
       }
     } catch (e) {
-      console.warn('[changePwd] API失败，降级到本地:', e);
     }
   }
 
@@ -6092,13 +5235,8 @@ function renderSettingsInfo() {
 
     usernameEl.value = currentUser.username;
     roleEl.value = cfg.label + '（' + currentUser.displayName + '）';
-    // 更新企业微信模式信息
     const da = window.dataAdapter || { mode: 'local', isOnline: true };
-    const modeLabels = { local: '本地存储', 'wecom-mcp': '企业微信(MCP)', 'wecom-http': '企业微信(HTTP)' };
-    const modeEl = document.getElementById('settings-wecom-mode');
-    const onlineEl = document.getElementById('settings-wecom-online');
-    const docidRow = document.getElementById('settings-wecom-docid-row');
-    const docidEl = document.getElementById('settings-wecom-docid');
+    const modeLabels = { local: '本地存储' };
     const storageEl = document.getElementById('cfg-storage-mode');
     const syncBtn = document.getElementById('btn-sync-now');
     if (modeEl) modeEl.textContent = modeLabels[da.mode] || '本地存储';
@@ -6111,9 +5249,6 @@ function renderSettingsInfo() {
       storageEl.textContent = apiMode ? '后端API (多人协作)' : (modeLabels[da.mode] || '本地存储');
       storageEl.style.color = apiMode ? '#059669' : '';
     }
-    const wecomConfig = getWecomConfig();
-    if (docidRow) docidRow.style.display = wecomConfig.docId ? '' : 'none';
-    if (docidEl && wecomConfig.docId) docidEl.textContent = wecomConfig.docId;
     if (syncBtn) syncBtn.style.display = da.mode !== 'local' ? '' : 'none';
     // 在训人数
     const countEl = document.getElementById('cfg-trainee-count');
@@ -6130,7 +5265,6 @@ function renderSettingsInfo() {
       if (isAdmin) renderRoleMatrix();
     }
   } catch(err) {
-    console.error('[renderSettingsInfo] 错误:', err);
     const settingsView = document.getElementById('view-settings');
     if(settingsView) {
       const grid = settingsView.querySelector('.grid');
@@ -6315,7 +5449,7 @@ async function saveUser() {
             center, dept1, dept2, position, level,
           });
           if(apiResult && apiResult.error) { toast(apiResult.error, 'error'); return; }
-        } catch(e) { console.warn('[saveUser] API创建失败，回退本地:', e.message); }
+        } catch(e) { /* silent */ }
       }
       // 同步到本地DB
       const newUser = {
@@ -6367,7 +5501,7 @@ async function saveUser() {
     if(!persistDB(DB)) return;
     // 刷新本地数据（从服务器拉取最新用户列表，确保跨中心同步）
     if(window.apiAdapter && window.apiAdapter.isAvailable) {
-      await syncFromApi().catch(e => console.warn('[saveUser] 刷新失败:', e.message));
+      await syncFromApi().catch(() => {});
     }
     closeModal('modal-user');
     renderUsers();
@@ -6406,7 +5540,7 @@ async function deleteUser(id) {
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
       });
       if(!resp.ok) { const d = await resp.json(); toast(d.error || '删除失败', 'error'); return; }
-    } catch(e) { console.warn('[deleteUser] API失败:', e.message); }
+    } catch(e) { /* silent */ }
   }
   // 本地同步
   DB.users = DB.users.filter(x => x.id !== id);
@@ -6491,9 +5625,8 @@ function cleanupBadSessions() {
         if(idx >= 0) db.sessions.splice(idx, 1);
       });
       persistDB(db);
-      console.log(`[cleanup] 已清理 ${badSessions.length} 条无效 session（traineeName 不在学员表中）`);
     }
-  } catch(e) { console.warn('[cleanup] session 清理失败:', e); }
+  } catch(e) { /* silent */ }
 }
 
 // 清理重复的 F02 记录（每个学员只保留最新的待处理记录）
@@ -6521,9 +5654,8 @@ function cleanupDuplicateF02() {
     });
     if(removed > 0) {
       persistDB(db);
-      console.log(`[cleanup] 已清理 ${removed} 条重复的 F02 记录`);
     }
-  } catch(e) { console.warn('[cleanup] F02 去重失败:', e); }
+  } catch(e) { /* silent */ }
 }
 
 function initApp() {
@@ -6642,7 +5774,6 @@ function navTo(viewId, extra) {
     }
     if(viewId==='settings') renderSettingsInfo();
   } catch (renderError) {
-    console.error('页面渲染错误:', renderError);
     // ⚠️ 不要替换 page-content 的 innerHTML，否则会销毁所有 view div
     // 改为只在当前 view 内显示错误信息
     const errorView = document.getElementById('view-' + viewId);
@@ -7610,7 +6741,6 @@ function renderDashboard() {
                 x:{ticks:{font:{size:11},color:'#6b7280'},grid:{display:false}}}}});
     }
   }).catch(e => {
-    console.warn('[Dashboard] Chart.js 加载失败，图表不可用:', e.message);
   });
 
   // ── 数据加载完成，隐藏骨架屏，显示实际内容
@@ -7620,7 +6750,6 @@ function renderDashboard() {
   }, 300);
 
   } catch (error) {
-    console.error('[Dashboard] 渲染失败:', error);
     toast('仪表盘加载失败，请刷新页面', 'error');
     // 出错时也隐藏骨架屏
     const skeleton = document.getElementById('dashboard-skeleton');
@@ -7732,7 +6861,6 @@ function renderTrainees() {
     </tr>`;
   }).join('');
   } catch (error) {
-    console.error('[Trainees] 渲染失败:', error);
     toast('带教对象列表加载失败', 'error');
   }
 }
@@ -8478,8 +7606,8 @@ function unlockSessionForms(sessionId, triggerCode) {
         start_date: session.startDate || null, status: session.status || 'active',
         unlocked: session.unlocked || [], cycle_counts: session.cycleCounts || {},
       }),
-    }).then(r => r.json()).then(d => console.log('[unlockSessionForms] sync ok:', d))
-      .catch(e => console.warn('[unlockSessionForms] sync failed:', e.message));
+    }).then(r => r.json()).then(() => {})
+      .catch(() => {});
   }
 }
 
@@ -9441,7 +8569,7 @@ function importBackup(file) {
         // 同步到 API（如果可用）
         if(window.apiAdapter && window.apiAdapter.isAvailable) {
           const importedDB = loadData();
-          window.apiAdapter.saveDB(importedDB).catch(e => console.warn('[import] API同步失败:', e));
+          window.apiAdapter.saveDB(importedDB).catch(() => {});
         }
         toast('备份导入成功，正在刷新...');
         setTimeout(() => location.reload(), 1000);
@@ -9584,7 +8712,6 @@ function renderGantt() {
 
     container.innerHTML = '<div class="gantt-container">' + headerHtml + bodyHtml + '</div>';
   } catch(err) {
-    console.error('[renderGantt] 错误:', err);
     const container = document.getElementById('gantt-chart');
     if(container) container.innerHTML = '<div class="text-red-500 text-center py-4">加载甘特图时出错: ' + escHtml(err.message) + '</div>';
   }
@@ -12600,7 +11727,7 @@ function sendReminder(recordId) {
 
   if(!confirm(msg)) return;
 
-  // 记录催办日志（供后续接入企业微信时查询，限制最多 500 条）
+  // 记录催办日志（供后续接入消息推送时查询，限制最多 500 条）
   const logs = JSON.parse(localStorage.getItem('zf_reminder_logs') || '[]');
   if (logs.length > 500) logs.splice(0, logs.length - 500);
   logs.push({
@@ -12614,7 +11741,7 @@ function sendReminder(recordId) {
     dueDate: rec.dueDate,
     sentBy: currentUser?.displayName || currentUser?.name || '系统',
     sentAt: new Date().toISOString(),
-    channel: 'in-app', // 预留：后续改为 wecom / sms / email
+    channel: 'in-app', // 预留：后续改为 sms / email
     status: 'sent'
   });
   localStorage.setItem('zf_reminder_logs', JSON.stringify(logs));
@@ -12742,7 +11869,6 @@ function updatePendingBadge() {
       `;
     }
   } catch(e) {
-    console.warn('[Badge] 更新待处理数量失败:', e);
   }
 }
 
@@ -12782,7 +11908,7 @@ function renderSysStatusDropdown() {
   if(!dropdown) return;
 
   const da = window.dataAdapter;
-  const modeLabels = { local: '本地存储', 'wecom-mcp': '企业微信(MCP)', 'wecom-http': '企业微信(HTTP)' };
+  const modeLabels = { local: '本地存储' };
   const mode = modeLabels[da?.mode] || '本地存储';
   const isOnline = da?.isOnline !== false;
 
@@ -12845,9 +11971,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // 初始化 DataAdapter（异步，不阻塞启动）
   window.dataAdapter.init().then(() => {
     window.dataAdapter._updateStatusIndicator();
-    console.log('[App] DataAdapter 初始化完成，模式:', window.dataAdapter.mode);
   }).catch(e => {
-    console.warn('[App] DataAdapter 初始化失败，使用本地模式:', e);
   });
 
   if(localStorage.getItem('zf_auth') === '1') {
@@ -13089,7 +12213,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     } catch(e) {
       // 静默处理，避免 emoji 替换错误影响页面功能
-      console.warn('[emoji] replaceEmojisInNode error:', e);
     }
   }
 
@@ -13108,7 +12231,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       }));
     } catch(e) {
       // 静默处理，避免 emoji 替换错误影响页面功能
-      console.warn('[emoji] MutationObserver error:', e);
     }
   });
   observer.observe(document.body, { childList: true, subtree: true });
