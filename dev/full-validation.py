@@ -312,15 +312,15 @@ def run_api_tests():
     ok("GET /api/health → 200", s == 200, f"status={s}")
 
     # 认证
-    s, b = req("POST", "/api/auth/login", {"username": "admin", "password": "wrong"})
+    s, b = req("POST", "/api/auth/login", {"username": "chuanfa", "password": "wrong"})
     ok("错误密码 → 401", s == 401)
 
     time.sleep(0.5)
-    s, b = req("POST", "/api/auth/login", {"username": "admin"})
+    s, b = req("POST", "/api/auth/login", {"username": "chuanfa"})
     ok("无密码 → 400/401", s in [400, 401])
 
-    # 尝试正确登录 (需要知道密码)
-    s, b = req("POST", "/api/auth/login", {"username": "admin", "password": "123456"})
+    # 尝试正确登录
+    s, b = req("POST", "/api/auth/login", {"username": "chuanfa", "password": "123456"})
     if s == 200 and "token" in b:
         token = b["token"]
         ok("管理员登录成功", True, "获取到 token")
@@ -365,6 +365,43 @@ def run_playwright_e2e():
             ok("E2E 测试执行", False, str(e)[:200])
     else:
         print(f"  {D}跳过 — 添加 --run-e2e 参数运行完整 E2E 测试{E}")
+
+def run_adversarial_probe():
+    """运行 API 对抗式探针（角色绕过/身份绕过检测）"""
+    section("API 对抗式探针")
+    probe_script = PROJECT / "dev" / "audit" / "adversarial_api_probe.py"
+    if not probe_script.exists():
+        ok("对抗探针脚本", False, f"未找到 {probe_script}", severity="warning")
+        return
+
+    if "--run-adversarial" in sys.argv:
+        print(f"  {C}正在运行 API 对抗探针...{E}")
+        try:
+            r = subprocess.run(
+                [sys.executable, str(probe_script)],
+                capture_output=True, text=True, timeout=30,
+                cwd=str(PROJECT)
+            )
+            import json as _json
+            parsed = None
+            for line in r.stdout.strip().split('\n'):
+                try:
+                    parsed = _json.loads(line)
+                    break
+                except: continue
+            if parsed:
+                passed_count = parsed.get("passed", False)
+                detail_text = "通过" if passed_count else "发现绕过: " + json.dumps(parsed.get("findings", []), ensure_ascii=False)
+                ok("POST/PUT 角色身份绕过防护", passed_count, detail_text)
+            else:
+                ok("对抗探针执行", r.returncode == 0,
+                   "退出码=" + str(r.returncode) + (" 输出: " + r.stdout[:200] if r.stdout else ""))
+        except subprocess.TimeoutExpired:
+            ok("对抗探针执行", False, "超时(30s)")
+        except Exception as e:
+            ok("对抗探针执行", False, str(e)[:200])
+    else:
+        print(f"  {D}跳过 — 添加 --run-adversarial 参数运行 API 对抗探针{E}")
 
 # ══════════════════════════════════════════════════════
 # 报告生成
@@ -452,6 +489,7 @@ def main():
         if check_server_running():
             run_api_tests()
             run_playwright_e2e()
+            run_adversarial_probe()
         else:
             print(f"  {Y}⚠ 服务器未运行 (localhost:3000)，跳过动态测试{E}")
             print(f"  {D}启动方式: cd {PROJECT} && node server.js{E}")

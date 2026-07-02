@@ -3353,7 +3353,7 @@ async function _doSyncToApi(DB) {
               unlocked: sess.unlocked || [], cycle_counts: sess.cycleCounts || {},
             }),
           });
-        } catch(e) { /* silent */ }
+        } catch(e) { _lastSyncError = e; console.error('[sync] sessions同步失败:', e); }
       }
     }
     _lastSyncedSessions = JSON.parse(JSON.stringify(DB.sessions || []));
@@ -3374,7 +3374,7 @@ async function _doSyncToApi(DB) {
               level: t.level || '', f01_signed: t.f01Signed || false,
             }),
           });
-        } catch(e) { /* silent */ }
+        } catch(e) { _lastSyncError = e; console.error('[sync] trainees同步失败:', e); }
       }
     }
     _lastSyncedTrainees = JSON.parse(JSON.stringify(DB.trainees || []));
@@ -3406,15 +3406,20 @@ async function syncFromApi() {
       _lastSyncedRecords.forEach(r => { _lastSyncedMap[r.id] = r; });
       const mergedRecords = [];
       const seenIds = new Set();
-      // 本地记录：如果与上次同步相同则用 API 版本（可能有其他用户的更新），否则保留本地版本
+      // 本地记录：脏检测但服从服务端完成态（其他用户已完成的记录不容本地覆盖）
       localRecords.forEach(lr => {
         const prev = _lastSyncedMap[lr.id];
+        const apiRec = apiRecords.find(ar => ar.id === lr.id);
         const isDirty = !prev || JSON.stringify(prev) !== JSON.stringify(lr);
+        const apiIsTerminal = apiRec && (apiRec.wfStep === 'completed' || ['已完成','已审核'].includes(apiRec.status));
         if (isDirty) {
-          mergedRecords.push(lr); // 本地已修改，保留
+          if (apiIsTerminal) {
+            mergedRecords.push(apiRec); // API 已完成，本地 dirty 不可覆盖完成态
+          } else {
+            mergedRecords.push(lr); // 本地已修改但非终态，保留
+          }
         } else {
-          const apiRec = apiRecords.find(ar => ar.id === lr.id);
-          mergedRecords.push(apiRec || lr); // 用 API 版本（可能有其他用户的更新）
+          mergedRecords.push(apiRec || lr); // 与上次同步一致，用 API 版本
         }
         seenIds.add(lr.id);
       });
@@ -4396,7 +4401,8 @@ function getSessionMilestones(session) {
     .map(([code]) => code);
   const result = {};
   milestoneCodes.forEach(code => {
-    const done = recs.some(r => r.code === code && ['已提交','待审核','已审核','已完成'].includes(r.status));
+    // 里程碑必须审核完成后才计入进度；待审核/待提交不能提前算完成。
+    const done = recs.some(r => r.code === code && ['已审核','已完成'].includes(r.status));
     result[code] = done;
   });
   return result;
@@ -4410,7 +4416,8 @@ function getSessionProgress(session) {
     .filter(([, cfg]) => cfg.type === 'milestone');
   let msDone = 0, msTotal = milestoneCfg.length;
   milestoneCfg.forEach(([code]) => {
-    if(recs.some(r => r.code === code && ['已提交','待审核','已审核','已完成'].includes(r.status))) msDone++;
+    // 只统计终态记录，防止待审核记录把出师进度提前推满。
+    if(recs.some(r => r.code === code && ['已审核','已完成'].includes(r.status))) msDone++;
   });
   // 循环表单：F04/F05/F07/F06
   const cycleCodes = ['F03','F04','F05','F06','F07'];
@@ -4418,8 +4425,8 @@ function getSessionProgress(session) {
   let cycleDone = 0, cycleTotal = 0;
   cycleCodes.forEach(code => {
     const cfg = FORM_CYCLE_CONFIG[code];
-    const done = session.cycleCounts?.[code] || 0;
     const total = cfg?.total || 0;
+    const done = Math.min(Math.max(0, Number(session.cycleCounts?.[code] || 0) || 0), total);
     cycleDetail[code] = { done, total, label: cfg?.label || code, unit: cfg?.unit || '次' };
     cycleDone += done;
     cycleTotal += total;
@@ -4428,6 +4435,17 @@ function getSessionProgress(session) {
   const doneItems = msDone + cycleDone;
   const pct = totalItems > 0 ? Math.round(doneItems / totalItems * 100) : 0;
   return { pct, msDone, msTotal, cycleDone, cycleTotal, cycleDetail, milestoneDone: msDone, milestoneTotal: msTotal };
+}
+
+function markCycleCompleted(rec) {
+  if(!rec || rec.cycleCounted) return;
+  const cfg = FORM_CYCLE_CONFIG[rec.code];
+  if(!cfg || cfg.type !== 'cycle') return;
+  const session = DB.sessions.find(s => s.id === rec.sessionId);
+  if(!session) return;
+  if(!session.cycleCounts) session.cycleCounts = {};
+  session.cycleCounts[rec.code] = (session.cycleCounts[rec.code] || 0) + 1;
+  rec.cycleCounted = true;
 }
 
 /**
@@ -4454,6 +4472,18 @@ function checkAndAutoGraduate(traineeName, sessionId) {
   
   // 计算进度
   const progress = getSessionProgress(session);
+
+  // 出师必须发生在带教周期 0~30 天内；未来入职日期或超过30天都不能自动出师。
+  const startRaw = session.startDate || trainee.joinDate || trainee.f01SignDate || '';
+  const startDate = startRaw ? new Date(startRaw) : null;
+  if(startDate && !isNaN(startDate.getTime())) {
+    const daysElapsed = Math.floor((new Date() - startDate) / (1000 * 60 * 60 * 24));
+    if(daysElapsed < 0 || daysElapsed > 30) return;
+  }
+
+  // F02 评分必须达到“达标”线，避免仅凭表单数量自动出师。
+  const score = Number(trainee.score || 0);
+  if(!Number.isFinite(score) || score < 70) return;
   
   // 检查是否所有必填表单都已完成
   const isComplete = progress.pct >= 100;
@@ -7866,8 +7896,14 @@ function canUserApproveStep(code, stepId, rec) {
         return (t && t.mentor === myName) || currentUser?.role === 'admin';
       }
     }
-    // F08-F10: trainer审核步骤只需角色匹配（培训专员管理整个分中心）
-    // F12-F14: trainer审核步骤只需角色匹配
+    // trainer 审核/汇总必须限制在本人分中心，不能只看角色。
+    if (step.role === 'trainer') {
+      const db = typeof loadDataSafe === 'function' ? loadDataSafe() : {trainees:[]};
+      const t = db.trainees?.find(t => t.name === rec.traineeName);
+      const myCenter = currentUser?.orgCenter || currentUser?.center || '';
+      const recCenter = rec.submitterCenter || rec.submitter_center || t?.center || rec.data?.orgCenter || '';
+      return currentUser?.role === 'admin' || (!!myCenter && myCenter === recCenter);
+    }
     // 通用校验：仅对非工作流记录检查 reviewer（工作流记录由步骤角色控制）
     const wf = typeof getWorkflowConfig === 'function' ? getWorkflowConfig(code) : null;
     if (!wf && rec.reviewer && rec.reviewer !== myName && currentUser?.role !== 'admin') {
@@ -7982,6 +8018,7 @@ function handleWorkflowComplete(rec, wf) {
       // F02 综合分数已在 submitForm 中计算
       break;
     default:
+      markCycleCompleted(rec);
       if (rec.sessionId) unlockSessionForms(rec.sessionId, rec.code);
       if (rec.traineeName) checkAndAutoGraduate(rec.traineeName, rec.sessionId);
   }
@@ -9940,6 +9977,10 @@ async function submitForm(code) {
       // 更新现有记录的阶段
       const rec = DB.records.find(r => r.id === currentF02Record.id);
       if(rec) {
+        if(!canUserApproveStep('F02', rec.wfStep || currentF02Step || 'master', rec)) {
+          toast('您无权处理当前F02步骤', 'error');
+          return;
+        }
         rec.data = rec.data || {};
         rec.data.f02Mentor = document.getElementById('f02-mentor')?.value || '';
         rec.data.f02Joindate = document.getElementById('f02-joindate')?.value || '';
@@ -10092,6 +10133,10 @@ async function submitForm(code) {
         }
         // 更新记录
         const rec = existingF02;
+        if(!canUserApproveStep('F02', rec.wfStep || currentF02Step || 'master', rec)) {
+          toast('您无权处理当前F02步骤', 'error');
+          return;
+        }
         rec.data = rec.data || {};
         rec.data.f02Mentor = document.getElementById('f02-mentor')?.value || '';
         rec.data.f02Joindate = document.getElementById('f02-joindate')?.value || '';
@@ -10249,21 +10294,7 @@ async function submitForm(code) {
   };
   DB.records.push(newRec);
 
-  // ── 循环表单：递增 cycleCounts ──
-  const cfg = FORM_CYCLE_CONFIG[code];
-  if(cfg && cfg.type === 'cycle') {
-    const session = DB.sessions.find(s => s.id === newRec.sessionId);
-    if(session) {
-      if(!session.cycleCounts) session.cycleCounts = {};
-      session.cycleCounts[code] = (session.cycleCounts[code] || 0) + 1;
-      const { done, total } = getCycleProgress(code, session);
-      if(done < total) {
-        toast(`✅ ${cfg.label} 第 ${done} 次已完成！剩余 ${total - done} 次，继续加油 🎯`);
-      } else {
-        toast(`🎉 ${cfg.label} 全部 ${total} 次已完成！`);
-      }
-    }
-  }
+  // 循环表单次数只在审核完成后计入，见 handleWorkflowComplete → markCycleCompleted。
 
   // ── F11 自动审核提示 ──
   if(code === 'F11' && isAutoReview) {
@@ -10433,27 +10464,7 @@ async function submitForm(code) {
     }
   }
 
-  // ── F-13提交后：设置出师日期 + 计算90天留存确认日
-  if(code === 'F13') {
-    const traineeNm = document.getElementById('f13-trainee')?.value?.trim();
-    const gradDate  = document.getElementById('f13-date')?.value || fmtDate(new Date());
-    const t = DB.trainees.find(x => x.name===traineeNm);
-    if(t) {
-      t.graduateDate = gradDate;
-      t.status = '已出师';
-      const d90 = new Date(gradDate); d90.setDate(d90.getDate()+90);
-      t.retentionCheckDate = fmtDate(d90);
-      // 自动生成60天待办记录
-      const d60 = new Date(gradDate); d60.setDate(d60.getDate()+60);
-      const f13Todo = {
-        id:'r'+Date.now()+'_f13',traineeId:newRec.traineeId,traineeName:traineeNm,
-        code:'F13B',name:'60天话术对标报告',submitTime:'',status:'未提交',
-        dueDate:fmtDate(d60),data:{autoGenerated:true,graduateDate:gradDate}
-      };
-      DB.records.push(f13Todo);
-      toast(`✅ 已出师！60天对标报告触发日：${fmtDate(d60)}，90天留存确认：${fmtDate(d90)}`,'success');
-    }
-  }
+  // F13 是出师后60天对标报告，不得在提交待审核阶段反向修改学员出师状态。
 
   // 关闭模态框
   closeModal('modal-'+code);

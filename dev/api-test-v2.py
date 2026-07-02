@@ -183,7 +183,7 @@ def test_records():
     s, _ = req("POST", "/api/records", {
         "id": rid, "code": "F01", "status": "已审核", "data": {"score": 90}
     }, token=admin_token)
-    ok("POST dup ID → upsert 200", s == 200)
+    ok("POST dup ID → upsert 409 (应使用 PUT 更新)", s == 409)
 
     s, _ = req("POST", "/api/records", {"id": "x-nocode"}, token=admin_token)
     ok("POST record no code → 400", s == 400)

@@ -192,11 +192,20 @@ function signToken(payload) {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES });
 }
 
-function authMiddleware(req, res, next) {
+async function authMiddleware(req, res, next) {
   const token = req.headers.authorization?.replace('Bearer ', '');
   if (!token) return res.status(401).json({ error: '未登录' });
   try {
-    req.user = jwt.verify(token, JWT_SECRET);
+    const payload = jwt.verify(token, JWT_SECRET);
+    const [rows] = await pool.execute(
+      'SELECT id, username, name, role, center, dept1, dept2, position, level, status FROM users WHERE id=? LIMIT 1',
+      [payload.id]
+    );
+    if (rows.length === 0 || rows[0].status !== 'active') {
+      return res.status(401).json({ error: '用户不存在或已禁用' });
+    }
+    // 所有 API 使用数据库中的实时角色/组织范围，避免旧 JWT 在角色变更后继续越权。
+    req.user = rows[0];
     next();
   } catch (e) {
     return res.status(401).json({ error: 'Token 已过期或无效' });
@@ -256,6 +265,144 @@ function extractAnalysisFields(code, data) {
     }
   } catch (e) { /* 提取失败不阻塞业务 */ }
   return result;
+}
+
+// ── 服务端工作流/权限不变量 ───────────────────────────────
+// 前端 ROLE_CONFIG 只能决定 UI；真正的创建、审批、流转权限必须在 API 层再次校验。
+const VALID_CODES = ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14'];
+const FORM_CREATE_ROLES = {
+  F01: ['trainee'], F02: ['master'], F03: ['master'], F04: ['trainee'], F05: ['master'],
+  F06: ['trainee'], F07: ['trainee'], F08: ['manager'], F09: ['trainee'], F10: ['manager'],
+  F11: ['candidate'], F12: ['trainer'], F13: ['trainer'], F14: ['trainer'],
+};
+const WORKFLOW_STEPS = {
+  F01: { trainee:'trainee', master:'master', manager:'manager' },
+  F02: { master:'master', trainee:'trainee', manager:'manager', trainer:'trainer' },
+  F03: { submitter:'master', trainer:'trainer' },
+  F04: { submitter:'trainee', master:'master' },
+  F05: { master:'master', trainer:'trainer' },
+  F06: { submitter:'trainee', master:'master' },
+  F07: { submitter:'trainee', master:'master' },
+  F08: { manager:'manager', reviewer:'trainer' },
+  F09: { trainee:'trainee', reviewer:'trainer' },
+  F10: { manager:'manager', reviewer:'trainer' },
+  F12: { submitter:'trainer', reviewer:'trainer' },
+  F13: { submitter:'trainer', reviewer:'trainer' },
+  F14: { submitter:'trainer', reviewer:'trainer' },
+};
+const WORKFLOW_ORDER = {
+  F01: ['trainee','master','manager'],
+  F02: ['master','trainee','manager','trainer'],
+  F03: ['submitter','trainer'], F04: ['submitter','master'], F05: ['master','trainer'],
+  F06: ['submitter','master'], F07: ['submitter','master'],
+  F08: ['manager','reviewer'], F09: ['trainee','reviewer'], F10: ['manager','reviewer'],
+  F12: ['submitter','reviewer'], F13: ['submitter','reviewer'], F14: ['submitter','reviewer'],
+};
+const TERMINAL_STATUSES = new Set(['已完成', '已审核']);
+
+function parseJsonMaybe(value, fallback = {}) {
+  if (!value) return fallback;
+  if (typeof value === 'object') return value;
+  try { return JSON.parse(value); } catch { return fallback; }
+}
+
+function isTerminalState(status, wfStep) {
+  return wfStep === 'completed' || TERMINAL_STATUSES.has(status || '');
+}
+
+async function getUserProfile(jwtUser) {
+  const [rows] = await pool.execute('SELECT id, username, name, role, center, dept1, dept2, position, level, status FROM users WHERE id=?', [jwtUser.id]);
+  return rows[0] || jwtUser;
+}
+
+async function getTraineeByName(name) {
+  if (!name) return null;
+  const [rows] = await pool.execute('SELECT * FROM trainees WHERE name=? LIMIT 1', [name]);
+  return rows[0] || null;
+}
+
+function sameCenter(user, rec, trainee) {
+  if (!user.center) return false;
+  return rec.submitter_center === user.center || trainee?.center === user.center;
+}
+
+function hasTraineeWriteScope(user, trainee) {
+  if (!user || !trainee) return false;
+  if (user.role === 'admin') return true;
+  if (user.role === 'trainer') return !!user.center && trainee.center === user.center;
+  if (user.role === 'manager') return !!user.center && trainee.center === user.center && trainee.dept1 === user.dept1;
+  if (user.role === 'trainee') return trainee.name === user.name;
+  if (user.role === 'master') return trainee.mentor === user.name;
+  return false;
+}
+
+async function hasSessionWriteScope(user, sessionLike) {
+  if (!user || !sessionLike) return false;
+  if (user.role === 'admin') return true;
+  const trainee = await getTraineeByName(sessionLike.trainee_name || sessionLike.traineeName || '');
+  if (trainee) return hasTraineeWriteScope(user, trainee);
+  if (user.role === 'trainee') return (sessionLike.trainee_name || sessionLike.traineeName) === user.name;
+  if (user.role === 'master') return (sessionLike.master_name || sessionLike.masterName) === user.name;
+  return false;
+}
+
+function allowedWorkflowTransition(code, fromStep, toStep, toStatus) {
+  const order = WORKFLOW_ORDER[code];
+  if (!order || !fromStep) return false;
+  if (TERMINAL_STATUSES.has(toStatus || '') && toStep !== 'completed') return false;
+  if (toStatus === '已驳回' && toStep === fromStep) return true;
+  if (toStep === fromStep) return true; // F02 分周保存等同阶段更新，但不能写终态 status
+  const idx = order.indexOf(fromStep);
+  if (idx < 0) return false;
+  const next = order[idx + 1];
+  if (next && toStep === next) return true;
+  if (!next && toStep === 'completed') return true;
+  return false;
+}
+
+async function canOperateWorkflowStep(user, dbRec) {
+  const code = dbRec.code;
+  const step = dbRec.wf_step;
+  const expectedRole = WORKFLOW_STEPS[code]?.[step];
+  if (!expectedRole || user.role !== expectedRole) return false;
+
+  const data = parseJsonMaybe(dbRec.data, {});
+  const traineeName = dbRec.trainee_name || data.trainee || data.name || '';
+  const trainee = await getTraineeByName(traineeName);
+
+  // 提交人步骤：必须是本人，不能仅凭同角色抢占别人的草稿/待办。
+  if (dbRec.submitter_name === user.name) return true;
+  if (expectedRole === 'trainee') return traineeName === user.name;
+  if (expectedRole === 'master') {
+    return data.master === user.name || data.f01Mentor === user.name || data.f02Mentor === user.name || trainee?.mentor === user.name;
+  }
+  if (expectedRole === 'manager') {
+    return data.supervisor === user.name || data.f01Supervisor === user.name || trainee?.supervisor === user.name;
+  }
+  if (expectedRole === 'trainer') {
+    // 培训/人才发展按分中心管理；本人提交的 F12-F14 也允许自审。
+    return sameCenter(user, dbRec, trainee);
+  }
+  return false;
+}
+
+async function validateRecordCreate(user, r) {
+  if (user.role === 'admin') return null;
+  const allowedRoles = FORM_CREATE_ROLES[r.code] || [];
+  if (!allowedRoles.includes(user.role)) return `当前角色不可创建 ${r.code}`;
+  if (r.submitter_name && r.submitter_name !== user.name) return '提交人必须是当前登录用户';
+
+  const order = WORKFLOW_ORDER[r.code];
+  if (order) {
+    const firstStep = order[0];
+    if (r.wf_step && r.wf_step !== firstStep) return '新记录工作流步骤非法';
+    if (isTerminalState(r.status, r.wf_step)) return '新记录不可直接创建为完成态';
+  } else if (r.code !== 'F11' && isTerminalState(r.status, r.wf_step)) {
+    return '新记录不可直接创建为完成态';
+  }
+
+  if (user.role === 'trainee' && r.trainee_name && r.trainee_name !== user.name) return '徒弟只能提交本人记录';
+  return null;
 }
 
 // ═══════════════════════════════════════════════════════
@@ -525,6 +672,14 @@ app.post('/api/trainees', authMiddleware, async (req, res) => {
   }
   if (!t.name) return res.status(400).json({ error: '学员姓名不能为空' });
   try {
+    const user = await getUserProfile(req.user);
+    if (!hasTraineeWriteScope(user, t)) {
+      return res.status(403).json({ error: '无权写入该学员数据' });
+    }
+    if (user.role !== 'admin') {
+      t.center = user.center || t.center || '';
+      if (user.role === 'manager') t.dept1 = user.dept1 || t.dept1 || '';
+    }
     await pool.execute(
       'INSERT INTO trainees (id, name, team, mentor, supervisor, join_date, score, status, week, center, dept1, dept2, position, level, f01_signed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name), team=VALUES(team), mentor=VALUES(mentor), supervisor=VALUES(supervisor), join_date=VALUES(join_date), score=VALUES(score), status=VALUES(status), week=VALUES(week), center=VALUES(center), dept1=VALUES(dept1), dept2=VALUES(dept2), position=VALUES(position), level=VALUES(level), f01_signed=VALUES(f01_signed)',
       [t.id, t.name, t.team||'', t.mentor||'', t.supervisor||'', (t.join_date||'').slice(0,10)||null, t.score||0, t.status||'在训', t.week||1, t.center||'', t.dept1||'', t.dept2||'', t.position||'', t.level||'', t.f01_signed||false]
@@ -545,6 +700,15 @@ app.put('/api/trainees/:id', authMiddleware, async (req, res) => {
     const [existing] = await pool.execute('SELECT * FROM trainees WHERE id=?', [req.params.id]);
     if (existing.length === 0) return res.status(404).json({ error: '学员不存在' });
     const cur = existing[0];
+    const user = await getUserProfile(req.user);
+    if (!hasTraineeWriteScope(user, cur)) {
+      return res.status(403).json({ error: '无权写入该学员数据' });
+    }
+    if (user.role !== 'admin') {
+      t.center = cur.center;
+      t.dept1 = cur.dept1;
+      t.dept2 = cur.dept2;
+    }
     await pool.execute(
       'UPDATE trainees SET name=?, team=?, mentor=?, supervisor=?, join_date=?, score=?, status=?, week=?, center=?, dept1=?, dept2=?, position=?, level=?, f01_signed=? WHERE id=?',
       [t.name||cur.name, t.team||cur.team, t.mentor||cur.mentor, t.supervisor||cur.supervisor,
@@ -587,9 +751,9 @@ app.get('/api/records', authMiddleware, async (req, res) => {
         conditions.push('(submitter_name=? OR trainee_name=? OR (wf_step="trainee" AND code IN ("F02")))');
         params.push(req.user.name, req.user.name);
       } else if (u && u.role === 'master') {
-        // 师傅能看到：自己提交的 + 自己带教的学员 + 待自己审批的工作流记录
-        conditions.push('(submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE mentor=?) OR (wf_step IN ("master","submitter") AND code IN ("F01","F02","F03","F04","F05","F06","F07","F08","F09")))');
-        params.push(req.user.name, req.user.name);
+        // 师傅能看到：自己提交的 + 自己带教学员 + 明确分配给自己的待审记录；禁止按 wf_step 全局泄露其他师傅记录。
+        conditions.push('(submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE mentor=?) OR (wf_step IN ("master","submitter") AND code IN ("F01","F02","F03","F04","F05","F06","F07") AND (reviewer=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.master"))=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.f01Mentor"))=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.f02Mentor"))=?)))');
+        params.push(req.user.name, req.user.name, req.user.name, req.user.name, req.user.name, req.user.name);
       } else if (u && u.role === 'candidate') {
         // 候选人只能看自己提交的记录
         conditions.push('submitter_name=?');
@@ -635,16 +799,30 @@ app.post('/api/records', authMiddleware, async (req, res) => {
   if (!['admin','manager','trainer','trainee','master','candidate'].includes(req.user.role)) {
     return res.status(403).json({ error: '权限不足' });
   }
-  const VALID_CODES = ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14'];
   const r = req.body;
   if (!r.code || !VALID_CODES.includes(r.code)) {
     return res.status(400).json({ error: '无效的表单代码' });
   }
   try {
+    const user = await getUserProfile(req.user);
+    const createError = await validateRecordCreate(user, r);
+    if (createError) return res.status(403).json({ error: createError });
+    // 非 admin 的提交人/组织字段由服务端写入，避免客户端伪造角色归属污染数据。
+    if (user.role !== 'admin') {
+      r.submitter_name = user.name;
+      r.submitter_center = user.center || '';
+      r.submitter_dept1 = user.dept1 || '';
+      r.submitter_dept2 = user.dept2 || '';
+      r.submitter_position = user.position || '';
+      r.submitter_level = user.level || '';
+      if (user.role === 'trainee' && ['F01','F04','F06','F07','F09'].includes(r.code)) {
+        r.trainee_name = user.name;
+      }
+    }
     const af = extractAnalysisFields(r.code, r.data || {});
     await pool.execute(
       `INSERT INTO records (id, code, name, trainee_id, trainee_name, submitter_name, submitter_center, submitter_dept1, submitter_dept2, submitter_position, submitter_level, session_id, status, data, wf_step, wf_reject_step, reviewer, review_time, review_comment, review_logs, submit_time, score, grade, mentor_name, form_date)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),data=VALUES(data),wf_step=VALUES(wf_step),wf_reject_step=VALUES(wf_reject_step),reviewer=VALUES(reviewer),review_time=VALUES(review_time),review_comment=VALUES(review_comment),review_logs=VALUES(review_logs),session_id=VALUES(session_id)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [r.id, r.code, r.name||'', r.trainee_id||'', r.trainee_name||'', r.submitter_name||'',
        r.submitter_center||'', r.submitter_dept1||'', r.submitter_dept2||'', r.submitter_position||'', r.submitter_level||'',
        r.session_id||'', r.status||'待审核', JSON.stringify(r.data||{}),
@@ -656,6 +834,7 @@ app.post('/api/records', authMiddleware, async (req, res) => {
     auditLog(req.user, 'create', 'record', r.id, { code: r.code, trainee: r.trainee_name }, req.ip);
     res.json({ success: true });
   } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: '记录已存在，请使用更新接口' });
     console.error('[RECORDS POST ERROR]', e.message, e.code);
     res.status(500).json({ error: '服务内部错误' });
   }
@@ -670,27 +849,14 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
     const dbRec = existing[0];
     // admin 可更新任何记录
     if (req.user.role !== 'admin') {
-      // 工作流记录: 严格按步骤角色校验（submitter不能绕过工作流审批）
-      const WORKFLOW_STEPS = {
-        'F01': {trainee:'trainee',master:'master',manager:'manager'},
-        'F02': {master:'master',trainee:'trainee',manager:'manager',trainer:'trainer'},
-        'F03': {submitter:'master',trainer:'trainer'},
-        'F04': {submitter:'trainee',master:'master'},
-        'F05': {master:'master',trainer:'trainer'},
-        'F06': {submitter:'trainee',master:'master'},
-        'F07': {submitter:'trainee',master:'master'},
-        'F08': {manager:'manager',reviewer:'trainer'},
-        'F09': {trainee:'trainee',reviewer:'trainer'},
-        'F10': {manager:'manager',reviewer:'trainer'},
-        'F12': {submitter:'trainer',reviewer:'trainer'},
-        'F13': {submitter:'trainer',reviewer:'trainer'},
-        'F14': {submitter:'trainer',reviewer:'trainer'},
-      };
+      const user = await getUserProfile(req.user);
       const wfSteps = WORKFLOW_STEPS[dbRec.code];
       if (wfSteps && dbRec.wf_step && dbRec.wf_step !== 'completed') {
-        // 工作流中：必须匹配当前步骤角色
-        const isWorkflowApprover = wfSteps[dbRec.wf_step] === req.user.role;
-        if (!isWorkflowApprover) {
+        // 工作流中：必须匹配当前步骤角色、绑定人员/分中心，并且只能原地保存或推进到下一步。
+        const isWorkflowApprover = await canOperateWorkflowStep(user, dbRec);
+        const targetStep = r.wf_step || '';
+        const validTransition = allowedWorkflowTransition(dbRec.code, dbRec.wf_step, targetStep, r.status || '');
+        if (!isWorkflowApprover || !validTransition || (r.code && r.code !== dbRec.code)) {
           return res.status(403).json({ error: '无权操作此记录' });
         }
       } else {
@@ -730,6 +896,17 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
             try { existing = JSON.parse(sessRows[0].unlocked || '[]'); } catch {}
             const merged = [...new Set([...existing, ...unlocks])];
             await pool.execute('UPDATE sessions SET unlocked=? WHERE id=?', [JSON.stringify(merged), dbRec.session_id]);
+          }
+        }
+
+        // 循环表单次数只在服务端确认 completed 后计入，防止待审核/伪造 cycle_counts 刷满进度。
+        if (['F03','F04','F05','F06','F07'].includes(code) && dbRec.session_id) {
+          const [sessRows] = await pool.execute('SELECT cycle_counts FROM sessions WHERE id=?', [dbRec.session_id]);
+          if (sessRows.length) {
+            let counts = {};
+            try { counts = JSON.parse(sessRows[0].cycle_counts || '{}'); } catch {}
+            counts[code] = Math.max(0, parseInt(counts[code] || 0, 10) || 0) + 1;
+            await pool.execute('UPDATE sessions SET cycle_counts=? WHERE id=?', [JSON.stringify(counts), dbRec.session_id]);
           }
         }
 
@@ -816,14 +993,31 @@ app.get('/api/sessions', authMiddleware, async (req, res) => {
 
 app.post('/api/sessions', authMiddleware, async (req, res) => {
   const s = req.body;
-  if (!["admin","manager","trainer","trainee"].includes(req.user.role)) {
+  if (!["admin","manager","trainer","trainee","master"].includes(req.user.role)) {
     return res.status(403).json({ error: "权限不足" });
   }
   try {
+    const user = await getUserProfile(req.user);
+    if (!await hasSessionWriteScope(user, s)) {
+      return res.status(403).json({ error: '无权写入该带教任务' });
+    }
+    const [existing] = await pool.execute('SELECT * FROM sessions WHERE id=?', [s.id]);
+    let unlocked = ['F01'];
+    let cycleCounts = { F03: 0, F04: 0, F05: 0, F06: 0, F07: 0 };
+    let status = 'active';
+    if (existing.length) {
+      try { unlocked = JSON.parse(existing[0].unlocked || JSON.stringify(unlocked)); } catch {}
+      try { cycleCounts = JSON.parse(existing[0].cycle_counts || JSON.stringify(cycleCounts)); } catch {}
+      status = existing[0].status || 'active';
+    } else if (user.role === 'admin') {
+      unlocked = Array.isArray(s.unlocked) ? s.unlocked : unlocked;
+      cycleCounts = s.cycle_counts && typeof s.cycle_counts === 'object' ? s.cycle_counts : cycleCounts;
+      status = s.status || status;
+    }
     await pool.execute(
       'INSERT INTO sessions (id, trainee_name, master_name, start_date, status, unlocked, cycle_counts) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE trainee_name=VALUES(trainee_name), master_name=VALUES(master_name), start_date=VALUES(start_date), status=VALUES(status), unlocked=VALUES(unlocked), cycle_counts=VALUES(cycle_counts)',
-      [s.id, s.trainee_name, s.master_name||'', (s.start_date||'').slice(0,10)||null, s.status||'active',
-       JSON.stringify(s.unlocked||[]), JSON.stringify(s.cycle_counts||{})]
+      [s.id, s.trainee_name, s.master_name||'', (s.start_date||'').slice(0,10)||null, status,
+       JSON.stringify(unlocked), JSON.stringify(cycleCounts)]
     );
     res.json({ success: true });
   } catch (e) {
@@ -839,10 +1033,22 @@ app.put('/api/sessions/:id', authMiddleware, async (req, res) => {
     const [existing] = await pool.execute("SELECT * FROM sessions WHERE id=?", [req.params.id]);
     if (existing.length === 0) return res.status(404).json({error:"会话不存在"});
     const cur = existing[0];
+    const user = await getUserProfile(req.user);
+    if (!await hasSessionWriteScope(user, cur)) {
+      return res.status(403).json({ error: '无权写入该带教任务' });
+    }
+    let unlocked = parseJsonMaybe(cur.unlocked, []);
+    let cycleCounts = parseJsonMaybe(cur.cycle_counts, {});
+    let status = cur.status;
+    if (user.role === 'admin') {
+      unlocked = s.unlocked || unlocked;
+      cycleCounts = s.cycle_counts || cycleCounts;
+      status = s.status || status;
+    }
     await pool.execute(
       "UPDATE sessions SET trainee_name=?, master_name=?, start_date=?, status=?, unlocked=?, cycle_counts=? WHERE id=?",
-      [s.trainee_name||cur.trainee_name, s.master_name||cur.master_name, (s.start_date||cur.start_date||"").slice(0,10)||null, s.status||cur.status,
-       JSON.stringify(s.unlocked||JSON.parse(cur.unlocked||"[]")), JSON.stringify(s.cycle_counts||JSON.parse(cur.cycle_counts||"{}")), req.params.id]
+      [s.trainee_name||cur.trainee_name, s.master_name||cur.master_name, (s.start_date||cur.start_date||"").toString().slice(0,10)||null, status,
+       JSON.stringify(unlocked), JSON.stringify(cycleCounts), req.params.id]
     );
     res.json({ success: true });
   } catch (e) {
@@ -939,7 +1145,7 @@ app.get('/api/db', authMiddleware, async (req, res) => {
       } else if (u && u.role === 'trainee') {
         conditions.push('submitter_name=? OR trainee_name=?'); recordsParams.push(req.user.name, req.user.name);
       } else if (u && u.role === 'master') {
-        conditions.push('(submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE mentor=?) OR (wf_step IN ("master","submitter") AND code IN ("F01","F02","F03","F04","F05","F06","F07","F08","F09")))'); recordsParams.push(req.user.name, req.user.name);
+        conditions.push('(submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE mentor=?) OR (wf_step IN ("master","submitter") AND code IN ("F01","F02","F03","F04","F05","F06","F07") AND (reviewer=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.master"))=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.f01Mentor"))=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.f02Mentor"))=?)))'); recordsParams.push(req.user.name, req.user.name, req.user.name, req.user.name, req.user.name, req.user.name);
       } else if (u && u.role === 'candidate') {
         conditions.push('submitter_name=?'); recordsParams.push(req.user.name);
       } else {
