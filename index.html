@@ -3263,6 +3263,21 @@ function _syncIncrementalToApi(DB) {
   _processSyncQueue();
 }
 
+function canCurrentUserSyncExistingRecord(rec, prev) {
+  if (!currentUser || !rec) return false;
+  if (currentUser.role === 'admin') return true;
+  // 终态记录从 API 拉回后通常只是只读可见；不要在后续同步中反复 PUT，避免正常用户控制台 403。
+  const prevTerminal = prev && (prev.wfStep === 'completed' || ['已完成','已审核'].includes(prev.status));
+  const recTerminal = rec.wfStep === 'completed' || ['已完成','已审核'].includes(rec.status);
+  if (prevTerminal && recTerminal) return false;
+  const myName = currentUser.displayName || currentUser.name || '';
+  if (rec.submitterName === myName) return true;
+  if (rec.reviewer === myName) return true;
+  if (prev?.wfStep && prev.wfStep !== 'completed' && canUserApproveStep(prev.code, prev.wfStep, prev)) return true;
+  if (rec.wfStep && canUserApproveStep(rec.code, rec.wfStep, rec)) return true;
+  return false;
+}
+
 // 等待同步队列排空（供测试使用）
 function waitForSync(timeout) {
   timeout = timeout || 30000;
@@ -3285,6 +3300,11 @@ async function _doSyncToApi(DB) {
       const prev = _lastSyncedRecords.find(r => r.id === rec.id);
       if (!prev || JSON.stringify(prev) !== JSON.stringify(rec)) {
         try {
+          // 已存在记录只同步当前用户有权处理的项；避免把 API 拉回来的只读记录
+          // 再次 PUT 到服务器，造成正常用户控制台出现大量 403。
+          if (prev && !canCurrentUserSyncExistingRecord(rec, prev)) {
+            continue;
+          }
           const _body = JSON.stringify({
             id: rec.id, code: rec.code, name: rec.name || FORM_NAMES[rec.code] || rec.code,
             trainee_id: rec.traineeId || '', trainee_name: rec.traineeName || '',
@@ -3360,6 +3380,7 @@ async function _doSyncToApi(DB) {
     _lastSyncedTrainees = JSON.parse(JSON.stringify(DB.trainees || []));
     
   } catch (e) {
+    throw e;
   }
 }
 
@@ -4681,11 +4702,11 @@ var originalBtnTexts = {}; // 保存原始按钮文本
 // F-02 学习考核评分表     → 业务主管+带教师傅
 // F-03 带教过程评估表     → 带教师傅
 // F-04 话术演练记录表     → 带教师傅
-// F-05 周带教工作复盘     → 带教师傅
+// F-05 周带教工作复盘     → 带教师傅填写，培训/人才发展审核
 // F-06 新人周工作心得     → 新员工（徒弟）
 // F-07 录音拆解学习心得   → 新员工（徒弟）
-// F-08 话术评分卡        → 培训专员/业务主管
-// F-09 徒弟对师傅评价表   → 新员工（徒弟）| 培训专员（汇总检核）
+// F-08 话术评分卡        → 业务主管填写，培训/人才发展审核
+// F-09 徒弟对师傅评价表   → 新员工（徒弟）填写，培训/人才发展审核
 // F-10 主管对师傅评价表   → 业务主管
 // F-11 师傅资格认证申请   → 师傅候选人
 // F-12 带教激励核算       → 培训专员（每月根据带教过程和结果完成情况进行绩效校对）
@@ -4721,12 +4742,12 @@ var ROLE_CONFIG = {
     label: '带教师傅',
     avatar: '师',
     bgColor: '#10b981',
-    forms: ['F01','F02','F03','F04','F05','F09'],
+    forms: ['F01','F02','F03','F04','F05'],
     canViewTrainees: false,
     canViewAllForms: false,
     canViewProgress: true,
-    canReview: ['F01','F04','F05','F09'],  // 师傅可审核F01协议、F04/F05循环表单、F09徒评师
-    canViewForms: ['F01','F02','F03','F04','F05','F09'],
+    canReview: ['F01','F04'],  // 师傅可审核F01协议、F04话术演练
+    canViewForms: ['F01','F02','F03','F04','F05'],
     dataScope: 'self',
   },
   manager: {
@@ -4745,12 +4766,12 @@ var ROLE_CONFIG = {
     label: '培训/人才发展',
     avatar: '培',
     bgColor: '#ec4899',
-    forms: ['F01','F02','F08','F09','F10','F12','F13','F14'],
+    forms: ['F01','F02','F03','F05','F09','F12','F13','F14'],
     canViewTrainees: true,
     canViewAllForms: true,
     canViewProgress: true,
-    canReview: ['F02','F08','F09','F10','F12','F13','F14'],
-    canViewForms: ['F01','F02','F08','F09','F10','F12','F13','F14'],
+    canReview: ['F02','F03','F05','F08','F09','F10','F12','F13','F14'],
+    canViewForms: ['F01','F02','F03','F05','F09','F12','F13','F14'],
     dataScope: 'center',
   },
   candidate: {
@@ -7285,7 +7306,9 @@ function renderFormList(page) {
     }
     // 复选框可见性
     let showCheck = false;
-    if (r.status === '待审核' && canReviewCode(r.code)) showCheck = true;
+    const canWorkflowReview = !!(r.wfStep && r.wfStep !== 'completed' && canUserApproveStep(r.code, r.wfStep, r));
+    const canDirectReview = r.status === '待审核' && (canReviewCode(r.code) || canWorkflowReview);
+    if (canDirectReview) showCheck = true;
     if (r.status === '已驳回' && r.submitterName === currentUser?.displayName) showCheck = true;
 
     // 状态样式
@@ -7328,7 +7351,7 @@ function renderFormList(page) {
         <div style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center;">
           ${r.status!=='未提交' ? `<button class="btn btn-sm" style="background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="viewRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>查看</button>` : ''}
           ${canCorrect ? `<button class="btn btn-sm" style="background:#fffbeb;color:#d97706;border:1px solid #fde68a;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="correctRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>更正</button>` : ''}
-          ${canReviewCode(r.code) && r.status === '待审核' ? `<button class="btn btn-sm" style="background:#059669;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="approveRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>通过</button><button class="btn btn-sm" style="background:#dc2626;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="rejectRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>驳回</button>` : ''}
+          ${canDirectReview ? `<button class="btn btn-sm" style="background:#059669;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="approveRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>通过</button><button class="btn btn-sm" style="background:#dc2626;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="rejectRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>驳回</button>` : ''}
           ${(r.status === '待师傅审批' || r.status === '待主管审批') && r.code === 'F01' ? `<button class="btn btn-sm" style="background:#059669;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="openFormModal('F01')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>去审批</button>` : ''}
           ${(r.status === '待师傅评分' || r.status === '待徒弟自评' || r.status === '待主管评分' || r.status === '待专员汇总') && r.code === 'F02' ? `<button class="btn btn-sm" style="background:#059669;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="openFormModal('F02')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>去评分</button>` : ''}
         </div>
@@ -7639,15 +7662,16 @@ function unlockSessionForms(sessionId, triggerCode) {
 const AUTO_ROUTE_CONFIG = {
   'F01': { roles: ['master'], fallback: 'admin' },
   'F03': { roles: ['trainer'], fallback: 'admin' },
-  'F05': { roles: ['master'], fallback: 'admin' },
+  'F05': { roles: ['trainer'], fallback: 'admin' },
   'F04': { roles: ['master'], fallback: 'admin' },
   'F06': { roles: ['master'], fallback: 'admin' },
   'F07': { roles: ['master'], fallback: 'admin' },
-  'F08': { roles: ['manager','trainer'], fallback: 'admin' },
+  'F08': { roles: ['trainer'], fallback: 'admin' },
   'F09': { roles: ['trainer'], fallback: 'admin' },
   'F10': { roles: ['trainer'], fallback: 'admin' },
   'F12': { roles: ['trainer'], fallback: 'admin' },
   'F13': { roles: ['trainer'], fallback: 'admin' },
+  'F14': { roles: ['trainer'], fallback: 'admin' },
 };
 
 function getAutoReviewer(code, formData) {
@@ -7698,7 +7722,7 @@ const WORKFLOW_CONFIG = {
     ],
     onComplete: 'calculateF02Score',
   },
-  // 单级审核表单（徒弟提交，师傅审核）
+  // 单级审核表单（提交人填写，下一角色审核）
   'F03': {
     steps: [
       { id: 'submitter', label: '提交', status: '待审核', role: 'master', action: 'submit', next: 'trainer' },
@@ -7713,10 +7737,10 @@ const WORKFLOW_CONFIG = {
     ],
     onComplete: 'unlockNext',
   },
-  'F05': {
+  'F05': { // 周带教工作复盘：师傅填写，培训/人才发展审核
     steps: [
-      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'trainee', action: 'submit', next: 'master' },
-      { id: 'master',  label: '师傅审核', status: '待师傅审批', role: 'master',  action: 'approve', next: null },
+      { id: 'master', label: '师傅填写', status: '待审核', role: 'master', action: 'submit', next: 'trainer' },
+      { id: 'trainer',  label: '专员审核', status: '待审核', role: 'trainer',  action: 'approve', next: null },
     ],
     onComplete: 'unlockNext',
   },
@@ -7734,26 +7758,25 @@ const WORKFLOW_CONFIG = {
     ],
     onComplete: 'unlockNext',
   },
-  'F08': { // 师傅师徒互评（ trainer 审核两角色评分）
+  'F08': { // 话术评分卡：主管填写，培训/人才发展审核
     steps: [
-      { id: 'master', label: '师傅自评', status: '待审核', role: 'master', action: 'submit', next: 'reviewer' },
-      { id: 'trainee', label: '徒弟自评', status: '待审核', role: 'trainee', action: 'submit', next: 'reviewer' },
-      { id: 'reviewer',  label: '专员审核', status: '待师傅评分', role: 'trainer',  action: 'approve', next: null },
+      { id: 'manager', label: '主管评分', status: '待审核', role: 'manager', action: 'submit', next: 'reviewer' },
+      { id: 'reviewer',  label: '专员审核', status: '待审核', role: 'trainer',  action: 'approve', next: null },
     ],
     onComplete: 'unlockNext',
     onUnlockTarget: ['F09', 'F10'],
   },
-  'F09': { // 徒弟评师傅（师傅填写）
+  'F09': { // 徒弟评师傅：徒弟填写，培训/人才发展审核
     steps: [
-      { id: 'master', label: '师傅评分', status: '待师傅评分', role: 'master', action: 'submit', next: 'reviewer' },
-      { id: 'reviewer',  label: '专员审核', status: '待师傅评分', role: 'trainer', action: 'approve', next: null },
+      { id: 'trainee', label: '徒弟评价', status: '待审核', role: 'trainee', action: 'submit', next: 'reviewer' },
+      { id: 'reviewer',  label: '专员审核', status: '待审核', role: 'trainer', action: 'approve', next: null },
     ],
     onComplete: 'calculateF02Score', // F02分数独立计算，此处仅为工作流完成标记
   },
   'F10': { // 主管评师傅（主管填写）
     steps: [
-      { id: 'manager', label: '主管评分', status: '待主管评分', role: 'manager', action: 'submit', next: 'reviewer' },
-      { id: 'reviewer',  label: '专员审核', status: '待师傅评分', role: 'trainer', action: 'approve', next: null },
+      { id: 'manager', label: '主管评分', status: '待审核', role: 'manager', action: 'submit', next: 'reviewer' },
+      { id: 'reviewer',  label: '专员审核', status: '待审核', role: 'trainer', action: 'approve', next: null },
     ],
     onComplete: 'calculateF02Score',
   },
@@ -9072,12 +9095,16 @@ function openFormModal(code) {
       modal?.addEventListener('input', saveF02Draft);
     } else {
       // ── 通用表单：查找当前用户可审核的待审批记录 ──
-      const pendingRecord = DB.records.find(r =>
+      // F12/F13/F14 的提交人与审核人同为 trainer。直接点表单卡片时应进入“新建”，
+      // 否则一旦存在本人/同角色待审记录，就会误进入审核模式，导致无法继续新增月度记录。
+      const sameRoleSubmitReviewCodes = ['F12', 'F13', 'F14'];
+      const shouldAutoOpenReview = !sameRoleSubmitReviewCodes.includes(code);
+      const pendingRecord = shouldAutoOpenReview ? DB.records.find(r =>
         r.code === code &&
         r.wfStep && r.wfStep !== 'completed' &&
         r.status && !['已完成','已审核'].includes(r.status) &&
         canUserApproveStep(code, r.wfStep, r)
-      );
+      ) : null;
 
       if (pendingRecord) {
         currentEditingRecord = pendingRecord;
@@ -9435,8 +9462,8 @@ const COLLECT_FIELD_MAP = {
   F06: {trainee:'f06-name',week:'f06-week',date:'f06-date',gain:'f06-gain',trouble:'f06-trouble',goal:'f06-goal'},
   F07: {trainee:'f07-name',audio:'f07-audio',date:'f07-date',good:'f07-good',improve:'f07-improve',practice:'f07-practice'},
   F08: {trainee:'f08-trainee',mentor:'f08-mentor',date:'f08-date',s1:'f08-s1',s2:'f08-s2',s3:'f08-s3',s4:'f08-s4',s5:'f08-s5',s6:'f08-s6',note:'f08-note'},
-  F09: {trainee:'f09-trainee',mentor:'f09-mentor',date:'f09-date',s1:'f09-s1',s2:'f09-s2',s3:'f09-s3',comment:'f09-comment'},
-  F10: {supervisor:'f10-supervisor',mentor:'f10-mentor',date:'f10-date',s1:'f10-s1',s2:'f10-s2',s3:'f10-s3',comment:'f10-comment'},
+  F09: {trainee:'f09-trainee',mentor:'f09-mentor',date:'f09-date',s1:'f09-s1',s2:'f09-s2',s3:'f09-s3',s4:'f09-s4',s5:'f09-s5',s6:'f09-s6',s7:'f09-s7',s8:'f09-s8',s9:'f09-s9',s10:'f09-s10',comment:'f09-comment'},
+  F10: {supervisor:'f10-supervisor',mentor:'f10-mentor',date:'f10-date',s1:'f10-s1',s2:'f10-s2',s3:'f10-s3',s4:'f10-s4',s5:'f10-s5',s6:'f10-s6',s7:'f10-s7',comment:'f10-comment'},
   F13: {trainee:'f13-trainee',mentor:'f13-mentor',joindate:'f13-joindate',date:'f13-date',perf:'f13-perf',compare:'f13-compare',result:'f13-result'},
   F14: {period:'f14-period',batch:'f14-batch',author:'f14-author',count:'f14-count',graduate:'f14-graduate',avg:'f14-avg',note:'f14-note'},
 };
@@ -10183,9 +10210,8 @@ async function submitForm(code) {
   }
 
   // ── 其他表单：创建新记录 ──
-  // F11 提交后自动审核（F04/F06/F07改为师傅审核）
-  // F06/F07 提交后自动审核（PRD要求）；F11 师傅资格认证自动审核
-  const autoReviewCodes = ['F06', 'F07', 'F11'];
+  // F11 师傅资格认证自动审核；F06/F07 走 trainee→master 工作流，避免状态已审核但 wfStep 仍待处理的分裂状态。
+  const autoReviewCodes = ['F11'];
   const isAutoReview = autoReviewCodes.includes(code);
   
   // 确保 F01 的 data.trainee 与 traineeName 同步
@@ -11451,15 +11477,13 @@ function autoFillF13(traineeName) {
   // F09 徒弟评师傅
   const f09 = recs.find(r => r.code === 'F09');
   const f09Score = f09
-    ? ((getNumVal(f09.data,'s1','sf-s1') + getNumVal(f09.data,'s2','sf-s2') +
-        getNumVal(f09.data,'s3','sf-s3')) / 3) * 10
+    ? Array.from({length:10}, (_, i) => getNumVal(f09.data, 's' + (i + 1), 'sf-s' + (i + 1))).reduce((a,b)=>a+b,0)
     : null;
 
   // F10 主管评师傅
   const f10 = recs.find(r => r.code === 'F10');
   const f10Score = f10
-    ? ((getNumVal(f10.data,'s1','sf-s1') + getNumVal(f10.data,'s2','sf-s2') +
-        getNumVal(f10.data,'s3','sf-s3')) / 3) * 10
+    ? Array.from({length:7}, (_, i) => getNumVal(f10.data, 's' + (i + 1), 'sf-s' + (i + 1))).reduce((a,b)=>a+b,0)
     : null;
 
   // 仅显示参考值，不自动覆盖主评分
@@ -11553,7 +11577,7 @@ function autoFillF14(period) {
 
   // 从 DB.trainees 统计
   const allTrainees = DB.trainees || [];
-  const inTraining = allTrainees.filter(t => t.status === 'active' || !t.status).length;
+  const inTraining = allTrainees.filter(t => ['active','在训','training'].includes(t.status) || !t.status).length;
 
   // 从 F13 已审核记录数统计出师
   const graduatedRecs = DB.records.filter(r =>

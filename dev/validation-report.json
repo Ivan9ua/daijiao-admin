@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-07-02T02:55:55.115430",
+  "timestamp": "2026-07-02T18:10:23.700075",
   "summary": {
     "total": 58,
     "passed": 58,
@@ -11,7 +11,7 @@
     {
       "name": "index.html 存在",
       "passed": true,
-      "detail": "678KB"
+      "detail": "679KB"
     },
     {
       "name": "server.js 存在",
@@ -206,7 +206,7 @@
     {
       "name": "角色 'admin' 已定义",
       "passed": true,
-      "detail": "出现 59 次"
+      "detail": "出现 61 次"
     },
     {
       "name": "角色 'trainee' 已定义",
@@ -216,17 +216,17 @@
     {
       "name": "角色 'master' 已定义",
       "passed": true,
-      "detail": "出现 216 次"
+      "detail": "出现 211 次"
     },
     {
       "name": "角色 'manager' 已定义",
       "passed": true,
-      "detail": "出现 116 次"
+      "detail": "出现 117 次"
     },
     {
       "name": "角色 'trainer' 已定义",
       "passed": true,
-      "detail": "出现 67 次"
+      "detail": "出现 72 次"
     },
     {
       "name": "角色 'candidate' 已定义",

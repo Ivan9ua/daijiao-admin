@@ -99,7 +99,10 @@ def login(pg, u, p):
     time.sleep(0.5*T)
 
 def logout(pg):
-    pg.evaluate("()=>{localStorage.clear();sessionStorage.clear()}")
+    try:
+        pg.evaluate("()=>{localStorage.clear();sessionStorage.clear()}")
+    except Exception as e:
+        log(f"logout skipped: {str(e)[:80]}", "INFO")
     time.sleep(0.5*T)
 
 def wm(pg, mid, timeout=5):
@@ -388,10 +391,10 @@ def t07_f05(pg):
         rec("F05-师傅提交",False,str(e)[:100]); logout(pg)
 
 # ══════════════════════════════════════
-# TEST 08: F06/F07 自动审核
+# TEST 08: F06/F07 徒弟提交后进入师傅审核
 # ══════════════════════════════════════
 def t08_auto(pg):
-    print("\n"+"="*60+"\nTEST 08: F06/F07 自动审核\n"+"="*60)
+    print("\n"+"="*60+"\nTEST 08: F06/F07 徒弟提交后进入师傅审核\n"+"="*60)
     for code, fields in [
         ("F06","document.getElementById('f06-name').value='房航宇';document.getElementById('f06-week').value='1';document.getElementById('f06-gain').value='本周学习产品知识和销售话术基本技巧。';document.getElementById('f06-trouble').value='话术不够熟练需要加强练习。';document.getElementById('f06-goal').value='下周重点练习异议处理话术。';"),
         ("F07","document.getElementById('f07-name').value='房航宇';document.getElementById('f07-audio').value='2026-06-22-李建国';document.getElementById('f07-date').value='2026-06-22';document.getElementById('f07-good').value='开场白非常自然能够抓住客户注意力产品介绍逻辑清晰表达流畅让客户快速了解产品核心卖点和优势。';document.getElementById('f07-improve').value='客户价格异议时回应略显生硬缺乏对客户心理把握没有充分了解客户真实需求就急于反驳导致沟通效果不佳。';document.getElementById('f07-practice').value='下周尝试使用价值导向异议处理方法先认同客户再引导理解产品核心价值同时加强倾听技巧训练提升客户沟通能力。';"),
@@ -403,11 +406,11 @@ def t08_auto(pg):
             js(pg,fields); time.sleep(0.5*T)
             jsa(pg,f"await submitForm('{code}')"); time.sleep(2*T); wait_sync(pg)
             rc = [r for r in records() if r['code']==code]
-            auto = any('已审核' in r['status'] or '已完成' in r['status'] for r in rc)
-            rec(f"{code}-自动审核", auto, f"cnt={len(rc)} {[r['status'] for r in rc]}")
+            waiting = any(r['status']=='待师傅审批' and r.get('wf_step')=='master' for r in rc)
+            rec(f"{code}-提交待师傅审批", waiting, f"cnt={len(rc)} {[(r['status'], r.get('wf_step')) for r in rc]}")
             logout(pg)
         except Exception as e:
-            rec(f"{code}-自动审核",False,str(e)[:100]); logout(pg)
+            rec(f"{code}-提交待师傅审批",False,str(e)[:100]); logout(pg)
 
 # ══════════════════════════════════════
 # TEST 09: F08/F09/F10/F12 评分表单
@@ -415,7 +418,7 @@ def t08_auto(pg):
 def t09_scores(pg):
     print("\n"+"="*60+"\nTEST 09: F08/F09/F10/F12 评分表单\n"+"="*60)
     try:
-        login(pg,"xiaoli","123456")
+        login(pg,"liuxia","123456")
         js(pg,"openFormModal('F08')"); time.sleep(2*T)
         rec("F08-打开", wm(pg,"modal-F08"))
         js(pg,"document.getElementById('f08-trainee').value='房航宇';document.getElementById('f08-mentor').value='李建国';['18','17','19','13','12','9'].forEach((v,i)=>document.getElementById('f08-s'+(i+1)).value=v);if(typeof calcF08Score==='function')calcF08Score();")
@@ -423,7 +426,8 @@ def t09_scores(pg):
         t = js(pg,"return document.getElementById('f08-total')?.textContent||''")
         rec("F08-计算", t=="88", f"total={t}")
         jsa(pg,"await submitForm('F08')"); time.sleep(2*T); wait_sync(pg)
-        rec("F08-提交", db_count("records","code='F08'")>0)
+        f08 = [r for r in records() if r['code']=='F08']
+        rec("F08-提交", any(r['status']=='待审核' and r.get('wf_step')=='reviewer' for r in f08), f"{[(r['status'], r.get('wf_step')) for r in f08]}")
         logout(pg)
     except Exception as e:
         rec("F08",False,str(e)[:100]); logout(pg)
@@ -617,9 +621,9 @@ def t16_visibility(pg):
     print("\n"+"="*60+"\nTEST 16: 角色表单可见性\n"+"="*60)
     for u,l,exp in [
         ("fanghangyu","徒弟",["F02","F06","F07","F09"]),
-        ("lijianguo","师傅",["F01","F02","F03","F04","F05","F09"]),
+        ("lijianguo","师傅",["F01","F02","F03","F04","F05"]),
         ("liuxia","主管",["F01","F02","F08","F10"]),
-        ("xiaoli","专员",["F01","F02","F08","F09","F10","F12","F13","F14"]),
+        ("xiaoli","专员",["F01","F02","F03","F05","F09","F12","F13","F14"]),
     ]:
         try:
             login(pg,u,"123456")

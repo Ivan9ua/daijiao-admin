@@ -48,6 +48,7 @@ cp dist/运维部署文档.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 cp dist/交付文档.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 cp docs/全面审计报告_v3.0.2_20260701.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 cp docs/修复回归报告_v3.0.2_20260702.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
+cp docs/MoA部署前Bug审计报告_v3.0.2_20260702.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 cp docs/Bug修复报告_v3.0.0_20260630.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 
 # 复制环境变量模板
@@ -157,6 +158,7 @@ pm2 restart all     # 重启服务
 - [运维交付文档](docs/运维交付文档.md) — 完整部署、运维、故障排查指南
 - [审计报告](docs/全面审计报告_v3.0.2_20260701.md) — 系统安全和功能审计
 - [修复回归报告](docs/修复回归报告_v3.0.2_20260702.md) — F12/candidate权限修复与92/92回归结果
+- [MoA部署前Bug审计报告](docs/MoA部署前Bug审计报告_v3.0.2_20260702.md) — 工作流深度审计、同步一致性、真实浏览器最终验证
 READMEEOF
 
 # 创建tar.gz包

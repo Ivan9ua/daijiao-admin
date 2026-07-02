@@ -1,5 +1,5 @@
 {
-  "ts": "2026-07-02 03:05:03",
+  "ts": "2026-07-02 16:03:19",
   "v": "v6.3",
   "total": 92,
   "passed": 92,
@@ -134,7 +134,7 @@
     {
       "name": "F02-找到记录",
       "passed": true,
-      "detail": "id=r_f02_test_1782932363"
+      "detail": "id=r_f02_test_1782979035"
     },
     {
       "name": "F02-师傅评分→徒弟自评",
@@ -207,9 +207,9 @@
       "detail": ""
     },
     {
-      "name": "F06-自动审核",
+      "name": "F06-提交待师傅审批",
       "passed": true,
-      "detail": "cnt=1 ['已审核']"
+      "detail": "cnt=1 [('待师傅审批', 'master')]"
     },
     {
       "name": "F07-打开",
@@ -217,9 +217,9 @@
       "detail": ""
     },
     {
-      "name": "F07-自动审核",
+      "name": "F07-提交待师傅审批",
       "passed": true,
-      "detail": "cnt=1 ['已审核']"
+      "detail": "cnt=1 [('待师傅审批', 'master')]"
     },
     {
       "name": "F08-打开",
@@ -234,7 +234,7 @@
     {
       "name": "F08-提交",
       "passed": true,
-      "detail": ""
+      "detail": "[('待审核', 'reviewer')]"
     },
     {
       "name": "F09-打开",
@@ -264,7 +264,7 @@
     {
       "name": "F10-提交",
       "passed": true,
-      "detail": "['待师傅评分']"
+      "detail": "['待审核']"
     },
     {
       "name": "F12-打开",

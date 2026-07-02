@@ -139,7 +139,6 @@ async function initDB() {
     enableKeepAlive: true,
     keepAliveInitialDelay: 30000,
     connectTimeout: 10000,
-    acquireTimeout: 15000,
   });
   // 测试连接
   const conn = await pool.getConnection();
@@ -677,11 +676,11 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
         'F02': {master:'master',trainee:'trainee',manager:'manager',trainer:'trainer'},
         'F03': {submitter:'master',trainer:'trainer'},
         'F04': {submitter:'trainee',master:'master'},
-        'F05': {submitter:'trainee',master:'master'},
+        'F05': {master:'master',trainer:'trainer'},
         'F06': {submitter:'trainee',master:'master'},
         'F07': {submitter:'trainee',master:'master'},
-        'F08': {master:'master',trainee:'trainee',reviewer:'trainer'},
-        'F09': {master:'master',reviewer:'trainer'},
+        'F08': {manager:'manager',reviewer:'trainer'},
+        'F09': {trainee:'trainee',reviewer:'trainer'},
         'F10': {manager:'manager',reviewer:'trainer'},
         'F12': {submitter:'trainer',reviewer:'trainer'},
         'F13': {submitter:'trainer',reviewer:'trainer'},
