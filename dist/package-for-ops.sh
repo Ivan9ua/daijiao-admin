@@ -49,6 +49,7 @@ cp dist/交付文档.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 cp docs/全面审计报告_v3.0.2_20260701.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 cp docs/修复回归报告_v3.0.2_20260702.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 cp docs/MoA部署前Bug审计报告_v3.0.2_20260702.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
+cp "docs/第一性原理对抗式审查报告_v3.0.2_20260702.md" "$OUTPUT_DIR/docs/" 2>/dev/null || true
 cp docs/Bug修复报告_v3.0.0_20260630.md "$OUTPUT_DIR/docs/" 2>/dev/null || true
 
 # 复制环境变量模板
