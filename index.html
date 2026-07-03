@@ -5306,11 +5306,6 @@ function renderSettingsInfo() {
     const modeLabels = { local: '本地存储' };
     const storageEl = document.getElementById('cfg-storage-mode');
     const syncBtn = document.getElementById('btn-sync-now');
-    if (modeEl) modeEl.textContent = modeLabels[da.mode] || '本地存储';
-    if (onlineEl) {
-      onlineEl.textContent = da.isOnline ? '在线' : '离线';
-      onlineEl.className = da.isOnline ? 'badge badge-green' : 'badge badge-red';
-    }
     if (storageEl) {
       const apiMode = window.apiAdapter && window.apiAdapter.mode === 'api';
       storageEl.textContent = apiMode ? '后端API (多人协作)' : (modeLabels[da.mode] || '本地存储');

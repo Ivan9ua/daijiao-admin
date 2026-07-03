@@ -7,7 +7,6 @@
 
 USE daijiao_admin;
 
-sql_line
 INSERT IGNORE INTO `users` (`id`, `username`, `password`, `name`, `role`, `team`, `status`, `center`, `dept1`, `dept2`, `position`, `level`, `master_id`, `manager_id`, `last_login`, `created_at`, `updated_at`) VALUES ('admin1','chuanfa','$2b$10$UKQc1mBlPO0NvYV/j5qtYOgMRmtrNyBDpTsvysZGA.zyK98khE4dy','系统管理员','admin','系统管理','active','','','','系统管理员','管理员','','','2026-07-01 19:31:01','2026-06-25 16:01:43','2026-07-01 19:31:01');
 INSERT IGNORE INTO `users` (`id`, `username`, `password`, `name`, `role`, `team`, `status`, `center`, `dept1`, `dept2`, `position`, `level`, `master_id`, `manager_id`, `last_login`, `created_at`, `updated_at`) VALUES ('trainee1','fanghangyu','$2b$10$CHFn0.yo2dVEWamL2yAWwedNINLx76QmjTGLreFGy6vrwkocjd0Vq','房航宇','trainee','','active','太原中心','太原','客服管理','','','','','2026-07-01 11:24:15','2026-06-30 19:39:05','2026-07-01 11:24:15');
 INSERT IGNORE INTO `users` (`id`, `username`, `password`, `name`, `role`, `team`, `status`, `center`, `dept1`, `dept2`, `position`, `level`, `master_id`, `manager_id`, `last_login`, `created_at`, `updated_at`) VALUES ('mentor31','万文文','$2b$10$5BmOnOBaWseKXAEnPYd9MOsasQAAmC1Te36J5NDYbx6aCEdrzmd.a','万文文','master','字节跳动M6-M8J','active','上海及全国分中心','长沙中电','资产保全管理','带教师傅','师傅','','','2026-07-01 01:36:36','2026-06-25 15:29:01','2026-07-01 01:36:36');
