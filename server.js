@@ -65,11 +65,11 @@ app.use(cors({
   origin: (origin, cb) => {
     // 允许无 origin 请求（同源、Postman、IP直接访问）
     if (!origin) return cb(null, true);
-    // 内网环境: 允许所有来源（若需严格限制，设置 CORS_ORIGINS 环境变量）
+    // 严格白名单：仅允许配置的来源
     if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
       cb(null, true);
     } else {
-      cb(null, true);  // 内网部署：放宽 CORS 限制
+      cb(null, false);
     }
   },
   credentials: true,
@@ -161,7 +161,7 @@ function validateDocId(docId) {
 
 // ── 安全修复 #2: 限速 ──
 const LOGIN_ATTEMPTS = new Map();
-const RATE_LIMIT = 200;
+const RATE_LIMIT = 8;
 const RATE_WINDOW = 60 * 1000;
 
 setInterval(() => {
@@ -381,6 +381,10 @@ async function canOperateWorkflowStep(user, dbRec) {
   }
   if (expectedRole === 'trainer') {
     // 培训/人才发展按分中心管理；本人提交的 F12-F14 也允许自审。
+    // P0修复：F12/F13/F14 的 reviewer 步骤禁止提交人自审（submitter!==self）
+    if (['F12','F13','F14'].includes(code) && step !== 'submitter' && dbRec.submitter_name === user.name) {
+      return false;
+    }
     return sameCenter(user, dbRec, trainee);
   }
   return false;
@@ -872,69 +876,79 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
       }
     }
     const af = extractAnalysisFields(r.code || dbRec.code, r.data || {});
-    await pool.execute(
-      `UPDATE records SET status=?, data=?, wf_step=?, wf_reject_step=?, reviewer=?, review_time=?, review_comment=?, review_logs=?, score=?, grade=?, mentor_name=?, form_date=?, session_id=IFNULL(NULLIF(?,\'\'),session_id) WHERE id=?`,
-      [r.status, JSON.stringify(r.data||{}), r.wf_step||'', r.wf_reject_step||'',
-       r.reviewer||'', r.review_time ? r.review_time.replace('T',' ').slice(0,19) : null, r.review_comment||'',
-       JSON.stringify(r.review_logs||[]), af.score, af.grade, af.mentor_name, af.form_date, r.session_id||'', req.params.id]
-    );
+    // P0修复：主记录更新 + 工作流副作用用事务包裹，防止崩溃致数据不一致
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      await conn.execute(
+        `UPDATE records SET status=?, data=?, wf_step=?, wf_reject_step=?, reviewer=?, review_time=?, review_comment=?, review_logs=?, score=?, grade=?, mentor_name=?, form_date=?, session_id=IFNULL(NULLIF(?,\'\'),session_id) WHERE id=?`,
+        [r.status, JSON.stringify(r.data||{}), r.wf_step||'', r.wf_reject_step||'',
+         r.reviewer||'', r.review_time ? r.review_time.replace('T',' ').slice(0,19) : null, r.review_comment||'',
+         JSON.stringify(r.review_logs||[]), af.score, af.grade, af.mentor_name, af.form_date, r.session_id||'', req.params.id]
+      );
 
-    // ── 服务端解锁链 + F01学员创建：工作流完成后自动处理 ──
-    if (r.wf_step === 'completed') {
-      const UNLOCK_MAP = { 'F01': ['F02','F03','F04','F05','F06','F07','F08','F09','F10'] };
-      try {
-        const [recRow] = await pool.execute('SELECT session_id, code, trainee_name, submitter_center, submitter_dept1, submitter_dept2 FROM records WHERE id=?', [req.params.id]);
-        const dbRec = recRow[0] || {};
-        const code = r.code || dbRec.code;
+      // ── 服务端解锁链 + F01学员创建：工作流完成后自动处理 ──
+      if (r.wf_step === 'completed') {
+        const UNLOCK_MAP = { 'F01': ['F02','F03','F04','F05','F06','F07','F08','F09','F10'] };
+        const [recRow] = await conn.execute('SELECT session_id, code, trainee_name, submitter_center, submitter_dept1, submitter_dept2 FROM records WHERE id=?', [req.params.id]);
+        const wfRec = recRow[0] || {};
+        const code = r.code || wfRec.code;
 
         // 解锁链
         const unlocks = UNLOCK_MAP[code];
-        if (unlocks && dbRec.session_id) {
-          const [sessRows] = await pool.execute('SELECT unlocked FROM sessions WHERE id=?', [dbRec.session_id]);
+        if (unlocks && wfRec.session_id) {
+          const [sessRows] = await conn.execute('SELECT unlocked FROM sessions WHERE id=?', [wfRec.session_id]);
           if (sessRows.length) {
             let existing = [];
             try { existing = JSON.parse(sessRows[0].unlocked || '[]'); } catch {}
             const merged = [...new Set([...existing, ...unlocks])];
-            await pool.execute('UPDATE sessions SET unlocked=? WHERE id=?', [JSON.stringify(merged), dbRec.session_id]);
+            await conn.execute('UPDATE sessions SET unlocked=? WHERE id=?', [JSON.stringify(merged), wfRec.session_id]);
           }
         }
 
         // 循环表单次数只在服务端确认 completed 后计入，防止待审核/伪造 cycle_counts 刷满进度。
-        if (['F03','F04','F05','F06','F07'].includes(code) && dbRec.session_id) {
-          const [sessRows] = await pool.execute('SELECT cycle_counts FROM sessions WHERE id=?', [dbRec.session_id]);
+        if (['F03','F04','F05','F06','F07'].includes(code) && wfRec.session_id) {
+          const [sessRows] = await conn.execute('SELECT cycle_counts FROM sessions WHERE id=?', [wfRec.session_id]);
           if (sessRows.length) {
             let counts = {};
             try { counts = JSON.parse(sessRows[0].cycle_counts || '{}'); } catch {}
             counts[code] = Math.max(0, parseInt(counts[code] || 0, 10) || 0) + 1;
-            await pool.execute('UPDATE sessions SET cycle_counts=? WHERE id=?', [JSON.stringify(counts), dbRec.session_id]);
+            await conn.execute('UPDATE sessions SET cycle_counts=? WHERE id=?', [JSON.stringify(counts), wfRec.session_id]);
           }
         }
 
         // F01完成后自动创建学员记录
         if (code === 'F01') {
           const data = typeof r.data === 'string' ? JSON.parse(r.data) : (r.data || {});
-          const traineeName = dbRec.trainee_name || data.trainee || data.master || '';
+          const traineeName = wfRec.trainee_name || data.trainee || data.master || '';
           const mentorName = data.master || data.f01Mentor || '';
           const supervisorName = data.supervisor || data.f01Supervisor || '';
           if (traineeName) {
-            const [existing] = await pool.execute('SELECT id FROM trainees WHERE name=?', [traineeName]);
+            const [existing] = await conn.execute('SELECT id FROM trainees WHERE name=?', [traineeName]);
             if (!existing.length) {
-              await pool.execute(
+              await conn.execute(
                 'INSERT INTO trainees (id, name, mentor, supervisor, join_date, status, week, f01_signed, center, dept1, dept2) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 ['t' + Date.now(), traineeName, mentorName, supervisorName, data.startDate || data.f01Start || null,
-                 '在训', 1, true, dbRec.submitter_center || '', dbRec.submitter_dept1 || '', dbRec.submitter_dept2 || '']
+                 '在训', 1, true, wfRec.submitter_center || '', wfRec.submitter_dept1 || '', wfRec.submitter_dept2 || '']
               );
             } else {
-              await pool.execute('UPDATE trainees SET f01_signed=true, mentor=IFNULL(NULLIF(?,\'\'),mentor), supervisor=IFNULL(NULLIF(?,\'\'),supervisor) WHERE name=?',
+              await conn.execute('UPDATE trainees SET f01_signed=true, mentor=IFNULL(NULLIF(?,\'\'),mentor), supervisor=IFNULL(NULLIF(?,\'\'),supervisor) WHERE name=?',
                 [mentorName, supervisorName, traineeName]);
             }
-            if (dbRec.session_id && mentorName) {
-              await pool.execute('UPDATE sessions SET master_name=IFNULL(NULLIF(?,\'\'),master_name), trainee_name=IFNULL(NULLIF(?,\'\'),trainee_name) WHERE id=?',
-                [mentorName, traineeName, dbRec.session_id]);
+            if (wfRec.session_id && mentorName) {
+              await conn.execute('UPDATE sessions SET master_name=IFNULL(NULLIF(?,\'\'),master_name), trainee_name=IFNULL(NULLIF(?,\'\'),trainee_name) WHERE id=?',
+                [mentorName, traineeName, wfRec.session_id]);
             }
           }
         }
-      } catch (e) { console.warn('[server-unlock] 失败:', e.message); }
+      }
+      await conn.commit();
+    } catch (e) {
+      await conn.rollback();
+      console.error('[RECORDS PUT TX ERROR]', e.message);
+      return res.status(500).json({ error: '服务内部错误' });
+    } finally {
+      conn.release();
     }
 
     auditLog(req.user, 'update', 'record', req.params.id, { status: r.status }, req.ip);
@@ -1258,7 +1272,7 @@ app.post('/api/db', authMiddleware, async (req, res) => {
       for (const r of data.records) {
         const af = extractAnalysisFields(r.code, r.data || {});
         await conn.execute(
-          'INSERT INTO records (id,code,name,trainee_id,trainee_name,submitter_name,submitter_center,submitter_dept1,submitter_dept2,submitter_position,submitter_level,session_id,status,data,wf_step,wf_reject_step,reviewer,review_time,review_comment,review_logs,submit_time,score,grade,mentor_name,form_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),data=VALUES(data),wf_step=VALUES(wf_step),reviewer=VALUES(reviewer),review_time=VALUES(review_time),review_comment=VALUES(review_comment),review_logs=VALUES(review_logs),score=VALUES(score),grade=VALUES(grade),mentor_name=VALUES(mentor_name),form_date=VALUES(form_date)',
+          'INSERT INTO records (id,code,name,trainee_id,trainee_name,submitter_name,submitter_center,submitter_dept1,submitter_dept2,submitter_position,submitter_level,session_id,status,data,wf_step,wf_reject_step,reviewer,review_time,review_comment,review_logs,submit_time,score,grade,mentor_name,form_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=IF(wf_step=\'completed\' OR status IN (\'已完成\',\'已审核\'),status,VALUES(status)),data=VALUES(data),wf_step=IF(wf_step=\'completed\' OR status IN (\'已完成\',\'已审核\'),wf_step,VALUES(wf_step)),reviewer=VALUES(reviewer),review_time=VALUES(review_time),review_comment=VALUES(review_comment),review_logs=VALUES(review_logs),score=VALUES(score),grade=VALUES(grade),mentor_name=VALUES(mentor_name),form_date=VALUES(form_date)',
           [r.id, r.code, r.name||'', r.trainee_id||'', r.trainee_name||'', r.submitter_name||'',
            r.submitter_center||'', r.submitter_dept1||'', r.submitter_dept2||'', r.submitter_position||'', r.submitter_level||'',
            r.session_id||'', r.status||'待审核', JSON.stringify(r.data||{}),

@@ -35,7 +35,7 @@ services:
       DB_USER: ${DB_USER:-daijiao}
       DB_PASSWORD: ${DB_PASSWORD:-daijiao123}
       DB_DATABASE: daijiao_admin
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      JWT_SECRET: ${JWT_SECRET:?必须设置JWT_SECRET环境变量，生成方法: openssl rand -hex 32}
       ADMIN_USERS: ${ADMIN_USERS:-admin}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     depends_on:

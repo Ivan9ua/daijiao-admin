@@ -10447,7 +10447,12 @@ async function submitForm(code) {
         f02Rec.data.supervisorScore = Math.round(s10.reduce((a,b)=>a+b,0)/s10.length * 10)/10;
       }
       if(f02Rec.data.traineeScore || f02Rec.data.supervisorScore) {
-        const base = parseScore(f02Rec.data.total || 0);
+        // P0修复：base 取纯师傅均分（从 f02MentorScores 计算），而非已加权的 total
+        const mentorScores = f02Rec.data?.f02MentorScores || [];
+        const validScores = mentorScores.filter(v => v !== '' && v != null && !isNaN(parseFloat(v)));
+        const base = validScores.length > 0
+          ? Math.round(validScores.reduce((a, b) => a + parseFloat(b), 0) / validScores.length * 10) / 10
+          : 0;
         const ts   = f02Rec.data.traineeScore || 0;
         const ss   = f02Rec.data.supervisorScore || 0;
         const newFinal = Math.round((base * 0.6 + ss * 0.2 + ts * 0.2) * 10) / 10;
@@ -11300,7 +11305,8 @@ function calcF12() {
   const processSub = Math.min(p1s+p2s+p3s, p1*100); // 上限100/人
   const resultSub  = Math.min(r1s+r2s, (r1+r2)*100); // 上限100/人（按业绩激励总人数）
   // 师傅激励（受200/人上限）
-  const cap = p1 > 0 ? p1 * 200 : 0;
+  // P0修复：上限基数取 max(p1, r1+r2)，防止有结果激励但无跟教时全部清零
+  const cap = Math.max(p1, r1 + r2) * 200;
   const mentorTotal = clamp(processSub + resultSub - deduct, 0, cap);
   // 总计 = 师傅激励 + 新人里程碑（里程碑不受师傅上限限制）
   const total = mentorTotal + milestoneSub;
