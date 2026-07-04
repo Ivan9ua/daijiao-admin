@@ -6,15 +6,13 @@ services:
     container_name: daijiao-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root123}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?必须设置DB_PASSWORD}
       MYSQL_DATABASE: daijiao_admin
       MYSQL_USER: ${DB_USER:-daijiao}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-daijiao123}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?必须设置DB_PASSWORD}
     volumes:
       - mysql_data:/var/lib/mysql
       - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
-    ports:
-      - "3306:3306"
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s

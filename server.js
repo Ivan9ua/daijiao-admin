@@ -36,15 +36,20 @@ const path = require('path');
 const PASSWORD_SALT = process.env.PASSWORD_SALT || 'daijiao-2025';
 function sha256Verify(input, storedHash) {
   const inputHash = crypto.createHash('sha256').update(PASSWORD_SALT + ':' + input).digest('hex');
-  return storedHash === 'sha256:' + inputHash;
+  const expected = 'sha256:' + inputHash;
+  // P2修复：使用恒定时间比较防止时序侧信道
+  if (storedHash.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(storedHash), Buffer.from(expected));
 }
 
 const app = express();
+// P2修复：信任反向代理，使 req.ip 正确解析 X-Forwarded-For
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 
 // ── CRITICAL: 拒绝默认 JWT_SECRET ──
 const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET || JWT_SECRET === 'change-me-in-production') {
+if (!JWT_SECRET || JWT_SECRET === 'change-me-in-production' || JWT_SECRET.length < 32) {
   console.error('❌ 安全错误: 必须设置 JWT_SECRET 环境变量（不可使用默认值）');
   console.error('   生成方法: openssl rand -hex 32');
   process.exit(1);
@@ -53,9 +58,17 @@ const JWT_EXPIRES = process.env.JWT_EXPIRES || '24h';
 const SALT_ROUNDS = 10;
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2MB
 
-// ── 安全修复 #4: helmet 安全头（内网应用，禁用 CSP 避免阻断 inline 事件）──
+// ── 安全修复 #4: helmet 安全头（P2修复：启用基本CSP）──
 app.use(helmet({
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "https://cdn.tailwindcss.com", "https://cdn.jsdelivr.net"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", "data:", "blob:"],
+      connectSrc: ["'self'"],
+    },
+  },
   crossOriginEmbedderPolicy: false,
 }));
 
@@ -1267,7 +1280,13 @@ app.post('/api/db', authMiddleware, async (req, res) => {
     await conn.beginTransaction();
 
     if (Array.isArray(data.users)) {
+      const VALID_ROLES_IMPORT = ['admin','trainee','master','manager','trainer','candidate'];
       for (const u of data.users) {
+        // P2修复：校验role字段
+        if (!VALID_ROLES_IMPORT.includes(u.role)) {
+          await conn.rollback();
+          return res.status(400).json({ error: `用户 ${u.username || u.id} 角色无效: ${u.role}` });
+        }
         // 处理密码：前端SHA-256格式直接存储，明文则bcrypt哈希
         let hash;
         if (!u.password) {

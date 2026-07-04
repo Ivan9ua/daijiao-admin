@@ -29,9 +29,11 @@ module.exports = {
     error_file: './logs/error.log',
     log_date_format: 'YYYY-MM-DD HH:mm:ss',
     merge_logs: true,
-    // 日志轮转（防止单文件过大）
-    max_size: '10M',
-    retain: '7',
+    // 日志轮转：需安装 pm2-logrotate 模块
+    // 安装方法: npm install -g pm2@latest && pm2 install pm2-logrotate
+    // pm2 set pm2-logrotate:max_size 10M
+    // pm2 set pm2-logrotate:retain 7
+    // pm2 set pm2-logrotate:enabled true
 
     // 优雅关闭
     kill_timeout: 5000,

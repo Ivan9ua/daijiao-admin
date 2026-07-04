@@ -103,11 +103,12 @@ case "${1:-help}" in
     npm ci --production 2>/dev/null || npm install --production
     # 2. 检查 MySQL
     echo "  [2/6] 检查数据库..."
-    if mysql -u "${DB_USER:-root}" -p"${DB_PASSWORD}" -h "${DB_HOST:-localhost}" -e "USE daijiao_admin" 2>/dev/null; then
+    # P1修复：使用MYSQL_PWD环境变量而非-p参数，防止密码泄露到ps输出
+    if MYSQL_PWD="${DB_PASSWORD}" mysql -u "${DB_USER:-root}" -h "${DB_HOST:-localhost}" -e "USE daijiao_admin" 2>/dev/null; then
       echo "    数据库已存在"
     else
       echo "    创建数据库..."
-      mysql -u "${DB_USER:-root}" -p"${DB_PASSWORD}" -h "${DB_HOST:-localhost}" < schema.sql 2>/dev/null || echo "    ⚠️ 建表失败，请手动执行: mysql -u root -p < schema.sql"
+      MYSQL_PWD="${DB_PASSWORD}" mysql -u "${DB_USER:-root}" -h "${DB_HOST:-localhost}" < schema.sql 2>/dev/null || echo "    ⚠️ 建表失败，请手动执行: mysql -u root -p < schema.sql"
     fi
     # 3. 初始化管理员密码
     echo "  [3/6] 初始化管理员..."

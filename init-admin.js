@@ -15,7 +15,7 @@ async function main() {
   const password = process.argv[2] || '123456';
   const hash = await bcrypt.hash(password, SALT_ROUNDS);
 
-  console.log(`密码: ${password}`);
+  console.log(`管理员账号已设置（密码已加密，不回显明文）`);
   console.log(`bcrypt hash: ${hash}`);
 
   // 更新 schema.sql 中的占位符

@@ -3328,6 +3328,12 @@ async function _doSyncToApi(DB) {
             if (!prev || _resp.status !== 403) {
               throw new Error('records ' + (prev ? 'PUT' : 'POST') + ' ' + rec.code + ' 失败: HTTP ' + _resp.status + ' ' + _errText.slice(0, 120));
             }
+            // P1修复：403时回退本地记录到上次同步版本，防止UI持续显示错误工作流状态
+            const syncedRec = _lastSyncedRecords.find(r => r.id === rec.id);
+            if (syncedRec) {
+              const idx = DB.records.findIndex(r => r.id === rec.id);
+              if (idx >= 0) DB.records[idx] = JSON.parse(JSON.stringify(syncedRec));
+            }
           }
           // POST 成功后立即更新同步基准，防止下次循环重复 POST
           if (!prev && _resp.ok) {
@@ -3405,12 +3411,15 @@ async function syncFromApi() {
       const localRecords = DB.records || [];
       const _lastSyncedMap = {};
       _lastSyncedRecords.forEach(r => { _lastSyncedMap[r.id] = r; });
+      // P1修复：用Map替代find，将O(n²)合并降为O(n)
+      const apiRecordMap = {};
+      apiRecords.forEach(ar => { apiRecordMap[ar.id] = ar; });
       const mergedRecords = [];
       const seenIds = new Set();
       // 本地记录：脏检测但服从服务端完成态（其他用户已完成的记录不容本地覆盖）
       localRecords.forEach(lr => {
         const prev = _lastSyncedMap[lr.id];
-        const apiRec = apiRecords.find(ar => ar.id === lr.id);
+        const apiRec = apiRecordMap[lr.id];
         const isDirty = !prev || JSON.stringify(prev) !== JSON.stringify(lr);
         const apiIsTerminal = apiRec && (apiRec.wfStep === 'completed' || ['已完成','已审核'].includes(apiRec.status));
         if (isDirty) {
@@ -7843,14 +7852,14 @@ const WORKFLOW_CONFIG = {
       { id: 'submitter', label: '提交', status: '待审核', role: 'trainer', action: 'submit', next: 'reviewer' },
       { id: 'reviewer', label: '专员审核', status: '待审核', role: 'trainer', action: 'approve', next: null },
     ],
-    onComplete: 'unlockNext',
+    onComplete: 'noop',
   },
   'F14': { // 汇总台账（trainer提交审核）
     steps: [
       { id: 'submitter', label: '提交', status: '待审核', role: 'trainer', action: 'submit', next: 'reviewer' },
       { id: 'reviewer', label: '专员审核', status: '待审核', role: 'trainer', action: 'approve', next: null },
     ],
-    onComplete: 'unlockNext',
+    onComplete: 'noop',
   },
 };
 
@@ -7913,6 +7922,12 @@ function canUserApproveStep(code, stepId, rec) {
         const t = db.trainees?.find(t => t.name === rec.traineeName);
         return (t && t.mentor === myName) || currentUser?.role === 'admin';
       }
+    }
+    // P1修复：F08/F10 manager步骤需验证是指定主管
+    if (['F08','F10'].includes(code) && (stepId === 'manager' || step.role === 'manager')) {
+      const db = typeof loadDataSafe === 'function' ? loadDataSafe() : {trainees:[]};
+      const t = db.trainees?.find(t => t.name === rec.traineeName);
+      return (t && t.supervisor === myName) || currentUser?.role === 'admin';
     }
     // trainer 审核/汇总必须限制在本人分中心，不能只看角色。
     if (step.role === 'trainer') {
@@ -10452,7 +10467,7 @@ async function submitForm(code) {
       );
       if(f09Recs.length > 0) {
         const s9 = f09Recs.map(r => {
-          // F09有10个维度(s1-s10)，每项满分3分，总分30
+          // F09有10个维度(s1-s10)，每项满分10分，总分100
           let sum = 0;
           for(let i=1;i<=10;i++) { sum += getNumVal(r.data, `s${i}`, `sf-s${i}`); }
           return sum;
