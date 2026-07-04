@@ -39,6 +39,8 @@ log() {
 log "开始备份 ${DB_DATABASE}..."
 
 # ── 执行备份 ──
+# P1修复：保存stderr而非丢弃，备份后验证完整性和文件大小
+ERR_FILE="${BACKUP_DIR}/.backup_err.tmp"
 if mysqldump \
   -h "$DB_HOST" \
   -u "$DB_USER" \
@@ -47,13 +49,30 @@ if mysqldump \
   --routines \
   --triggers \
   --default-character-set=utf8mb4 \
-  "$DB_DATABASE" 2>/dev/null | gzip > "$BACKUP_FILE"; then
+  "$DB_DATABASE" 2>"$ERR_FILE" | gzip > "$BACKUP_FILE"; then
   
+  # P1修复：验证备份文件大小（>100字节）和gzip完整性
+  FILE_BYTES=$(stat -f%z "$BACKUP_FILE" 2>/dev/null || stat -c%s "$BACKUP_FILE" 2>/dev/null || echo 0)
+  if [ "$FILE_BYTES" -lt 100 ]; then
+    log "❌ 备份文件过小(${FILE_BYTES}字节)，可能失败"
+    rm -f "$BACKUP_FILE" "$ERR_FILE"
+    exit 1
+  fi
+  if ! gzip -t "$BACKUP_FILE" 2>/dev/null; then
+    log "❌ 备份文件gzip完整性校验失败"
+    rm -f "$BACKUP_FILE" "$ERR_FILE"
+    exit 1
+  fi
   FILE_SIZE=$(ls -lh "$BACKUP_FILE" | awk '{print $5}')
   log "✅ 备份成功: ${BACKUP_FILE} (${FILE_SIZE})"
+  # 如有stderr警告，记录到日志
+  if [ -s "$ERR_FILE" ]; then
+    log "⚠️  备份过程警告: $(head -3 "$ERR_FILE")"
+  fi
+  rm -f "$ERR_FILE"
 else
   log "❌ 备份失败"
-  rm -f "$BACKUP_FILE"
+  rm -f "$BACKUP_FILE" "$ERR_FILE"
   exit 1
 fi
 

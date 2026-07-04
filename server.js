@@ -33,7 +33,7 @@ const path = require('path');
 
 
 // ── 前端SHA-256密码兼容 ──────────────────────────────────
-const PASSWORD_SALT = 'daijiao-2025';
+const PASSWORD_SALT = process.env.PASSWORD_SALT || 'daijiao-2025';
 function sha256Verify(input, storedHash) {
   const inputHash = crypto.createHash('sha256').update(PASSWORD_SALT + ':' + input).digest('hex');
   return storedHash === 'sha256:' + inputHash;
@@ -103,7 +103,9 @@ app.use((req, res, next) => {
 
 // ── 全局速率限制（内存 Map，每 IP 每分钟 200 次）──
 const GLOBAL_RATE = new Map();
-setInterval(() => { GLOBAL_RATE.clear(); }, 60000);
+// P1修复：保存 setInterval ID 用于优雅停机时清理
+let _ivGlobalRate, _ivHealthCheck, _ivLoginAttempts;
+_ivGlobalRate = setInterval(() => { GLOBAL_RATE.clear(); }, 60000);
 app.use((req, res, next) => {
   if (req.path === '/api/health') return next();
   const ip = req.ip || req.connection.remoteAddress;
@@ -143,7 +145,7 @@ async function initDB() {
     charset: 'utf8mb4',
     timezone: '+08:00',
     waitForConnections: true,
-    connectionLimit: parseInt(process.env.DB_POOL_SIZE) || 100,
+    connectionLimit: parseInt(process.env.DB_POOL_SIZE) || 20,
     queueLimit: 0,
     enableKeepAlive: true,
     keepAliveInitialDelay: 30000,
@@ -154,7 +156,7 @@ async function initDB() {
   console.log('✅ MySQL 已连接');
   conn.release();
   // 连接池健康检查
-  setInterval(async () => {
+  _ivHealthCheck = setInterval(async () => {
     try { await pool.execute('SELECT 1'); } 
     catch (e) { console.error('[DB POOL ERROR]', e.message); }
   }, 30000);
@@ -173,7 +175,7 @@ const LOGIN_ATTEMPTS = new Map();
 const RATE_LIMIT = 8;
 const RATE_WINDOW = 60 * 1000;
 
-setInterval(() => {
+_ivLoginAttempts = setInterval(() => {
   const now = Date.now();
   for (const [ip, rec] of LOGIN_ATTEMPTS) {
     if (now >= rec.resetAt) LOGIN_ATTEMPTS.delete(ip);
@@ -228,7 +230,15 @@ async function auditLog(user, action, targetType, targetId, detail, ip) {
       'INSERT INTO audit_log (user_name, user_role, action, target_type, target_id, detail, ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [user.name, user.role, action, targetType, targetId, JSON.stringify(detail || {}), ip || '']
     );
-  } catch (e) { /* 审计日志失败不阻塞业务 */ }
+  } catch (e) {
+    // P1修复：审计日志DB写入失败时降级到文件日志，不静默吞错
+    try {
+      const logDir = path.join(__dirname, 'logs');
+      if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
+      fs.appendFileSync(path.join(logDir, 'audit-fallback.log'),
+        `[${new Date().toISOString()}] ${user?.name||'?'}(${user?.role||'?'}) ${action} ${targetType}:${targetId} ${JSON.stringify(detail||{})} ip=${ip||''}\n`);
+    } catch {}
+  }
 }
 
 // ── 从表单JSON数据中提取结构化分析字段 ──
@@ -431,6 +441,7 @@ app.get('/api/health', async (req, res) => {
       uptime: Math.floor(process.uptime()),
       dbConnected: true,
       authConfigured: !!process.env.JWT_SECRET,
+      memRSS: Math.round(process.memoryUsage().rss / 1024 / 1024) + 'MB',
     });
   } catch (e) {
     res.status(503).json({ status: 'error', dbConnected: false });
@@ -600,10 +611,11 @@ app.put('/api/users/:id/password', authMiddleware, async (req, res) => {
   try {
     // 非 admin 需要验证旧密码
     if (req.user.role !== 'admin') {
-      const [rows] = await pool.execute('SELECT password FROM users WHERE id=?', [req.params.id]);
+      const [rows] = await pool.execute('SELECT password, pwd_changed FROM users WHERE id=?', [req.params.id]);
       if (rows.length === 0) return res.status(404).json({ error: '用户不存在' });
-      // 首次登录改密：验证当前密码是否为默认密码，是则免旧密码验证
-      if (firstLogin) {
+      // P1修复：服务端用 pwd_changed 字段判断是否首次登录，不信任客户端 firstLogin 参数
+      const isFirstLogin = !rows[0].pwd_changed;
+      if (isFirstLogin) {
         const DEFAULT_PWD = '123456';
         const isDefault = await bcrypt.compare(DEFAULT_PWD, rows[0].password);
         if (!isDefault) {
@@ -684,6 +696,8 @@ app.post('/api/trainees', authMiddleware, async (req, res) => {
     return res.status(403).json({ error: "权限不足" });
   }
   if (!t.name) return res.status(400).json({ error: '学员姓名不能为空' });
+  // P1修复：ID格式校验，防止XSS注入
+  if (!t.id || !DOCID_REGEX.test(t.id)) return res.status(400).json({ error: '无效的ID格式' });
   try {
     const user = await getUserProfile(req.user);
     if (!hasTraineeWriteScope(user, t)) {
@@ -813,6 +827,8 @@ app.post('/api/records', authMiddleware, async (req, res) => {
     return res.status(403).json({ error: '权限不足' });
   }
   const r = req.body;
+  // P1修复：ID格式校验，防止XSS注入
+  if (!r.id || !DOCID_REGEX.test(r.id)) return res.status(400).json({ error: '无效的ID格式' });
   if (!r.code || !VALID_CODES.includes(r.code)) {
     return res.status(400).json({ error: '无效的表单代码' });
   }
@@ -1126,7 +1142,7 @@ app.get('/api/db', authMiddleware, async (req, res) => {
       const [uRow] = await pool.execute('SELECT center FROM users WHERE id=?', [req.user.id]);
       const myCenter = uRow[0]?.center || '';
       if (myCenter) {
-        [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id, last_login FROM users WHERE center=? OR role IN ("admin","trainer")', [myCenter]);
+        [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id, last_login FROM users WHERE center=?', [myCenter]);
       } else {
         [users] = await pool.execute('SELECT id, username, name, role, team, status, center, dept1, dept2, position, level, master_id, manager_id, last_login FROM users WHERE id=?', [req.user.id]);
       }
@@ -1255,7 +1271,9 @@ app.post('/api/db', authMiddleware, async (req, res) => {
         // 处理密码：前端SHA-256格式直接存储，明文则bcrypt哈希
         let hash;
         if (!u.password) {
-          hash = await bcrypt.hash('123456', SALT_ROUNDS);
+          // P1修复：无密码时不默认123456，拒绝导入
+          await conn.rollback();
+          return res.status(400).json({ error: `用户 ${u.username || u.id} 缺少密码字段，请补全后重新导入` });
         } else if (u.password.startsWith('sha256:') || u.password.startsWith('$2b$') || u.password.startsWith('$2a$')) {
           hash = u.password;  // 已哈希，直接存储
         } else {
@@ -1305,7 +1323,7 @@ app.post('/api/db', authMiddleware, async (req, res) => {
     auditLog(req.user, 'import', 'db', 'all', { users: data.users?.length, records: data.records?.length }, req.ip);
     res.json({ success: true });
   } catch (e) {
-    await conn.rollback();
+    try { await conn.rollback(); } catch {}
     console.error('[DB IMPORT ERROR]', e.message);
     res.status(500).json({ error: '数据导入失败' });
   } finally {
@@ -1350,6 +1368,10 @@ async function start() {
     // 优雅停机
     async function shutdown(signal) {
       console.log(`\n⏹️  收到 ${signal}，正在优雅关闭...`);
+      // P1修复：清理定时器，防止停机过程中触发 unhandledRejection
+      clearInterval(_ivGlobalRate);
+      clearInterval(_ivHealthCheck);
+      clearInterval(_ivLoginAttempts);
       server.close(async () => {
         console.log('   HTTP 服务器已关闭');
         if (pool) {

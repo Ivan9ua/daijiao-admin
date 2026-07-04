@@ -15,7 +15,8 @@
   s.onload = function(){ loaded = true; };
   s.onerror = function(){ if(!loaded) loadLocal(); };
   document.head.appendChild(s);
-  setTimeout(function(){ if(!loaded) loadLocal(); }, 5000);
+  // P1修复：CDN超时从5秒降到0.5秒，减少内网白屏时间
+  setTimeout(function(){ if(!loaded) loadLocal(); }, 500);
   function loadLocal(){
     if(loaded) return; loaded = true;
     var l = document.createElement('script');
@@ -6975,7 +6976,7 @@ function showTraineeDetail(id) {
       <td class="font-mono text-xs">${escHtml(r.code)}</td>
       <td>${escHtml(r.name)}</td>
       <td>${r.submitTime || '—'}</td>
-      <td><span class="badge ${badgeMap[r.status]||'badge-gray'}">${r.status}</span></td>
+      <td><span class="badge ${badgeMap[r.status]||'badge-gray'}">${escHtml(r.status)}</span></td>
       <td><button class="btn btn-sm btn-secondary" onclick="openFormModal('${r.code}')">填写/查看</button></td>
     </tr>`;
   }).join('');
@@ -7390,7 +7391,7 @@ function renderFormList(page) {
       <td style="font-size:12px;color:#9ca3af;">${r.submitterCenter && r.submitterDept1 ? escHtml(r.submitterCenter + ' · ' + r.submitterDept1) : '—'}</td>
       <td style="font-size:12.5px;color:#6b7280;">${r.submitTime || '—'}</td>
       <td>
-        <span style="display:inline-flex;align-items:center;font-size:12px;padding:2px 8px;border-radius:6px;${stStyle}">${r.status}</span>
+        <span style="display:inline-flex;align-items:center;font-size:12px;padding:2px 8px;border-radius:6px;${stStyle}">${escHtml(r.status)}</span>
         ${overdueTag}
         ${r.status==='待审核' && r.reviewer ? `<span style="font-size:11px;color:#9ca3af;margin-left:6px;" title="分配给：${escHtml(r.reviewer)}">→ ${escHtml(r.reviewer.slice(0,6))}</span>` : ''}
       </td>
@@ -8296,7 +8297,7 @@ function viewRecord(id) {
       <div class="grid grid-cols-2 gap-2 text-sm">
         <div><span class="text-gray-500">提交人：</span><span class="font-medium">${escHtml(rec.traineeName)}</span></div>
         <div><span class="text-gray-500">提交时间：</span><span class="font-medium">${rec.submitTime ? rec.submitTime.replace('T',' ').slice(0,16) : '—'}</span></div>
-        <div><span class="text-gray-500">状态：</span><span class="badge ${{'已审核':'badge-green','待审核':'badge-yellow','已驳回':'badge-red','已提交':'badge-blue','逾期':'badge-red','未提交':'badge-gray'}[rec.status] || 'badge-gray'}">${rec.status}</span></div>
+        <div><span class="text-gray-500">状态：</span><span class="badge ${{'已审核':'badge-green','待审核':'badge-yellow','已驳回':'badge-red','已提交':'badge-blue','逾期':'badge-red','未提交':'badge-gray'}[rec.status] || 'badge-gray'}">${escHtml(rec.status)}</span></div>
         <div><span class="text-gray-500">表单编号：</span><span class="font-medium">${rec.code}</span></div>
       </div>
       ${orgInfoHtml}
@@ -11142,9 +11143,12 @@ function calcF02Score() {
       hasData = allMentorInputs.slice(w*4,w*4+4).some(el=>el.value!=='');
     }
     if(hasData) {
-      const avgM=wm.reduce((a,b)=>a+b,0)/4;
-      const avgS=ws.reduce((a,b)=>a+b,0)/4;
-      const avgU=wu.reduce((a,b)=>a+b,0)/4;
+      const validM = wm.filter(v => v > 0);
+      const validS = ws.filter(v => v > 0);
+      const validU = wu.filter(v => v > 0);
+      const avgM = validM.length > 0 ? validM.reduce((a,b)=>a+b,0)/validM.length : 0;
+      const avgS = validS.length > 0 ? validS.reduce((a,b)=>a+b,0)/validS.length : 0;
+      const avgU = validU.length > 0 ? validU.reduce((a,b)=>a+b,0)/validU.length : 0;
       // 根据当前阶段决定周均分显示方式
       let weekFinal;
       if(step === 'completed') {
@@ -11324,7 +11328,7 @@ function calcF12() {
   if(document.getElementById('f12-milestone-sub')) document.getElementById('f12-milestone-sub').textContent = `¥${milestoneSub}`;
 
   // 上限逻辑：过程激励上限¥100/人，结果激励上限¥100/人，师傅总上限¥200/人
-  const processSub = Math.min(p1s+p2s+p3s, p1*100); // 上限100/人
+  const processSub = Math.min(p1s+p2s+p3s, Math.max(p1, p2, p3)*100); // 上限100/人
   const resultSub  = Math.min(r1s+r2s, (r1+r2)*100); // 上限100/人（按业绩激励总人数）
   // 师傅激励（受200/人上限）
   // P0修复：上限基数取 max(p1, r1+r2)，防止有结果激励但无跟教时全部清零
@@ -11434,7 +11438,7 @@ function autoFillF12() {
   if(!month) { toast('请先选择核算月份', 'info'); return; }
 
   const monthPrefix = month; // "2025-04"
-  const approved = ['已提交','待审核','已审核','已完成'];
+  const approved = ['已审核','已完成'];
 
   // 过滤该师傅/该月的提交记录
   const matchRecs = DB.records.filter(r => {
@@ -11451,7 +11455,7 @@ function autoFillF12() {
   });
 
   // 各项计数
-  const p1 = matchRecs.filter(r => ['F03','F05'].includes(r.code)).length;  // 带教跟教
+  const p1 = new Set(matchRecs.filter(r => ['F03','F05'].includes(r.code)).map(r => r.traineeName)).size;  // 带教跟教（去重人数）
   const p2 = matchRecs.filter(r => r.code === 'F04').length;                 // 话术对练
   const p3 = matchRecs.filter(r => r.code === 'F07').length;                 // 录音拆解
 
@@ -11493,7 +11497,7 @@ function autoFillF13(traineeName) {
   }
 
   DB = loadDataSafe();
-  const approved = ['已提交','待审核','已审核','已完成'];
+  const approved = ['已审核','已完成'];
   const recs = DB.records.filter(r => approved.includes(r.status) && r.traineeName === traineeName);
 
   // F02 综合得分
@@ -11607,7 +11611,7 @@ function autoFillF13(traineeName) {
 function autoFillF14(period) {
   if(!period) return;
   DB = loadData();
-  const approved = ['已提交','待审核','已审核','已完成'];
+  const approved = ['已审核','已完成'];
 
   // 从 DB.trainees 统计
   const allTrainees = DB.trainees || [];
