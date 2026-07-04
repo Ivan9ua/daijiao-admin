@@ -1,5 +1,5 @@
 #!/bin/bash
-# 运维版本打包脚本 v3.0.3
+# 运维版本打包脚本 v3.0.4
 # 用法: ./dist/package-for-ops.sh
 
 set -e
@@ -7,7 +7,7 @@ set -e
 PROJECT_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$PROJECT_ROOT"
 
-VERSION="3.0.3"
+VERSION="3.0.4"
 PACKAGE_NAME="daijiao-admin-v${VERSION}"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 OUTPUT_DIR="/tmp/${PACKAGE_NAME}_${TIMESTAMP}"
@@ -114,7 +114,7 @@ chmod +x "$OUTPUT_DIR/healthcheck.sh"
 # 创建README
 echo "  创建README..."
 cat > "$OUTPUT_DIR/README.md" << 'READMEEOF'
-# 传发金融·标准带教管理系统 v3.0.3
+# 传发金融·标准带教管理系统 v3.0.4
 
 ## 快速部署（4步）
 

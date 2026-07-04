@@ -1263,7 +1263,7 @@ app.get('/api/db', authMiddleware, async (req, res) => {
       s.startDate = s.start_date;
       s.cycleCounts = s.cycle_counts;
     });
-    res.json({ version: 'v3.0.2', users, trainees, records, sessions });
+    res.json({ version: 'v3.0.4', users, trainees, records, sessions });
   } catch (e) {
     res.status(500).json({ error: '服务内部错误' });
   }
