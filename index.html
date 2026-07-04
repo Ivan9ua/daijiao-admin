@@ -3428,16 +3428,38 @@ async function syncFromApi() {
         if (!seenIds.has(ar.id)) mergedRecords.push(ar);
       });
 
+      // P0修复：合并 trainees，保留本地已修改的记录（如 F02 评分写入的 score）
+      const apiTrainees = apiData.trainees || [];
+      const localTrainees = DB.trainees || [];
+      const _lastTraineeMap = {};
+      (_lastSyncedTrainees || []).forEach(t => { _lastTraineeMap[t.id] = t; });
+      const mergedTrainees = [];
+      const seenTraineeIds = new Set();
+      localTrainees.forEach(lt => {
+        const prev = _lastTraineeMap[lt.id];
+        const apiT = apiTrainees.find(at => at.id === lt.id);
+        const isDirty = !prev || JSON.stringify(prev) !== JSON.stringify(lt);
+        if (isDirty) {
+          mergedTrainees.push(lt);
+        } else {
+          mergedTrainees.push(apiT || lt);
+        }
+        seenTraineeIds.add(lt.id);
+      });
+      apiTrainees.forEach(at => {
+        if (!seenTraineeIds.has(at.id)) mergedTrainees.push(at);
+      });
+
       // 写入 localStorage
       localStorage.setItem('zf_users', JSON.stringify(apiData.users || []));
-      localStorage.setItem('zf_trainees', JSON.stringify(apiData.trainees || []));
+      localStorage.setItem('zf_trainees', JSON.stringify(mergedTrainees));
       localStorage.setItem('zf_records', JSON.stringify(mergedRecords));
       localStorage.setItem('zf_sessions', JSON.stringify(apiData.sessions || []));
       // 更新内存 DB
       DB = {
         version: DATA_VERSION,
         users: apiData.users || [],
-        trainees: apiData.trainees || [],
+        trainees: mergedTrainees,
         records: mergedRecords,
         sessions: apiData.sessions || [],
       };

@@ -77,8 +77,17 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 
-// ── 安全修复 #3: Body 限制 2MB ──
-app.use(express.json({ limit: MAX_BODY_BYTES }));
+// ── 安全修复 #3: Body 限制 ──
+// P0修复：/api/db 全量导入需要更大 body 限制(20MB)，其他路由保持 2MB
+const jsonParser = express.json({ limit: MAX_BODY_BYTES });
+const jsonParserLarge = express.json({ limit: 20 * 1024 * 1024 });
+app.use((req, res, next) => {
+  if (req.path === '/api/db' && req.method === 'POST') {
+    jsonParserLarge(req, res, next);
+  } else {
+    jsonParser(req, res, next);
+  }
+});
 
 // ── 安全修复 #11: 请求日志（脱敏）──
 app.use((req, res, next) => {
@@ -1315,6 +1324,14 @@ app.use((err, req, res, next) => {
   // 安全修复 #9: 错误脱敏
   console.error(`[ERROR] ${req.method} ${req.path}:`, err.message);
   res.status(500).json({ error: '服务内部错误' });
+});
+
+// ── P0修复：进程级错误处理，防止 unhandledRejection 导致 PM2 崩溃重启 ──
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('[UNHANDLED REJECTION]', reason instanceof Error ? reason.message : reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[UNCAUGHT EXCEPTION]', err.message, err.stack);
 });
 
 // ── 启动 ──
