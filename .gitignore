@@ -35,6 +35,7 @@ __pycache__/
 
 # ── Claude Code ──
 .claude/
+CLAUDE.md
 
 # ── Hermes Agent ──
 .workbuddy-memory/
