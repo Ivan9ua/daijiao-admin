@@ -3309,11 +3309,11 @@ async function _doSyncToApi(DB) {
           const _body = JSON.stringify({
             id: rec.id, code: rec.code, name: rec.name || FORM_NAMES[rec.code] || rec.code,
             trainee_id: rec.traineeId || '', trainee_name: rec.traineeName || '',
-            submitter_name: rec.submitterName || '', submitter_center: rec.submitterCenter || '',
+            submitter_name: rec.submitterName || rec.submitter_name || '', submitter_center: rec.submitterCenter || '',
             submitter_dept1: rec.submitterDept1 || '', submitter_dept2: rec.submitterDept2 || '',
             submitter_position: rec.submitterPosition || '', submitter_level: rec.submitterLevel || '',
             session_id: rec.sessionId || '', status: rec.status || '待审核',
-            data: rec.data || {}, wf_step: rec.wfStep || '', wf_reject_step: rec.wfRejectStep || '',
+            data: rec.data || {}, wf_step: rec.wfStep || rec.wf_step || '', wf_reject_step: rec.wfRejectStep || '',
             reviewer: rec.reviewer || '', review_time: rec.reviewTime || null,
             review_comment: rec.reviewComment || '', review_logs: rec.reviewLogs || [],
             submit_time: rec.submitTime || new Date().toISOString(),
