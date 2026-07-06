@@ -62,7 +62,7 @@ if [ "$PWD_COL" -ge 1 ]; then echo "  ✅ pwd_changed 字段存在"; PASS=$((PAS
 # ── Step 5: 启动服务（隔离 .env 避免干扰）──
 echo "┌─ [5/11] 启动服务 ──────────────────────────────┐"
 [ -f .env ] && mv .env .env.bak
-JWT_SECRET="$JWT_SECRET" DB_DATABASE="$DB" DB_PASSWORD="" PORT="$PORT" node server.js &
+JWT_SECRET="$JWT_SECRET" DB_DATABASE="$DB" DB_PASSWORD="" PORT="$PORT" env -i PATH="$PATH" HOME="$HOME" JWT_SECRET="$JWT_SECRET" DB_DATABASE="$DB" DB_PASSWORD="" PORT="$PORT" node server.js &
 SERVER_PID=$!
 sleep 4
 if ! kill -0 $SERVER_PID 2>/dev/null; then

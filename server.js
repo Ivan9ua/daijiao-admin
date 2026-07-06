@@ -171,16 +171,61 @@ async function initDB() {
 
   // 自动迁移：补齐缺失字段（MySQL 5.7 兼容，INFORMATION_SCHEMA）
   try {
-    const [cols] = await pool.execute(
+    const [userCols] = await pool.execute(
       "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'"
     );
-    const colNames = cols.map(r => r.COLUMN_NAME);
-    if (!colNames.includes('pwd_changed')) {
+    const userColsSet = new Set(userCols.map(r => r.COLUMN_NAME));
+    if (!userColsSet.has('pwd_changed')) {
       await pool.execute("ALTER TABLE users ADD COLUMN pwd_changed BOOLEAN DEFAULT FALSE COMMENT '是否已修改过密码' AFTER level");
       console.log('  ✅ 已自动添加 users.pwd_changed 字段');
     }
   } catch(e) {
-    console.warn('  ⚠️ 自动迁移失败（可手动执行 ALTER TABLE），不影响启动');
+    console.warn('  ⚠️ users 自动迁移失败，不影响启动');
+  }
+
+  // 自动迁移：records 表补齐缺失字段（修复旧部署 POST 500）
+  // INSERT 语句需要 26 列（含 id 到 submit_time），旧 schema 可能少了 review_comment/review_logs/wf_step 等列
+  try {
+    const [recCols] = await pool.execute(
+      "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'records'"
+    );
+    const recColsSet = new Set(recCols.map(r => r.COLUMN_NAME));
+    const EXPECTED_COLS = {
+      'wf_step': 'VARCHAR(20) DEFAULT ""',
+      'wf_reject_step': 'VARCHAR(20) DEFAULT ""',
+      'reviewer': 'VARCHAR(50) DEFAULT ""',
+      'review_time': 'DATETIME DEFAULT NULL',
+      'review_comment': 'TEXT DEFAULT NULL',
+      'review_logs': 'JSON DEFAULT NULL',
+      'submit_time': 'DATETIME DEFAULT CURRENT_TIMESTAMP',
+      'score': 'DECIMAL(5,1) DEFAULT NULL',
+      'grade': 'VARCHAR(20) DEFAULT NULL',
+      'mentor_name': 'VARCHAR(50) DEFAULT NULL',
+      'form_date': 'DATE DEFAULT NULL',
+    };
+    let migratedCount = 0;
+    for (const [colName, colDef] of Object.entries(EXPECTED_COLS)) {
+      if (!recColsSet.has(colName)) {
+        await pool.execute(`ALTER TABLE records ADD COLUMN \`${colName}\` ${colDef}`);
+        migratedCount++;
+      }
+    }
+    if (migratedCount > 0) {
+      console.log(`  ✅ 已自动添加 records 表 ${migratedCount} 个缺失字段`);
+      // 补齐缺失字段后重建索引
+      const INDEXES_TO_ADD = {
+        idx_wf_step: 'wf_step', idx_reviewer: 'reviewer',
+        idx_submit_time: 'submit_time', idx_score: 'score',
+        idx_mentor_name: 'mentor_name', idx_form_date: 'form_date',
+      };
+      for (const [idxName, idxCol] of Object.entries(INDEXES_TO_ADD)) {
+        try {
+          await pool.execute(`ALTER TABLE records ADD INDEX ${idxName} (${idxCol})`);
+        } catch {}
+      }
+    }
+  } catch(e) {
+    console.warn('  ⚠️ records 自动迁移失败，不影响启动');
   }
   // 连接池健康检查
   _ivHealthCheck = setInterval(async () => {
@@ -317,7 +362,7 @@ function extractAnalysisFields(code, data) {
 // 前端 ROLE_CONFIG 只能决定 UI；真正的创建、审批、流转权限必须在 API 层再次校验。
 const VALID_CODES = ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14'];
 const FORM_CREATE_ROLES = {
-  F01: ['trainee'], F02: ['master'], F03: ['master'], F04: ['trainee'], F05: ['master'],
+  F01: ['trainee'], F02: ['master'], F03: ['master'], F04: ['trainee', 'master'], F05: ['master'],
   F06: ['trainee'], F07: ['trainee'], F08: ['manager'], F09: ['trainee'], F10: ['manager'],
   F11: ['candidate'], F12: ['trainer'], F13: ['trainer'], F14: ['trainer'],
 };
@@ -410,14 +455,17 @@ async function canOperateWorkflowStep(user, dbRec) {
   const code = dbRec.code;
   const step = dbRec.wf_step;
   const expectedRole = WORKFLOW_STEPS[code]?.[step];
-  if (!expectedRole || user.role !== expectedRole) return false;
+  if (!expectedRole) return false;
 
   const data = parseJsonMaybe(dbRec.data, {});
   const traineeName = dbRec.trainee_name || data.trainee || data.name || '';
   const trainee = await getTraineeByName(traineeName);
 
-  // 提交人步骤：必须是本人，不能仅凭同角色抢占别人的草稿/待办。
-  if (dbRec.submitter_name === user.name) return true;
+  // 仅提交人步骤可绕过角色校验（修复 F04 师傅创建后推进被拦截）；其他步骤仍需角色匹配
+  if (step === 'submitter' && dbRec.submitter_name === user.name) return true;
+
+  // 第二步检查角色：必须在提交人检查之后，避免 master 创建 F04 后无法推进
+  if (user.role !== expectedRole) return false;
   if (expectedRole === 'trainee') return traineeName === user.name;
   if (expectedRole === 'master') {
     return data.master === user.name || data.f01Mentor === user.name || data.f02Mentor === user.name || trainee?.mentor === user.name;
