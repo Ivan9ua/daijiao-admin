@@ -924,6 +924,11 @@ app.post('/api/records', authMiddleware, async (req, res) => {
         r.trainee_name = user.name;
       }
     }
+    // 自动初始化 wf_step：前端可能不传或使用 camelCase (wfStep)
+    if (!r.wf_step && !r.wfStep && WORKFLOW_ORDER[r.code]) {
+      r.wf_step = WORKFLOW_ORDER[r.code][0] || '';
+    }
+    if (r.wfStep && !r.wf_step) r.wf_step = r.wfStep;
     const af = extractAnalysisFields(r.code, r.data || {});
     await pool.execute(
       `INSERT INTO records (id, code, name, trainee_id, trainee_name, submitter_name, submitter_center, submitter_dept1, submitter_dept2, submitter_position, submitter_level, session_id, status, data, wf_step, wf_reject_step, reviewer, review_time, review_comment, review_logs, submit_time, score, grade, mentor_name, form_date)
