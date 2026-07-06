@@ -39,3 +39,4 @@ CLAUDE.md
 
 # ── Hermes Agent ──
 .workbuddy-memory/
+*.tar.gz
