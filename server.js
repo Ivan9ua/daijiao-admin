@@ -461,8 +461,8 @@ async function canOperateWorkflowStep(user, dbRec) {
   const traineeName = dbRec.trainee_name || data.trainee || data.name || '';
   const trainee = await getTraineeByName(traineeName);
 
-  // 仅 submitter 步可绕过角色校验（F04 师傅创建后推进需此绕过；F01/F06/F07 不必要但不影响）
-  if (step === 'submitter' && dbRec.submitter_name === user.name) return true;
+  // 仅 F04 submitter 步可绕过角色校验（师傅创建 F04 后推进；F12/F13/F14 的 F04 名称需另处理——实际不适用，受影响表单仅 F04）
+  if (code === 'F04' && step === 'submitter' && dbRec.submitter_name === user.name) return true;
 
   // 第二步检查角色
   if (user.role !== expectedRole) return false;
