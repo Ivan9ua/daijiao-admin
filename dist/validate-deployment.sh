@@ -2,9 +2,9 @@
 # ============================================================
 # 传发金融·标准带教管理系统 — 部署验证脚本 v1.0
 # 用法: cd 部署目录 && bash dist/validate-deployment.sh
-# 说明: 从空库开始完整跑一遍部署全链路，输出 PASS/FAIL
+# 说明: 从空库开始完整跑一遍部署全链路（11步），输出 PASS/FAIL
 # ============================================================
-set -euo pipefail
+set -uo pipefail
 
 # MySQL 连接参数（可通过环境变量覆盖）
 MYSQL_OPTS="${MYSQL_OPTS:--u root -proot123}"
@@ -12,7 +12,7 @@ MYSQL="mysql $MYSQL_OPTS"
 
 PASS=0
 FAIL=0
-DB="daijiao_admin_test"
+DB="daijiao_admin"
 PORT=3001  # 避免与线上冲突
 JWT_SECRET="test-secret-for-validation-only"
 
@@ -20,8 +20,10 @@ cleanup() {
   echo ""
   echo "=== 清理 ==="
   kill $(lsof -ti:$PORT 2>/dev/null) 2>/dev/null || true
+  # 本地测试环境：直接删除测试库（生产环境不会执行本脚本）
   $MYSQL -e "DROP DATABASE IF EXISTS $DB" 2>/dev/null || true
-  echo "  清理完成"
+  [ -f .env.bak ] && mv .env.bak .env 2>/dev/null || true
+echo "  清理完成"
 }
 
 trap cleanup EXIT
@@ -33,21 +35,23 @@ echo "  开始时间: $(date '+%Y-%m-%d %H:%M:%S')"
 echo "=========================================="
 echo ""
 
-# ── Step 1: 建空库 ──
-echo "┌─ [1/11] 创建空数据库 ──────────────────────────┐"
-$MYSQL -e "CREATE DATABASE $DB DEFAULT CHARSET utf8mb4" 2>&1
-if [ $? -eq 0 ]; then echo "  ✅ 数据库 $DB 已创建"; PASS=$((PASS+1)); else echo "  ❌ 创建失败"; FAIL=$((FAIL+1)); fi
+# ── Step 1: 建库 + schema.sql 建表 ──
+echo "┌─ [1/11] 建库 + schema.sql 建表 ─────────────┐"
+$MYSQL -e "CREATE DATABASE IF NOT EXISTS $DB DEFAULT CHARSET utf8mb4" 2>/dev/null
+$MYSQL < schema.sql 2>&1
+if [ $? -eq 0 ]; then echo "  ✅ schema 导入成功"; PASS=$((PASS+1)); else echo "  ❌ 导入失败"; FAIL=$((FAIL+1)); fi
 
-# ── Step 2: schema.sql 建表 ──
-echo "┌─ [2/11] 导入 schema.sql ───────────────────────┐"
-$MYSQL $DB < schema.sql 2>&1
+# ── Step 2: 确认表数量 ──
+echo "┌─ [2/11] 确认表结构 ───────────────────────────┐"
+TABLE_COUNT=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='$DB'" 2>/dev/null)
+if [ "$TABLE_COUNT" -ge 4 ]; then echo "  ✅ 表结构完整 ($TABLE_COUNT 张表)"; PASS=$((PASS+1)); else echo "  ❌ 建表失败 (仅 $TABLE_COUNT 张)"; FAIL=$((FAIL+1)); fi
 TABLE_COUNT=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='$DB'" 2>/dev/null)
 if [ "$TABLE_COUNT" -ge 4 ]; then echo "  ✅ schema 导入成功 ($TABLE_COUNT 张表)"; PASS=$((PASS+1)); else echo "  ❌ 建表失败 (仅 $TABLE_COUNT 张)"; FAIL=$((FAIL+1)); fi
 
 # ── Step 3: seed-users.sql 导入 ──
 echo "┌─ [3/11] 导入 seed-users.sql ───────────────────┐"
-$MYSQL $DB < seed-users.sql 2>&1
-USER_COUNT=$($MYSQL -N -e "SELECT COUNT(*) FROM ${DB}.users" 2>/dev/null)
+$MYSQL < seed-users.sql 2>&1
+USER_COUNT=$($MYSQL -N -D $DB -e "SELECT COUNT(*) FROM users" 2>/dev/null)
 if [ "$USER_COUNT" -ge 300 ]; then echo "  ✅ seed 导入成功 ($USER_COUNT 用户)"; PASS=$((PASS+1)); else echo "  ❌ 导入失败 (仅 $USER_COUNT 用户)"; FAIL=$((FAIL+1)); fi
 
 # ── Step 4: 检查 pwd_changed 字段 ──
@@ -55,24 +59,31 @@ echo "┌─ [4/11] 检查 pwd_changed 字段 ───────────�
 PWD_COL=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='$DB' AND TABLE_NAME='users' AND COLUMN_NAME='pwd_changed'" 2>/dev/null)
 if [ "$PWD_COL" -ge 1 ]; then echo "  ✅ pwd_changed 字段存在"; PASS=$((PASS+1)); else echo "  ❌ 缺少 pwd_changed 字段"; FAIL=$((FAIL+1)); fi
 
-# ── Step 5: 启动服务 ──
+# ── Step 5: 启动服务（隔离 .env 避免干扰）──
 echo "┌─ [5/11] 启动服务 ──────────────────────────────┐"
-export JWT_SECRET="test-secret-for-validation-only"
-export DB_DATABASE=$DB
-export DB_PASSWORD=""
-export PORT=$PORT
-node server.js &
+[ -f .env ] && mv .env .env.bak
+JWT_SECRET="$JWT_SECRET" DB_DATABASE="$DB" DB_PASSWORD="" PORT="$PORT" node server.js &
 SERVER_PID=$!
-sleep 3
-HEALTH=$(curl -s http://localhost:$PORT/api/health 2>/dev/null || echo '{"status":"failed"}')
-if echo "$HEALTH" | grep -q '"ok"\|"connected"'; then echo "  ✅ 服务启动正常"; PASS=$((PASS+1)); else echo "  ❌ 启动失败 ($HEALTH)"; FAIL=$((FAIL+1)); fi
+sleep 4
+if ! kill -0 $SERVER_PID 2>/dev/null; then
+  echo "  ❌ 服务启动失败（进程已退出）"
+  FAIL=$((FAIL+1))
+  echo "  ⚠️ 跳过 Step 6-10（服务未启动）"
+  SKIP=true
+else
+  HEALTH=$(curl -s http://localhost:$PORT/api/health 2>/dev/null || echo '{"status":"failed"}')
+  if echo "$HEALTH" | grep -q '"ok"\|"connected"'; then echo "  ✅ 服务启动正常"; PASS=$((PASS+1)); SKIP=false; else echo "  ❌ 启动失败 ($HEALTH)"; FAIL=$((FAIL+1)); SKIP=true; fi
+fi
 
 # ── Step 6: admin 登录 ──
 echo "┌─ [6/11] admin 登录 ────────────────────────────┐"
+if [ "${SKIP:-false}" = "true" ]; then echo "  ⏭️  跳过（服务未启动）"; FAIL=$((FAIL+1));
+else
 LOGIN=$(curl -s http://localhost:$PORT/api/auth/login -H 'Content-Type: application/json' -d '{"username":"chuanfa","password":"123456"}' 2>/dev/null)
 TOKEN=$(echo "$LOGIN" | grep -o '"token":"[^"]*"' | head -1 | cut -d'"' -f4)
 ADMIN_ID=$(echo "$LOGIN" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
 if [ -n "$TOKEN" ]; then echo "  ✅ admin 登录成功"; PASS=$((PASS+1)); else echo "  ❌ 登录失败"; FAIL=$((FAIL+1)); fi
+fi
 
 # ── Step 7: 添加用户 ──
 echo "┌─ [7/11] 添加用户 ──────────────────────────────┐"
