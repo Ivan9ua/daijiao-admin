@@ -378,6 +378,7 @@ const WORKFLOW_STEPS = {
   F08: { manager:'manager', reviewer:'trainer' },
   F09: { trainee:'trainee', reviewer:'trainer' },
   F10: { manager:'manager', reviewer:'trainer' },
+  F11: { submitter:'candidate' },
   F12: { submitter:'trainer', reviewer:'trainer' },
   F13: { submitter:'trainer', reviewer:'trainer' },
   F14: { submitter:'trainer', reviewer:'trainer' },
@@ -388,6 +389,7 @@ const WORKFLOW_ORDER = {
   F03: ['submitter','trainer'], F04: ['submitter','master'], F05: ['master','trainer'],
   F06: ['submitter','master'], F07: ['submitter','master'],
   F08: ['manager','reviewer'], F09: ['trainee','reviewer'], F10: ['manager','reviewer'],
+  F11: ['submitter'],
   F12: ['submitter','reviewer'], F13: ['submitter','reviewer'], F14: ['submitter','reviewer'],
 };
 const TERMINAL_STATUSES = new Set(['已完成', '已审核']);
