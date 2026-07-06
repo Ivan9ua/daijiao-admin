@@ -168,6 +168,20 @@ async function initDB() {
   const conn = await pool.getConnection();
   console.log('✅ MySQL 已连接');
   conn.release();
+
+  // 自动迁移：补齐缺失字段（MySQL 5.7 兼容，INFORMATION_SCHEMA）
+  try {
+    const [cols] = await pool.execute(
+      "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'"
+    );
+    const colNames = cols.map(r => r.COLUMN_NAME);
+    if (!colNames.includes('pwd_changed')) {
+      await pool.execute("ALTER TABLE users ADD COLUMN pwd_changed BOOLEAN DEFAULT FALSE COMMENT '是否已修改过密码' AFTER level");
+      console.log('  ✅ 已自动添加 users.pwd_changed 字段');
+    }
+  } catch(e) {
+    console.warn('  ⚠️ 自动迁移失败（可手动执行 ALTER TABLE），不影响启动');
+  }
   // 连接池健康检查
   _ivHealthCheck = setInterval(async () => {
     try { await pool.execute('SELECT 1'); } 
