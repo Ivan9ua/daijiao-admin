@@ -4367,7 +4367,16 @@ function canReviewCode(code) {
 function getCanViewForms() {
   if (!currentUser?.role) return [];
   const cfg = getEffectiveRoleConfig(currentUser.role);
-  return cfg.canViewForms || cfg.forms || [];
+  const base = cfg.canViewForms || cfg.forms || [];
+  // 合并 session 解锁链：F01 审批通过后解锁的表单对学员也可用
+  try {
+    const sessions = JSON.parse(localStorage.getItem('zf_sessions') || '[]');
+    const mySession = sessions.find(s => s.traineeName === currentUser?.displayName || s.traineeName === currentUser?.name);
+    if (mySession?.unlocked?.length) {
+      return [...new Set([...base, ...mySession.unlocked])];
+    }
+  } catch {}
+  return base;
 }
 
 function getDataScope() {
@@ -5117,6 +5126,8 @@ async function restoreSession() {
     initApp();
     // 刷新页面时从服务器同步最新数据
     syncFromApi().then(() => {
+      // API 同步后重新应用角色菜单（sessions 数据已更新，导航栏解锁状态需要刷新）
+      applyRoleMenu();
       try {
         const cv = localStorage.getItem('zf_current_view') || 'dashboard';
         navTo(cv, cv === 'form-list' ? localStorage.getItem('zf_form_list_mode') || 'mine' : undefined);
@@ -5212,10 +5223,18 @@ function applyRoleMenu() {
     el.style.display = (canReview || hasWorkflowReview) ? '' : 'none';
   });
 
-  // 过滤表单子菜单
+  // 过滤表单子菜单（合并角色表单 + session 解锁链）
+  const sessionUnlocked = (() => {
+    try {
+      const db = JSON.parse(localStorage.getItem('zf_sessions') || '[]');
+      const mySession = db.find(s => s.traineeName === currentUser?.displayName || s.traineeName === currentUser?.name);
+      return mySession?.unlocked || [];
+    } catch { return []; }
+  })();
+  const visibleForms = [...new Set([...(cfg.forms || []), ...sessionUnlocked])];
   document.querySelectorAll('.role-form').forEach(el => {
     const formId = el.dataset.form;
-    el.style.display = cfg.forms.includes(formId) ? '' : 'none';
+    el.style.display = visibleForms.includes(formId) ? '' : 'none';
   });
 }
 
