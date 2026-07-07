@@ -538,6 +538,11 @@ async function canOperateWorkflowStep(user, dbRec) {
     if (expectedRole === 'trainer') return sameCenter(user, dbRec, trainee);
     return false;
   }
+  // 仅 F04/F08 submitter 步可绕过角色校验
+  // NOTE: WORKFLOW_STEPS.F04=['submitter'] 和 WORKFLOW_STEPS.F08=['submitter'] 中的 'submitter' 不是角色名，
+  // 所以 expectedRole 为 undefined。必须将 bypass 移到 expectedRole 检查之前。
+  if ((code === 'F04' || code === 'F08') && step === 'submitter' && dbRec.submitter_name === user.name) return true;
+
   const expectedRole = WORKFLOW_STEPS[code]?.[step];
   if (!expectedRole) return false;
 
@@ -545,7 +550,6 @@ async function canOperateWorkflowStep(user, dbRec) {
   const traineeName = dbRec.trainee_name || data.trainee || data.name || '';
   const trainee = await getTraineeByName(traineeName);
 
-  // 仅 F04 submitter 步可绕过角色校验（师傅创建 F04 后推进；F12/F13/F14 的 F04 名称需另处理——实际不适用，受影响表单仅 F04）
   if (code === 'F04' && step === 'submitter' && dbRec.submitter_name === user.name) return true;
 
   // 第二步检查角色
