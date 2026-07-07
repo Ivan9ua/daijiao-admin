@@ -1449,8 +1449,14 @@ app.get('/api/db', authMiddleware, async (req, res) => {
       const [uRow] = await pool.execute('SELECT center, dept1, role FROM users WHERE id=?', [req.user.id]);
       const u = uRow[0];
       if (u && u.role === 'manager') {
-        if (u.center) { conditions.push('submitter_center=? AND submitter_dept1=?'); recordsParams.push(u.center, u.dept1); }
-        else { conditions.push('1=0'); }
+        // 与 /api/records 保持一致：主管既能看同中心同部门，也必须能看显式分配给自己的待审记录。
+        if (u.center) {
+          conditions.push('(submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE supervisor=?) OR (wf_step IN ("manager","reviewer") AND code IN ("F01","F02","F10") AND (reviewer=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.supervisor"))=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.manager"))=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.f01Supervisor"))=?)) OR (submitter_center=? AND submitter_dept1=?))');
+          recordsParams.push(req.user.name, req.user.name, req.user.name, req.user.name, req.user.name, req.user.name, u.center, u.dept1);
+        } else {
+          conditions.push('(submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE supervisor=?) OR (wf_step IN ("manager","reviewer") AND code IN ("F01","F02","F10") AND (reviewer=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.supervisor"))=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.manager"))=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.f01Supervisor"))=?)))');
+          recordsParams.push(req.user.name, req.user.name, req.user.name, req.user.name, req.user.name, req.user.name);
+        }
       } else if (u && u.role === 'trainer') {
         if (u.center) { conditions.push('submitter_center=?'); recordsParams.push(u.center); }
         else { conditions.push('1=0'); }

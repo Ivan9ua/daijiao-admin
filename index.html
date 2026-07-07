@@ -5207,12 +5207,7 @@ function applyRoleMenu() {
 
   // 待我审核：有审核权限的角色可见，或有工作流待审批记录
   const canReview = cfg?.canReview && cfg.canReview.length > 0;
-  const hasWorkflowReview = currentUser && DB.records.some(r => {
-    const wf = getWorkflowConfig(r.code);
-    if (!wf || !r.wfStep || r.wfStep === 'completed') return false;
-    const step = getWorkflowStep(r.code, r.wfStep);
-    return step && currentUser.role === step.role;
-  });
+  const hasWorkflowReview = currentUser && DB.records.some(r => canCurrentUserReviewRecord(r));
   document.querySelectorAll('.review-only').forEach(el => {
     el.style.display = (canReview || hasWorkflowReview) ? '' : 'none';
   });
@@ -7248,32 +7243,9 @@ function renderFormList(page) {
   let list = DB.records.filter(r => {
     // 审核模式：与 updatePendingBadge 使用相同的筛选逻辑
     if(isReviewMode) {
-      let isPending = false;
-      // 普通待审核
-      if(r.status === '待审核' && canReviewCode(r.code)) {
-        isPending = true;
-      } else {
-        // 工作流待审批：检查当前步骤角色或下一步审批角色
-        const wf = getWorkflowConfig(r.code);
-        if(wf && r.wfStep && r.wfStep !== 'completed') {
-          const step = getWorkflowStep(r.code, r.wfStep);
-          if(step && currentUser?.role === step.role) isPending = true;
-          if(!isPending) {
-            const nextStep = getNextWorkflowStep(r.code, r.wfStep);
-            if(nextStep && currentUser?.role === nextStep.role) isPending = true;
-          }
-        }
-      }
-      if(!isPending) return false;
-      // 数据范围过滤（审核模式也要检查部门范围）
-      const rScope = getDataScope();
-      if(rScope === 'department') {
-        if(r.submitterCenter || r.submitterDept1) {
-          const _mc = currentUser?.orgCenter || '';
-          const _md = currentUser?.orgDept1 || '';
-          if(r.submitterCenter !== _mc || r.submitterDept1 !== _md) return false;
-        }
-      }
+      // API 已按权限返回数据；前端只判断“我是否当前可审核”。
+      // 不再按当前中心/部门二次过滤，否则跨中心但显式分配给自己的 F01/F02/F10 会被隐藏。
+      if(!canCurrentUserReviewRecord(r)) return false;
       const matchType    = !typeFilter    || r.code === typeFilter;
       const matchTrainee = !traineeFilter || r.traineeId === traineeFilter;
       return matchType && matchTrainee;
@@ -7329,50 +7301,7 @@ function renderFormList(page) {
   if(isReviewMode && reviewDash) {
     const pendingByCode = {};
     // 与 updatePendingBadge 使用相同的筛选逻辑，确保计数一致
-    DB.records.filter(r => {
-      // 普通待审核
-      if(r.status === '待审核' && canReviewCode(r.code)) {
-        // 数据范围过滤
-        var _sc = getDataScope();
-        if(_sc === 'department') {
-          var _mc = currentUser?.orgCenter||'', _md = currentUser?.orgDept1||'';
-          if(!_mc || !_md) return false;
-          if(r.submitterCenter || r.submitterDept1) {
-            if(r.submitterCenter !== _mc || r.submitterDept1 !== _md) return false;
-          }
-        }
-        return true;
-      }
-      // 工作流待审批：检查当前步骤角色或下一步审批角色
-      const wf = getWorkflowConfig(r.code);
-      if(wf && r.wfStep && r.wfStep !== 'completed') {
-        const step = getWorkflowStep(r.code, r.wfStep);
-        if(step && currentUser?.role === step.role) {
-          var _sc2 = getDataScope();
-          if(_sc2 === 'department') {
-            var _mc2 = currentUser?.orgCenter||'', _md2 = currentUser?.orgDept1||'';
-            if(!_mc2 || !_md2) return false;
-            if(r.submitterCenter || r.submitterDept1) {
-              if(r.submitterCenter !== _mc2 || r.submitterDept1 !== _md2) return false;
-            }
-          }
-          return true;
-        }
-        const nextStep = getNextWorkflowStep(r.code, r.wfStep);
-        if(nextStep && currentUser?.role === nextStep.role) {
-          var _sc3 = getDataScope();
-          if(_sc3 === 'department') {
-            var _mc3 = currentUser?.orgCenter||'', _md3 = currentUser?.orgDept1||'';
-            if(!_mc3 || !_md3) return false;
-            if(r.submitterCenter || r.submitterDept1) {
-              if(r.submitterCenter !== _mc3 || r.submitterDept1 !== _md3) return false;
-            }
-          }
-          return true;
-        }
-      }
-      return false;
-    }).forEach(r => {
+    DB.records.filter(r => canCurrentUserReviewRecord(r)).forEach(r => {
       pendingByCode[r.code] = (pendingByCode[r.code] || 0) + 1;
     });
     const totalPending = Object.values(pendingByCode).reduce((a,b)=>a+b, 0);
@@ -8044,6 +7973,23 @@ function canUserApproveStep(code, stepId, rec) {
   }
 
   return true;
+}
+
+function canCurrentUserReviewRecord(rec) {
+  if (!rec || !currentUser) return false;
+  const myName = currentUser.displayName || currentUser.name || '';
+  const wf = getWorkflowConfig(rec.code);
+  // 工作流记录：必须是当前步骤可审核人；显式 reviewer 也视为可审核，避免跨中心/部门被前端二次过滤。
+  if (wf && rec.wfStep && rec.wfStep !== 'completed') {
+    if (rec.reviewer && rec.reviewer === myName) return true;
+    return canUserApproveStep(rec.code, rec.wfStep, rec);
+  }
+  // 非工作流普通待审：保留原角色权限，同时支持显式 reviewer。
+  if (rec.status === '待审核') {
+    if (rec.reviewer && rec.reviewer === myName) return true;
+    return canReviewCode(rec.code);
+  }
+  return false;
 }
 
 function getRoleLabel(role) {
@@ -11981,28 +11927,8 @@ function updatePendingBadge() {
     const records = db.records || [];
     const myName = currentUser?.displayName || '';
 
-    // 待审核：我需要审核的（角色匹配当前审批步骤或下一步审批角色）
-    const _badgeScope = getDataScope();
-    const _badgeCenter = currentUser?.orgCenter || '';
-    const _badgeDept1 = currentUser?.orgDept1 || '';
-    const _inScope = (r) => {
-      if(_badgeScope !== 'department') return true;
-      if(!r.submitterCenter && !r.submitterDept1) return true;
-      return r.submitterCenter === _badgeCenter && r.submitterDept1 === _badgeDept1;
-    };
-    const pendingReview = records.filter(r => {
-      if(r.status === '待审核') return canReviewCode(r.code) && _inScope(r);
-      const wf = getWorkflowConfig(r.code);
-      if(wf && r.wfStep && r.wfStep !== 'completed') {
-        const step = getWorkflowStep(r.code, r.wfStep);
-        // 检查当前步骤角色（如师傅评分阶段）
-        if(step && currentUser?.role === step.role) return _inScope(r);
-        // 检查下一步审批角色（如F01徒弟填写后师傅审批）
-        const nextStep = getNextWorkflowStep(r.code, r.wfStep);
-        if(nextStep && currentUser?.role === nextStep.role) return _inScope(r);
-      }
-      return false;
-    });
+    // 待审核：我需要审核的（当前步骤可审核或显式分配给我）
+    const pendingReview = records.filter(r => canCurrentUserReviewRecord(r));
 
     // 待我提交/重提：已驳回的记录
     const pendingResubmit = records.filter(r =>
