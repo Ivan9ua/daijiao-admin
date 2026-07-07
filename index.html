@@ -5390,16 +5390,16 @@ function renderSettingsInfo() {
 function renderUsers() {
   const roleFilter = document.getElementById('user-role-filter')?.value || '';
   const keyword = document.getElementById('user-search')?.value.toLowerCase() || '';
-  let users = DB.users.filter(u => u.role !== 'admin');
+  let users = DB.users.filter(u => u.role !== 'admin' && u.status !== 'disabled');
 
   if(roleFilter) users = users.filter(u => u.role === roleFilter);
   if(keyword) users = users.filter(u =>
     u.name.includes(keyword) || u.username.includes(keyword) || (u.team||'').includes(keyword)
   );
 
-  // 统计各角色人数
+  // 统计各角色人数（不含已禁用）
   const counts = { trainee:0, master:0, manager:0, trainer:0, candidate:0 };
-  DB.users.filter(u => u.role !== 'admin').forEach(u => { if(counts[u.role] !== undefined) counts[u.role]++; });
+  DB.users.filter(u => u.role !== 'admin' && u.status !== 'disabled').forEach(u => { if(counts[u.role] !== undefined) counts[u.role]++; });
 
   // 更新统计卡片
   const statNums = document.querySelectorAll('#user-stat-cards .stat-num');
@@ -5499,7 +5499,7 @@ function onUserRoleChange(role, preselectMaster, preselectManager) {
 
   // 填充师傅列表
   const masterSelect = document.getElementById('u-master');
-  const masters = DB.users.filter(u => u.role === 'master');
+  const masters = DB.users.filter(u => u.role === 'master' && u.status !== 'disabled');
   masterSelect.innerHTML = '<option value="">选择带教师傅</option>' + masters.map(m =>
     `<option value="${m.id}">${escHtml(m.name)}（${escHtml(m.team||'未分组')}）</option>`
   ).join('');
@@ -5507,7 +5507,7 @@ function onUserRoleChange(role, preselectMaster, preselectManager) {
 
   // 填充主管列表
   const mgrSelect = document.getElementById('u-manager');
-  const mgrs = DB.users.filter(u => u.role === 'manager');
+  const mgrs = DB.users.filter(u => u.role === 'manager' && u.status !== 'disabled');
   mgrSelect.innerHTML = '<option value="">选择上级主管</option>' + mgrs.map(m =>
     `<option value="${m.id}">${escHtml(m.name)}（${escHtml(m.team||'未分组')}）</option>`
   ).join('');
