@@ -1,5 +1,5 @@
 #!/bin/bash
-# 运维版本打包脚本 v3.0.5
+# 运维版本打包脚本 v3.2.0
 # 用法: ./dist/package-for-ops.sh
 
 set -e
@@ -7,7 +7,7 @@ set -e
 PROJECT_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$PROJECT_ROOT"
 
-VERSION="3.1.0"
+VERSION="3.2.0"
 PACKAGE_NAME="daijiao-admin-v${VERSION}"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 OUTPUT_DIR="/tmp/${PACKAGE_NAME}_${TIMESTAMP}"
