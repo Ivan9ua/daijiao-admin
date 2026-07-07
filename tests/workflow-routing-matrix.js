@@ -41,11 +41,11 @@ async function visible(token, id) {
 function rec(id, code, wfStep, submitterName) {
   return {
     id, code, name: code + ' 测试', status: '待审核', wf_step: wfStep,
-    trainee_name: '房二', submitter_name: submitterName,
+    trainee_name: '太原测试', submitter_name: submitterName,
     submit_time: new Date().toISOString(),
     session_id: 's1783415576072_tr3s0z',
     data: {
-      trainee: '房二', master: '要勇涛', mentor: '要勇涛', f01Mentor: '要勇涛', f02Mentor: '要勇涛',
+      trainee: '太原测试', master: '要勇涛', mentor: '要勇涛', f01Mentor: '要勇涛', f02Mentor: '要勇涛',
       supervisor: '周豪', manager: '周豪', f01Supervisor: '周豪', orgCenter: '太原中心', date: '2026-07-07', startDate: '2026-07-07', total: '90'
     }
   };
@@ -56,7 +56,7 @@ function rec(id, code, wfStep, submitterName) {
   const health = await request('GET', '/api/health');
   console.log('HEALTH', health.status, JSON.stringify(health.body));
   const tokens = {
-    trainee: await login('房二'),
+    trainee: await login('太原测试'),
     master: await login('要勇涛'),
     manager: await login('周豪'),
     trainer: await login('小李'),
@@ -64,12 +64,12 @@ function rec(id, code, wfStep, submitterName) {
     trainerNanchang: await login('房航宇'),
   };
   const cases = [
-    { code:'F01', creator:'trainee', creatorName:'房二', first:'trainee', target:'master', targetUser:'master' },
+    { code:'F01', creator:'trainee', creatorName:'太原测试', first:'trainee', target:'master', targetUser:'master' },
     { code:'F03', creator:'master', creatorName:'要勇涛', first:'submitter', target:'trainer', targetUser:'trainer' },
     { code:'F05', creator:'master', creatorName:'要勇涛', first:'master', target:'trainer', targetUser:'trainer' },
-    { code:'F06', creator:'trainee', creatorName:'房二', first:'submitter', target:'master', targetUser:'master' },
-    { code:'F07', creator:'trainee', creatorName:'房二', first:'submitter', target:'master', targetUser:'master' },
-    { code:'F09', creator:'trainee', creatorName:'房二', first:'trainee', target:'reviewer', targetUser:'trainer' },
+    { code:'F06', creator:'trainee', creatorName:'太原测试', first:'submitter', target:'master', targetUser:'master' },
+    { code:'F07', creator:'trainee', creatorName:'太原测试', first:'submitter', target:'master', targetUser:'master' },
+    { code:'F09', creator:'trainee', creatorName:'太原测试', first:'trainee', target:'reviewer', targetUser:'trainer' },
     { code:'F10', creator:'manager', creatorName:'周豪', first:'manager', target:'reviewer', targetUser:'trainerNanchang' },
     { code:'F12', creator:'trainer', creatorName:'小李', first:'submitter', target:'reviewer', targetUser:'trainer2' },
     { code:'F13', creator:'trainer', creatorName:'小李', first:'submitter', target:'reviewer', targetUser:'trainer2' },
