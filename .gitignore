@@ -15,16 +15,19 @@ data-export.json
 database.sql
 data.json
 
-
 # ── 临时开发文件 ──
-dev/check*
-dev/validate*
-dev/generate_*
-dev/backups/
-dev/audit/
+dev/
 __pycache__/
 *.pyc
 *.bak
+
+# ── 打包文件 ──
+dist/*.tar.gz
+!dist/package-for-ops.sh
+!dist/validate-deployment.sh
+
+# ── 归档文件 ──
+archive/
 
 # ── macOS ──
 .DS_Store
@@ -39,5 +42,6 @@ CLAUDE.md
 
 # ── Hermes Agent ──
 .workbuddy-memory/
-*.tar.gz
-tests/
+
+# ── 测试结果 ──
+test-results/
