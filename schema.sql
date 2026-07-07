@@ -11,7 +11,7 @@ USE daijiao_admin;
 
 -- ── 用户表 ──────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS users (
-  id          VARCHAR(20)   PRIMARY KEY,
+  id          VARCHAR(50)   PRIMARY KEY,
   username    VARCHAR(50)   NOT NULL UNIQUE,
   password    VARCHAR(100)  NOT NULL COMMENT 'bcrypt hash',
   name        VARCHAR(50)   NOT NULL,
@@ -23,8 +23,8 @@ CREATE TABLE IF NOT EXISTS users (
   dept2       VARCHAR(50)   DEFAULT '' COMMENT '二级部门',
   position    VARCHAR(50)   DEFAULT '',
   level       VARCHAR(20)   DEFAULT '',
-  master_id   VARCHAR(20)   DEFAULT '' COMMENT '关联师傅ID',
-  manager_id  VARCHAR(20)   DEFAULT '' COMMENT '关联主管ID',
+  master_id   VARCHAR(50)   DEFAULT '' COMMENT '关联师傅ID',
+  manager_id  VARCHAR(50)   DEFAULT '' COMMENT '关联主管ID',
   last_login  DATETIME      DEFAULT NULL,
   pwd_changed BOOLEAN       DEFAULT FALSE COMMENT '是否已修改过密码(首次登录检测)',
   created_at  DATETIME      DEFAULT CURRENT_TIMESTAMP,
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- ── 学员表 ──────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS trainees (
-  id            VARCHAR(20)   PRIMARY KEY,
+  id            VARCHAR(50)   PRIMARY KEY,
   name          VARCHAR(50)   NOT NULL,
   team          VARCHAR(50)   DEFAULT '',
   mentor        VARCHAR(50)   DEFAULT '' COMMENT '带教师傅',

@@ -245,7 +245,7 @@ function validateDocId(docId) {
 
 // ── 安全修复 #2: 限速 ──
 const LOGIN_ATTEMPTS = new Map();
-const RATE_LIMIT = 8;
+const RATE_LIMIT = 30;
 const RATE_WINDOW = 60 * 1000;
 
 _ivLoginAttempts = setInterval(() => {
@@ -649,8 +649,9 @@ app.post('/api/users', authMiddleware, async (req, res) => {
     auditLog(req.user, 'create', 'user', id, { name, role }, req.ip);
     res.json({ success: true });
   } catch (e) {
+    console.error('[CREATE USER ERROR]', e.code, e.message, JSON.stringify(req.body));
     if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: '账号已存在' });
-    res.status(500).json({ error: '服务内部错误' });
+    res.status(500).json({ error: '服务内部错误: ' + e.message });
   }
 });
 
@@ -672,6 +673,7 @@ app.put('/api/users/:id', authMiddleware, async (req, res) => {
     auditLog(req.user, 'update', 'user', req.params.id, { name: b.name, role: b.role }, req.ip);
     res.json({ success: true });
   } catch (e) {
+    console.error('[UPDATE USER ERROR]', e.code, e.message);
     res.status(500).json({ error: '服务内部错误' });
   }
 });
