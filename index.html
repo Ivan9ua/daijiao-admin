@@ -7125,7 +7125,7 @@ function openTraineeModal(id) {
   modal.classList.remove('hidden');
 }
 
-function saveTrainee() {
+async function saveTrainee() {
   if (_submitLock) return;
   _submitLock = true;
   try {
@@ -9785,7 +9785,7 @@ function collectFormData(code) {
   return formData;
 }
 
-function submitCorrection(code) {
+async function submitCorrection(code) {
   if(!currentCorrectId) {
     toast('更正失败：未指定要更正的记录', 'error');
     return;
@@ -9841,7 +9841,7 @@ function submitCorrection(code) {
   };
 
   if(!persistDB(DB)) return;
-  if(!await waitForSync(5000)) {
+  if(!(await waitForSync(5000))) {
     toast('服务器同步失败，请稍后重试', 'error');
     return;
   }
@@ -10447,7 +10447,7 @@ async function submitForm(code) {
       // advanceWorkflow会覆盖reviewer为当前用户，需要重新设置正确的审核者
       newRec.reviewer = getAutoReviewer(code, formData);
       persistDB(DB);
-      if(!await waitForSync(5000)) {
+      if(!(await waitForSync(5000))) {
         toast('服务器同步失败，本次提交未确认入库，请稍后重试或联系管理员', 'error');
         return;
       }
