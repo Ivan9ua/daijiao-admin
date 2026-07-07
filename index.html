@@ -7439,7 +7439,7 @@ function renderFormList(page) {
           ${r.status!=='未提交' ? `<button class="btn btn-sm" style="background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="viewRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>查看</button>` : ''}
           ${canCorrect ? `<button class="btn btn-sm" style="background:#fffbeb;color:#d97706;border:1px solid #fde68a;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="correctRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>更正</button>` : ''}
           ${canDirectReview ? `<button class="btn btn-sm" style="background:#059669;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="approveRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>通过</button><button class="btn btn-sm" style="background:#dc2626;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="rejectRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>驳回</button>` : ''}
-          ${(r.status === '待师傅审批' || r.status === '待主管审批') && r.code === 'F01' ? `<button class="btn btn-sm" style="background:#059669;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="openFormModal('F01')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>去审批</button>` : ''}
+          ${(r.status === '待师傅审批' || r.status === '待主管审批') && r.code === 'F01' ? `<button class="btn btn-sm" style="background:#059669;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="openF01ReviewRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>去审批</button>` : ''}
           ${(r.status === '待师傅评分' || r.status === '待徒弟自评' || r.status === '待主管评分' || r.status === '待专员汇总') && r.code === 'F02' ? `<button class="btn btn-sm" style="background:#059669;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="openFormModal('F02')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>去评分</button>` : ''}
         </div>
       </td>
@@ -7459,6 +7459,20 @@ function renderFormList(page) {
       </div>
     </td></tr>`;
   }
+}
+
+function openF01ReviewRecord(id) {
+  DB = loadData();
+  const rec = DB.records.find(r => r.id === id && r.code === 'F01');
+  if(!rec) { toast('记录不存在', 'error'); return; }
+  if(!canUserApproveStep('F01', rec.wfStep || 'manager', rec) && rec.reviewer !== (currentUser?.displayName || currentUser?.name || '')) {
+    toast('您不是当前审批人', 'error');
+    return;
+  }
+  currentEditingRecord = rec;
+  loadF01ForReview(rec);
+  const modal = document.getElementById('modal-F01');
+  if(modal) modal.classList.remove('hidden');
 }
 
 function toggleAllCheck(el) {
@@ -10415,8 +10429,8 @@ async function submitForm(code) {
 
     // 判断操作类型
     const isTraineeSubmit = (userRole === 'trainee' && currentWfStep === 'trainee');
-    const isMasterApproval = (userRole === 'master' && currentWfStep === 'trainee');
-    const isManagerApproval = (userRole === 'manager' && currentWfStep === 'master');
+    const isMasterApproval = (userRole === 'master' && currentWfStep === 'master');
+    const isManagerApproval = (userRole === 'manager' && currentWfStep === 'manager');
 
     // 如果是新表单提交（徒弟填写）
     if(isTraineeSubmit) {
@@ -10834,12 +10848,13 @@ function findPendingF01Record() {
     case 'manager': {
       return myRecords.find(r => {
         if (!isStep(r, 'manager') || r.status !== '待主管审批') return false;
-        // 部门范围校验：主管只能看到本部门的记录
-        const myCenter = currentUser.orgCenter || currentUser.center || '';
-        const myDept1 = currentUser.orgDept1 || currentUser.dept1 || '';
-        if (myCenter && r.submitterCenter && r.submitterCenter !== myCenter) return false;
-        if (myDept1 && r.submitterDept1 && r.submitterDept1 !== myDept1) return false;
-        return true;
+        // 主管审批以“当前步骤可审批人/显式 reviewer/表单指定主管”为准，不能再按当前中心部门过滤。
+        // 跨中心/跨部门显式分配的 F01（如房二→周豪）必须能被打开并回填完整协议信息。
+        if (canUserApproveStep('F01', r.wfStep || 'manager', r)) return true;
+        if (r.reviewer === myName) return true;
+        if (r.data?.supervisor === myName || r.data?.f01Supervisor === myName) return true;
+        const trainee = DB.trainees?.find(t => t.name === r.traineeName);
+        return !!(trainee && trainee.supervisor === myName);
       });
     }
 

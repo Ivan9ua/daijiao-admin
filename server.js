@@ -438,7 +438,12 @@ function hasTraineeWriteScope(user, trainee) {
   if (!user || !trainee) return false;
   if (user.role === 'admin') return true;
   if (user.role === 'trainer') return !!user.center && trainee.center === user.center;
-  if (user.role === 'manager') return !!user.center && trainee.center === user.center && trainee.dept1 === user.dept1;
+  if (user.role === 'manager') {
+    // 主管既能维护本中心本部门学员，也必须能维护 F01 显式指定自己为 supervisor 的跨中心/跨部门学员。
+    // 否则主管审批完成后 /api/trainees 同步会被 403 拦截，页面表现为流程完成但学员数据不同步。
+    if (trainee.supervisor === user.name) return true;
+    return !!user.center && trainee.center === user.center && trainee.dept1 === user.dept1;
+  }
   if (user.role === 'trainee') return trainee.name === user.name;
   if (user.role === 'master') return trainee.mentor === user.name;
   return false;
@@ -863,7 +868,8 @@ app.post('/api/trainees', authMiddleware, async (req, res) => {
     if (!hasTraineeWriteScope(user, t)) {
       return res.status(403).json({ error: '无权写入该学员数据' });
     }
-    if (user.role !== 'admin') {
+    const explicitManagedTrainee = user.role === 'manager' && t.supervisor === user.name;
+    if (user.role !== 'admin' && !explicitManagedTrainee) {
       t.center = user.center || t.center || '';
       if (user.role === 'manager') t.dept1 = user.dept1 || t.dept1 || '';
     }
