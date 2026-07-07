@@ -518,7 +518,9 @@ async function validateRecordCreate(user, r) {
   const order = WORKFLOW_ORDER[r.code];
   if (order) {
     const firstStep = order[0];
-    if (r.wf_step && r.wf_step !== firstStep) return '新记录工作流步骤非法';
+    // F01 的业务语义是“徒弟提交后立即进入师傅审批”，因此允许服务端把新记录规范化为 master 步骤。
+    const allowF01SubmittedToMaster = r.code === 'F01' && user.role === 'trainee' && r.wf_step === 'master';
+    if (r.wf_step && r.wf_step !== firstStep && !allowF01SubmittedToMaster) return '新记录工作流步骤非法';
     if (isTerminalState(r.status, r.wf_step)) return '新记录不可直接创建为完成态';
   } else if (r.code !== 'F11' && isTerminalState(r.status, r.wf_step)) {
     return '新记录不可直接创建为完成态';
@@ -967,6 +969,41 @@ app.post('/api/records', authMiddleware, async (req, res) => {
       if (user.role === 'trainee' && ['F01','F04','F06','F07','F09'].includes(r.code)) {
         r.trainee_name = user.name;
       }
+    }
+    // F01 徒弟首次提交必须在服务端一次性归到所选师傅名下。
+    // 前端历史路径会先 POST trainee 步骤、再 PUT 推进到 master；第二步可能被权限校验拒绝，导致师傅端看不到。
+    if (r.code === 'F01' && user.role === 'trainee') {
+      const data = parseJsonMaybe(r.data || {}, {});
+      r.data = data;
+      const selectedMaster = data.master || data.f01Mentor || data.mentor || '';
+      const selectedSupervisor = data.supervisor || data.manager || data.f01Supervisor || '';
+      r.trainee_name = user.name;
+      r.wf_step = 'master';
+      r.status = '待师傅审批';
+      if (selectedMaster) r.reviewer = selectedMaster;
+      if (!r.session_id) {
+        const [sessRows] = await pool.execute(
+          'SELECT id FROM sessions WHERE trainee_name=? AND status=\'active\' ORDER BY created_at DESC LIMIT 1',
+          [user.name]
+        );
+        if (sessRows.length) {
+          r.session_id = sessRows[0].id;
+          await pool.execute('UPDATE sessions SET master_name=?, start_date=COALESCE(?, start_date), unlocked=COALESCE(unlocked, ?), cycle_counts=COALESCE(cycle_counts, ?) WHERE id=?',
+            [selectedMaster, (data.startDate || data.joindate || '').slice(0,10) || null, JSON.stringify(['F01']), JSON.stringify({ F04:0, F05:0, F06:0, F07:0 }), r.session_id]
+          );
+        } else {
+          r.session_id = ('s_' + r.id).slice(0, 30);
+          await pool.execute(
+            'INSERT INTO sessions (id, trainee_name, master_name, start_date, status, unlocked, cycle_counts) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE master_name=VALUES(master_name), start_date=VALUES(start_date), status=VALUES(status), unlocked=VALUES(unlocked), cycle_counts=VALUES(cycle_counts)',
+            [r.session_id, user.name, selectedMaster, (data.startDate || data.joindate || '').slice(0,10) || null, 'active', JSON.stringify(['F01']), JSON.stringify({ F04:0, F05:0, F06:0, F07:0 })]
+          );
+        }
+      }
+      // 新建角色还没有 trainees 绑定时，先建立“学员→师傅/主管”关系，保证 dataScope 和后续表单可见性一致。
+      await pool.execute(
+        'INSERT INTO trainees (id, name, mentor, supervisor, join_date, status, week, center, dept1, dept2, position, level) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE mentor=VALUES(mentor), supervisor=VALUES(supervisor), join_date=COALESCE(VALUES(join_date), join_date), status=VALUES(status), center=VALUES(center), dept1=VALUES(dept1), dept2=VALUES(dept2), position=VALUES(position), level=VALUES(level)',
+        ['t_' + user.id, user.name, selectedMaster, selectedSupervisor, (data.startDate || data.joindate || '').slice(0,10) || null, '在训', 1, user.center || data.orgCenter || '', user.dept1 || data.orgDept1 || '', user.dept2 || data.orgDept2 || '', user.position || data.orgPosition || '', user.level || data.orgLevel || '']
+      );
     }
     // 自动初始化 wf_step：前端可能不传或使用 camelCase (wfStep)
     if (!r.wf_step && !r.wfStep && WORKFLOW_ORDER[r.code]) {
