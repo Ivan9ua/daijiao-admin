@@ -9076,6 +9076,16 @@ function openFormModal(code) {
   const forms = ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14'];
     // 清空表单字段（确保新打开时是空白表单）
     if(code === 'F01') {
+      // 带教结束日期自动计算事件（无论新表单还是审批模式都绑定）
+      const f01StartEl = document.getElementById('f01-start');
+      const f01EndEl = document.getElementById('f01-end');
+      if(f01StartEl && f01EndEl) {
+        f01StartEl.removeEventListener('change', f01StartChangeHandler);
+        f01StartEl.addEventListener('change', f01StartChangeHandler);
+        f01EndEl.readOnly = true;
+        f01EndEl.style.backgroundColor = '#f3f4f6';
+      }
+
       // 检查是否有待审批的F01记录
       const pendingF01 = findPendingF01Record();
       
@@ -9102,19 +9112,6 @@ function openFormModal(code) {
           const el = document.getElementById(id);
           if(el) el.checked = false;
         });
-
-        // 带教结束日期 = 开始日期 + 30天（自动计算）
-        const f01StartEl = document.getElementById('f01-start');
-        const f01EndEl = document.getElementById('f01-end');
-        if(f01StartEl && f01EndEl) {
-          // 移除旧监听器（避免重复绑定）
-          f01StartEl.removeEventListener('change', f01StartChangeHandler);
-          f01StartEl.addEventListener('change', f01StartChangeHandler);
-          // 初始提示
-          f01EndEl.placeholder = '选择开始日期后自动计算';
-          f01EndEl.readOnly = true;
-          f01EndEl.style.backgroundColor = '#f3f4f6';
-        }
 
         // 按角色控制签字复选框：各角色只能勾选自己的
         const sign1 = document.getElementById('f01-sign1'); // 师傅
