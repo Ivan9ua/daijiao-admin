@@ -850,6 +850,24 @@ app.put('/api/trainees/:id', authMiddleware, async (req, res) => {
     res.status(500).json({ error: '服务内部错误' });
   }
 });
+app.delete('/api/trainees/:id', authMiddleware, async (req, res) => {
+  if (!['admin','manager','trainer'].includes(req.user.role)) {
+    return res.status(403).json({ error: '权限不足' });
+  }
+  try {
+    const [existing] = await pool.execute('SELECT * FROM trainees WHERE id=?', [req.params.id]);
+    if (existing.length === 0) return res.status(404).json({ error: '学员不存在' });
+    const user = await getUserProfile(req.user);
+    if (!hasTraineeWriteScope(user, existing[0])) {
+      return res.status(403).json({ error: '无权删除该学员' });
+    }
+    await pool.execute('DELETE FROM trainees WHERE id=?', [req.params.id]);
+    auditLog(req.user, 'delete', 'trainee', req.params.id, { name: existing[0].name }, req.ip);
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: '服务内部错误' });
+  }
+});
 app.get('/api/records', authMiddleware, async (req, res) => {
   try {
     let sql = 'SELECT * FROM records';

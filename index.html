@@ -7154,6 +7154,25 @@ function saveTrainee() {
       trainee.week = 1;
       DB.trainees.push(trainee);
     }
+    // 直接调用 API 同步学员数据
+    if(window.apiAdapter && window.apiAdapter.isAvailable) {
+      try {
+        const snakeTrainee = objectCamelToSnake(trainee);
+        if(editId) {
+          await fetch(API_BASE + '/api/trainees/' + editId, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
+            body: JSON.stringify(snakeTrainee),
+          });
+        } else {
+          await fetch(API_BASE + '/api/trainees', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
+            body: JSON.stringify(snakeTrainee),
+          });
+        }
+      } catch(e) { console.error('[saveTrainee] API同步失败:', e); }
+    }
     if(!persistDB(DB)) return;
     closeModal('modal-trainee');
     renderTrainees();
@@ -7163,8 +7182,17 @@ function saveTrainee() {
   }
 }
 
-function deleteTrainee(id) {
+async function deleteTrainee(id) {
   if(!confirm('确认删除该学员？')) return;
+  // 直接调用 API 删除学员
+  if(window.apiAdapter && window.apiAdapter.isAvailable) {
+    try {
+      await fetch(API_BASE + '/api/trainees/' + id, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
+      });
+    } catch(e) { console.error('[deleteTrainee] API删除失败:', e); }
+  }
   DB = loadData();
   DB.trainees = DB.trainees.filter(t => t.id!==id);
   DB.records = DB.records.filter(r => r.traineeId!==id);
@@ -9813,6 +9841,10 @@ function submitCorrection(code) {
   };
 
   if(!persistDB(DB)) return;
+  if(!await waitForSync(5000)) {
+    toast('服务器同步失败，请稍后重试', 'error');
+    return;
+  }
 
   // 关闭模态框并恢复按钮
   closeModal('modal-'+code);
