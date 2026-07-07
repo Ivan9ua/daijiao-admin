@@ -5643,6 +5643,15 @@ async function saveUser() {
       DB.users[idx].position = position;
       DB.users[idx].level = level;
       if(pwd) DB.users[idx].password = await encodePassword(pwd);
+      // 直接调用 API 更新用户（不依赖全量同步，确保角色等字段立即生效）
+      if(window.apiAdapter && window.apiAdapter.isAvailable) {
+        try {
+          await window.apiAdapter.updateUser(editId, {
+            name, username, role, team, status, center, dept1, dept2, position, level,
+            master_id: DB.users[idx].masterId || '', manager_id: DB.users[idx].managerId || '',
+          });
+        } catch(e) { console.error('[saveUser] API更新失败:', e); }
+      }
       // 如果编辑的是当前登录用户，同步更新
       if(currentUser && currentUser.username === username) {
         currentUser.displayName = name;
