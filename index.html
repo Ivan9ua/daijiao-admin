@@ -9088,12 +9088,30 @@ function openFormModal(code) {
 
       // 检查是否有待审批的F01记录
       const pendingF01 = findPendingF01Record();
-      
+
       if(pendingF01) {
         // 有待审批记录，加载并显示审批界面
         currentEditingRecord = pendingF01;
         loadF01ForReview(pendingF01);
       } else {
+        // 检查学员是否有已完成/已提交的F01记录（用于显示历史数据）
+        const myName = currentUser?.displayName || currentUser?.name || '';
+        const completedF01 = currentUser?.role === 'trainee' ?
+          DB.records.find(r => r.code === 'F01' && r.traineeName === myName && ['已完成','已审核','已提交'].includes(r.status)) : null;
+
+        if(completedF01) {
+          // 学员有已完成的F01，显示记录数据（只读）
+          currentEditingRecord = completedF01;
+          loadF01ForReview(completedF01);
+          // 禁用所有输入框（只读模式）
+          ['f01-name','f01-mentor','f01-start','f01-end','f01-joindate','f01-supervisor','f01-mentor-level'].forEach(id => {
+            const el = document.getElementById(id);
+            if(el) el.readOnly = true;
+          });
+          // 隐藏操作按钮
+          const actionBtns = document.getElementById('f01-action-buttons');
+          if(actionBtns) actionBtns.innerHTML = '<span class="text-green-600 font-semibold">✅ 协议已完成</span>';
+        } else {
         // 新表单
         currentEditingRecord = null;
 
@@ -9142,6 +9160,7 @@ function openFormModal(code) {
           actionBtns.innerHTML = '<button class="btn btn-primary" onclick="submitForm(\'F01\')">提交协议</button>';
           actionBtns.dataset.action = 'submit';
         }
+        } // 关闭 else 分支（新表单）
       }
     } else if(code === 'F02') {
 
