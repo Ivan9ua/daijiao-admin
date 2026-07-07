@@ -9003,6 +9003,22 @@ function autoFillFormFields(code) {
   }
 }
 
+// F01带教结束日期自动计算：开始日期 + 30天
+function f01StartChangeHandler() {
+  const startEl = document.getElementById('f01-start');
+  const endEl = document.getElementById('f01-end');
+  if(startEl && endEl && startEl.value) {
+    const startDate = new Date(startEl.value);
+    startDate.setDate(startDate.getDate() + 30);
+    const year = startDate.getFullYear();
+    const month = String(startDate.getMonth() + 1).padStart(2, '0');
+    const day = String(startDate.getDate()).padStart(2, '0');
+    endEl.value = `${year}-${month}-${day}`;
+  } else if(endEl) {
+    endEl.value = '';
+  }
+}
+
 function openFormModal(code) {
   DB = loadData();
 
@@ -9086,6 +9102,19 @@ function openFormModal(code) {
           const el = document.getElementById(id);
           if(el) el.checked = false;
         });
+
+        // 带教结束日期 = 开始日期 + 30天（自动计算）
+        const f01StartEl = document.getElementById('f01-start');
+        const f01EndEl = document.getElementById('f01-end');
+        if(f01StartEl && f01EndEl) {
+          // 移除旧监听器（避免重复绑定）
+          f01StartEl.removeEventListener('change', f01StartChangeHandler);
+          f01StartEl.addEventListener('change', f01StartChangeHandler);
+          // 初始提示
+          f01EndEl.placeholder = '选择开始日期后自动计算';
+          f01EndEl.readOnly = true;
+          f01EndEl.style.backgroundColor = '#f3f4f6';
+        }
 
         // 按角色控制签字复选框：各角色只能勾选自己的
         const sign1 = document.getElementById('f01-sign1'); // 师傅
