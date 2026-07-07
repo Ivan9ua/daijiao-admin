@@ -10350,7 +10350,11 @@ async function submitForm(code) {
         f02MentorScores: scores.mentorScores,
         f02TraineeScores: [],
         f02ManagerScores: [],
-        sessionId: ensureSessionId(),
+        sessionId: (() => {
+          // F02 由师傅创建，需要关联学员的 session（不是师傅自己的）
+          const traineeSession = DB.sessions.find(s => s.traineeName === traineeNameVal && s.status === 'active');
+          return traineeSession?.id || ensureSessionId();
+        })(),
         submitterCenter: orgCenter || currentUser?.orgCenter || '',
         submitterDept1: orgDept1 || currentUser?.orgDept1 || '',
         submitterDept2: orgDept2 || currentUser?.orgDept2 || '',
@@ -10387,7 +10391,11 @@ async function submitForm(code) {
     submitTime: now,
     status: isAutoReview ? '已审核' : (code === 'F01' ? '待师傅审批' : '待审核'),
     data: formData,
-    sessionId: ensureSessionId(),
+    sessionId: (() => {
+      // 非学员角色创建表单时，关联学员的 session
+      const traineeSession = traineeName ? DB.sessions.find(s => s.traineeName === traineeName && s.status === 'active') : null;
+      return traineeSession?.id || ensureSessionId();
+    })(),
     submitterCenter: orgCenter || currentUser?.orgCenter || '',
     submitterDept1: orgDept1 || currentUser?.orgDept1 || '',
     submitterDept2: orgDept2 || currentUser?.orgDept2 || '',
