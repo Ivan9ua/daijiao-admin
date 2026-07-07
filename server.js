@@ -363,19 +363,19 @@ function extractAnalysisFields(code, data) {
 // 前端 ROLE_CONFIG 只能决定 UI；真正的创建、审批、流转权限必须在 API 层再次校验。
 const VALID_CODES = ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10','F11','F12','F13','F14'];
 const FORM_CREATE_ROLES = {
-  F01: ['trainee'], F02: ['master'], F03: ['master'], F04: ['trainee', 'master'], F05: ['master'],
-  F06: ['trainee'], F07: ['trainee'], F08: ['manager'], F09: ['trainee'], F10: ['manager'],
+  F01: ['trainee'], F02: ['master'], F03: ['master'], F04: ['master'], F05: ['master'],
+  F06: ['trainee'], F07: ['trainee'], F08: ['trainer'], F09: ['trainee'], F10: ['manager'],
   F11: ['candidate'], F12: ['trainer'], F13: ['trainer'], F14: ['trainer'],
 };
 const WORKFLOW_STEPS = {
   F01: { trainee:'trainee', master:'master', manager:'manager' },
   F02: { master:'master', trainee:'trainee', manager:'manager', trainer:'trainer' },
   F03: { submitter:'master', trainer:'trainer' },
-  F04: { submitter:'trainee', master:'master' },
+  F04: { submitter:'master' },
   F05: { master:'master', trainer:'trainer' },
   F06: { submitter:'trainee', master:'master' },
   F07: { submitter:'trainee', master:'master' },
-  F08: { manager:'manager', reviewer:'trainer' },
+  F08: { submitter:'trainer' },
   F09: { trainee:'trainee', reviewer:'trainer' },
   F10: { manager:'manager', reviewer:'trainer' },
   F11: { submitter:'candidate' },
@@ -386,9 +386,9 @@ const WORKFLOW_STEPS = {
 const WORKFLOW_ORDER = {
   F01: ['trainee','master','manager'],
   F02: ['master','trainee','manager','trainer'],
-  F03: ['submitter','trainer'], F04: ['submitter','master'], F05: ['master','trainer'],
+  F03: ['submitter','trainer'], F04: ['submitter'], F05: ['master','trainer'],
   F06: ['submitter','master'], F07: ['submitter','master'],
-  F08: ['manager','reviewer'], F09: ['trainee','reviewer'], F10: ['manager','reviewer'],
+  F08: ['submitter'], F09: ['trainee','reviewer'], F10: ['manager','reviewer'],
   F11: ['submitter'],
   F12: ['submitter','reviewer'], F13: ['submitter','reviewer'], F14: ['submitter','reviewer'],
 };
@@ -457,6 +457,28 @@ function allowedWorkflowTransition(code, fromStep, toStep, toStatus) {
 async function canOperateWorkflowStep(user, dbRec) {
   const code = dbRec.code;
   const step = dbRec.wf_step;
+  // 'completed' 是终态，检查用户是否有权操作最后一步
+  if (step === 'completed') {
+    const order = WORKFLOW_ORDER[code] || [];
+    const lastStep = order[order.length - 1];
+    if (!lastStep) return false;
+    const expectedRole = WORKFLOW_STEPS[code]?.[lastStep];
+    if (!expectedRole) return false;
+    if (user.role !== expectedRole) return false;
+    // 对最后一步执行相同的人员/分中心检查
+    const data = parseJsonMaybe(dbRec.data, {});
+    const traineeName = dbRec.trainee_name || data.trainee || data.name || '';
+    const trainee = await getTraineeByName(traineeName);
+    if (expectedRole === 'trainee') return traineeName === user.name;
+    if (expectedRole === 'master') {
+      return data.master === user.name || data.f01Mentor === user.name || data.f02Mentor === user.name || trainee?.mentor === user.name;
+    }
+    if (expectedRole === 'manager') {
+      return data.supervisor === user.name || data.f01Supervisor === user.name || trainee?.supervisor === user.name;
+    }
+    if (expectedRole === 'trainer') return sameCenter(user, dbRec, trainee);
+    return false;
+  }
   const expectedRole = WORKFLOW_STEPS[code]?.[step];
   if (!expectedRole) return false;
 
@@ -933,6 +955,12 @@ app.post('/api/records', authMiddleware, async (req, res) => {
       r.wf_step = WORKFLOW_ORDER[r.code][0] || '';
     }
     if (r.wfStep && !r.wf_step) r.wf_step = r.wfStep;
+    // 单步工作流自动完成：如果 WORKFLOW_ORDER 只有一步，创建即完成
+    const wfOrder = WORKFLOW_ORDER[r.code];
+    if (wfOrder && wfOrder.length === 1 && r.wf_step === wfOrder[0]) {
+      r.wf_step = 'completed';
+      if (!r.status || r.status === '待审核') r.status = '已完成';
+    }
     const af = extractAnalysisFields(r.code, r.data || {});
     await pool.execute(
       `INSERT INTO records (id, code, name, trainee_id, trainee_name, submitter_name, submitter_center, submitter_dept1, submitter_dept2, submitter_position, submitter_level, session_id, status, data, wf_step, wf_reject_step, reviewer, review_time, review_comment, review_logs, submit_time, score, grade, mentor_name, form_date)
@@ -940,13 +968,36 @@ app.post('/api/records', authMiddleware, async (req, res) => {
       [r.id, r.code, r.name||'', r.trainee_id||'', r.trainee_name||'', r.submitter_name||'',
        r.submitter_center||'', r.submitter_dept1||'', r.submitter_dept2||'', r.submitter_position||'', r.submitter_level||'',
        r.session_id||'', r.status||'待审核', JSON.stringify(r.data||{}),
-       r.wf_step||'', r.wf_reject_step||'', r.reviewer||'', 
-       r.review_time ? r.review_time.replace('T',' ').slice(0,19) : null, 
+       r.wf_step||'', r.wf_reject_step||'', r.reviewer||'',
+       r.review_time ? r.review_time.replace('T',' ').slice(0,19) : null,
        r.review_comment||'',
        JSON.stringify(r.review_logs||[]), (r.submit_time||new Date().toISOString()).replace('T',' ').slice(0,19), af.score, af.grade, af.mentor_name, af.form_date]
     );
+    // 单步工作流自动完成：触发解锁链 + 循环计数
+    if (r.wf_step === 'completed') {
+      const UNLOCK_MAP = { 'F01': ['F02','F03','F04','F05','F06','F07','F08','F09','F10'] };
+      const unlocks = UNLOCK_MAP[r.code];
+      if (unlocks && r.session_id) {
+        const [sessRows] = await pool.execute('SELECT unlocked FROM sessions WHERE id=?', [r.session_id]);
+        if (sessRows.length) {
+          let existing = [];
+          try { existing = JSON.parse(sessRows[0].unlocked || '[]'); } catch {}
+          const merged = [...new Set([...existing, ...unlocks])];
+          await pool.execute('UPDATE sessions SET unlocked=? WHERE id=?', [JSON.stringify(merged), r.session_id]);
+        }
+      }
+      if (['F03','F04','F05','F06','F07'].includes(r.code) && r.session_id) {
+        const [sessRows] = await pool.execute('SELECT cycle_counts FROM sessions WHERE id=?', [r.session_id]);
+        if (sessRows.length) {
+          let counts = {};
+          try { counts = JSON.parse(sessRows[0].cycle_counts || '{}'); } catch {}
+          counts[r.code] = Math.max(0, parseInt(counts[r.code] || 0, 10) || 0) + 1;
+          await pool.execute('UPDATE sessions SET cycle_counts=? WHERE id=?', [JSON.stringify(counts), r.session_id]);
+        }
+      }
+    }
     auditLog(req.user, 'create', 'record', r.id, { code: r.code, trainee: r.trainee_name }, req.ip);
-    res.json({ success: true });
+    res.json({ success: true, id: r.id });
   } catch (e) {
     if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: '记录已存在，请使用更新接口' });
     console.error('[RECORDS POST ERROR]', e.message, e.code);
@@ -966,9 +1017,22 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
       const user = await getUserProfile(req.user);
       const wfSteps = WORKFLOW_STEPS[dbRec.code];
       if (wfSteps && dbRec.wf_step && dbRec.wf_step !== 'completed') {
-        // 工作流中：必须匹配当前步骤角色、绑定人员/分中心，并且只能原地保存或推进到下一步。
-        const isWorkflowApprover = await canOperateWorkflowStep(user, dbRec);
-        const targetStep = r.wf_step || '';
+        // 审批操作自动推进工作流步骤
+        if (r.action === 'approve' && !r.wf_step) {
+          const order = WORKFLOW_ORDER[dbRec.code] || [];
+          const idx = order.indexOf(dbRec.wf_step);
+          const nextStep = idx >= 0 ? order[idx + 1] : null;
+          r.wf_step = nextStep || 'completed';
+          if (!nextStep) {
+            r.status = r.status || '已完成';
+          } else {
+            r.status = r.status || dbRec.status || '待审核';
+          }
+        }
+        // 工作流中：检查用户是否有权操作目标步骤
+        const targetStep = r.wf_step || dbRec.wf_step;
+        const checkRec = { ...dbRec, wf_step: targetStep };
+        const isWorkflowApprover = await canOperateWorkflowStep(user, checkRec);
         const validTransition = allowedWorkflowTransition(dbRec.code, dbRec.wf_step, targetStep, r.status || '');
         if (!isWorkflowApprover || !validTransition || (r.code && r.code !== dbRec.code)) {
           return res.status(403).json({ error: '无权操作此记录' });
@@ -984,6 +1048,11 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
           return res.status(403).json({ error: '无权操作此记录' });
         }
       }
+    }
+    // 合并数据：审批操作不发送 data 时保留原始数据
+    const existingData = parseJsonMaybe(dbRec.data, {});
+    if (!r.data || (typeof r.data === 'object' && Object.keys(r.data).length === 0)) {
+      r.data = existingData;
     }
     const af = extractAnalysisFields(r.code || dbRec.code, r.data || {});
     // P0修复：主记录更新 + 工作流副作用用事务包裹，防止崩溃致数据不一致

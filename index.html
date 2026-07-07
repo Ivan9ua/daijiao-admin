@@ -1082,7 +1082,7 @@ setTimeout(_applyTwConfig, 100);
           <div class="nav-item nav-sub role-form" data-form="F05" onclick="openFormModal('F05')">F-05 周带教工作复盘</div>
           <div class="nav-item nav-sub role-form" data-form="F06" onclick="openFormModal('F06')">F-06 新人周工作心得</div>
           <div class="nav-item nav-sub role-form" data-form="F07" onclick="openFormModal('F07')">F-07 录音学习心得</div>
-          <div class="nav-item nav-sub role-form" data-form="F08" onclick="openFormModal('F08')">F-08 话术评分卡</div>
+          <div class="nav-item nav-sub role-form" data-form="F08" onclick="openFormModal('F08')">F-08 录音评分卡</div>
           <div class="nav-item nav-sub role-form" data-form="F09" onclick="openFormModal('F09')">F-09 徒弟评师傅</div>
           <div class="nav-item nav-sub role-form" data-form="F10" onclick="openFormModal('F10')">F-10 主管评师傅</div>
           <div class="nav-item nav-sub role-form" data-form="F11" onclick="openFormModal('F11')">F-11 师傅资格认证申请</div>
@@ -1610,7 +1610,7 @@ setTimeout(_applyTwConfig, 100);
                 <option value="F05">F-05 周带教工作复盘</option>
                 <option value="F06">F-06 新人周工作心得</option>
                 <option value="F07">F-07 录音学习心得</option>
-                <option value="F08">F-08 话术评分卡</option>
+                <option value="F08">F-08 录音评分卡</option>
                 <option value="F09">F-09 徒弟评师傅</option>
                 <option value="F10">F-10 主管评师傅</option>
                 <option value="F11">F-11 师傅资格认证</option>
@@ -2737,16 +2737,16 @@ setTimeout(_applyTwConfig, 100);
   </div>
 </div>
 
-<!-- ========== 模态框：F-08 话术评分卡 ========== -->
+<!-- ========== 模态框：F-08 录音评分卡 ========== -->
 <div id="modal-F08" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-08 话术评分卡</h3>
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-08 录音评分卡</h3>
       <button onclick="closeModal('modal-F08')" class="text-gray-400 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-3 gap-3 mb-4">
       <div><label class="form-label">被评学员姓名 <span class="text-red-500">*</span></label><input id="f08-trainee" class="form-input" placeholder="请输入学员姓名" /></div>
-      <div><label class="form-label">评分师傅姓名 <span class="text-red-500">*</span></label><input id="f08-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
+      <div><label class="form-label">考核专员姓名 <span class="text-red-500">*</span></label><input id="f08-mentor" class="form-input" placeholder="请输入考核专员姓名" /></div>
       <div><label class="form-label">考核日期</label><input id="f08-date" type="date" class="form-input" /></div>
     </div>
     <!-- 组织架构归属 -->
@@ -2758,12 +2758,12 @@ setTimeout(_applyTwConfig, 100);
       <table class="score-table w-full">
         <thead><tr style="background:#f1f5f9;"><th>评估维度</th><th class="w-28">得分</th><th class="w-20">满分</th></tr></thead>
         <tbody>
-          <tr><td>话术完整性</td><td class="text-center"><input type="number" id="f08-s1" min="0" max="20" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-400">20</td></tr>
-          <tr><td>话术准确性</td><td class="text-center"><input type="number" id="f08-s2" min="0" max="20" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-400">20</td></tr>
-          <tr><td>异议应对</td><td class="text-center"><input type="number" id="f08-s3" min="0" max="20" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-400">20</td></tr>
-          <tr><td>沟通自然度</td><td class="text-center"><input type="number" id="f08-s4" min="0" max="15" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-400">15</td></tr>
-          <tr><td>合规要点</td><td class="text-center"><input type="number" id="f08-s5" min="0" max="15" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-400">15</td></tr>
-          <tr><td>时长达标</td><td class="text-center"><input type="number" id="f08-s6" min="0" max="10" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-400">10</td></tr>
+          <tr><td>录音完整度</td><td class="text-center"><input type="number" id="f08-s1" min="0" max="20" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-400">20</td></tr>
+          <tr><td>话术规范性</td><td class="text-center"><input type="number" id="f08-s2" min="0" max="20" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-400">20</td></tr>
+          <tr><td>客户应对</td><td class="text-center"><input type="number" id="f08-s3" min="0" max="20" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-400">20</td></tr>
+          <tr><td>情绪管理</td><td class="text-center"><input type="number" id="f08-s4" min="0" max="15" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-400">15</td></tr>
+          <tr><td>合规操作</td><td class="text-center"><input type="number" id="f08-s5" min="0" max="15" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-400">15</td></tr>
+          <tr><td>通话时长</td><td class="text-center"><input type="number" id="f08-s6" min="0" max="10" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-400">10</td></tr>
         </tbody>
       </table>
       <div class="bg-blue-50 rounded-lg px-4 py-3 flex items-center justify-between mt-3">
@@ -3534,7 +3534,7 @@ function destroyCharts() {
 const FORM_NAMES = {
   F01:'带教协议书', F02:'学习考核评分表', F03:'带教过程评估表',
   F04:'话术演练记录表', F05:'周带教工作复盘', F06:'新人周工作心得',
-  F07:'录音学习心得', F08:'话术评分卡', F09:'徒弟评师傅',
+  F07:'录音学习心得', F08:'录音评分卡', F09:'徒弟评师傅',
   F10:'主管评师傅', F11:'师傅资格认证申请', F12:'带教激励核算',
   F13:'60天对标报告', F14:'汇总台账'
 };
@@ -3559,13 +3559,13 @@ const DEFAULT_FORM_RECORDS = [];
 const FORM_CYCLE_CONFIG = {
   // 循环表单
   'F04': { type: 'cycle', label: '话术演练',  total: 12, unit: '次', desc: '每周≥3次，共12次话术对练' },
-  'F05': { type: 'cycle', label: '周带教工作复盘',  total: 15, unit: '次', desc: 'W1≥6+W2≥3+W3≥3+W4≥3=≥15次跟教复盘' },
+  'F05': { type: 'cycle', label: '周带教复盘',  total: 4, unit: '次', desc: '每周1次，共4次周带教复盘' },
   'F07': { type: 'cycle', label: '录音拆解',  total:  3, unit: '次', desc: '对关键录音进行拆解分析' },
   // 里程碑表单（F-01 必须先签）
   'F01': { type: 'milestone', label: '带教协议书', total: 1 },
   'F02': { type: 'milestone', label: '学习考核评分', total: 1 },
   'F03': { type: 'cycle', label: '带教过程评估', total: 15, unit: '次', desc: '每次带教过程评估表' },
-  'F08': { type: 'milestone', label: '话术评分卡', total: 1 },
+  'F08': { type: 'milestone', label: '录音评分卡', total: 1 },
   'F09': { type: 'milestone', label: '徒弟评师傅', total: 1 },
   'F10': { type: 'milestone', label: '主管评师傅', total: 1 },
   'F11': { type: 'milestone', label: '师傅资格认证', total: 1 },
@@ -4508,12 +4508,29 @@ function checkAndAutoGraduate(traineeName, sessionId) {
   // 出师必须发生在带教周期 0~30 天内；未来入职日期或超过30天都不能自动出师。
   const startRaw = session.startDate || trainee.joinDate || trainee.f01SignDate || '';
   const startDate = startRaw ? new Date(startRaw) : null;
+  let daysElapsed = 0;
   if(startDate && !isNaN(startDate.getTime())) {
-    const daysElapsed = Math.floor((new Date() - startDate) / (1000 * 60 * 60 * 24));
+    daysElapsed = Math.floor((new Date() - startDate) / (1000 * 60 * 60 * 24));
     if(daysElapsed < 0 || daysElapsed > 30) return;
+
+    // 出师窗口期未达标提醒
+    const progress0 = getSessionProgress(session);
+    const score0 = Number(trainee.score || 0);
+    const recs0 = DB.records.filter(r => r.sessionId === session.id);
+    const f01Done = recs0.some(r => r.code === 'F01' && ['已审核','已完成'].includes(r.status));
+    const f02Done = recs0.some(r => r.code === 'F02' && ['已审核','已完成'].includes(r.status));
+    const missing0 = [];
+    if(progress0.pct < 100) missing0.push(`表单进度 ${progress0.pct}%`);
+    if(!f01Done) missing0.push('F-01 带教协议书未完成');
+    if(!f02Done) missing0.push('F-02 学习考核评分未完成');
+    if(!Number.isFinite(score0) || score0 < 70) missing0.push(`F02评分 ${score0}分（需≥70）`);
+    if(missing0.length > 0) {
+      const daysLeft = 30 - daysElapsed;
+      toast(`⚠️ ${traineeName} 距出师还剩 ${daysLeft} 天，以下项目未达标：\n${missing0.map(m=>'· '+m).join('\n')}`, 'warning');
+    }
   }
 
-  // F02 评分必须达到“达标”线，避免仅凭表单数量自动出师。
+  // F02 评分必须达到”达标”线，避免仅凭表单数量自动出师。
   const score = Number(trainee.score || 0);
   if(!Number.isFinite(score) || score < 70) return;
   
@@ -4640,7 +4657,7 @@ function renderProgressView() {
     const cycleCodes = [
       { code:'F03', label:'带教过程评估（15次）' },
       { code:'F04', label:'话术对练（12次）' },
-      { code:'F05', label:'带教跟教（15次）' },
+      { code:'F05', label:'周带教复盘（4次）' },
       { code:'F06', label:'新人周心得（4次）' },
       { code:'F07', label:'录音拆解（3次）' },
     ];
@@ -4726,7 +4743,7 @@ function renderSessionProgressCard() {
 
   // 循环表单进度
   const cycleListEl = document.getElementById('spc-cycle-list');
-  const cycleLabels = {F04:'话术对练（12次）',F05:'带教跟教（15次）',F06:'新人周心得（4次）',F07:'录音拆解（3次）'};
+  const cycleLabels = {F04:'话术对练（12次）',F05:'周带教复盘（4次）',F06:'新人周心得（4次）',F07:'录音拆解（3次）'};
   cycleListEl.innerHTML = ['F04','F05','F06','F07'].map(code => {
     const d = cycleDetail[code] || { done:0, total:0 };
     if(d.total === 0) return '';
@@ -4767,7 +4784,7 @@ var originalBtnTexts = {}; // 保存原始按钮文本
 // F-05 周带教工作复盘     → 带教师傅填写，培训/人才发展审核
 // F-06 新人周工作心得     → 新员工（徒弟）
 // F-07 录音拆解学习心得   → 新员工（徒弟）
-// F-08 话术评分卡        → 业务主管填写，培训/人才发展审核
+// F-08 录音评分卡        → 培训专员填写
 // F-09 徒弟对师傅评价表   → 新员工（徒弟）填写，培训/人才发展审核
 // F-10 主管对师傅评价表   → 业务主管
 // F-11 师傅资格认证申请   → 师傅候选人
@@ -4808,7 +4825,7 @@ var ROLE_CONFIG = {
     canViewTrainees: false,
     canViewAllForms: false,
     canViewProgress: true,
-    canReview: ['F01','F04'],  // 师傅可审核F01协议、F04话术演练
+    canReview: ['F01'],  // 师傅可审核F01协议
     canViewForms: ['F01','F02','F03','F04','F05'],
     dataScope: 'self',
   },
@@ -4816,24 +4833,24 @@ var ROLE_CONFIG = {
     label: '业务主管',
     avatar: '管',
     bgColor: '#8b5cf6',
-    forms: ['F01','F02','F08','F10'],
+    forms: ['F01','F02','F10'],
     canViewTrainees: true,
     canViewAllForms: true,
     canViewProgress: true,
-    canReview: ['F01','F02','F08','F10'],
-    canViewForms: ['F01','F02','F08','F10'],
+    canReview: ['F01','F02','F10'],
+    canViewForms: ['F01','F02','F10'],
     dataScope: 'department',
   },
   trainer: {
     label: '培训/人才发展',
     avatar: '培',
     bgColor: '#ec4899',
-    forms: ['F01','F02','F03','F05','F09','F12','F13','F14'],
+    forms: ['F01','F02','F03','F05','F08','F09','F12','F13','F14'],
     canViewTrainees: true,
     canViewAllForms: true,
     canViewProgress: true,
-    canReview: ['F02','F03','F05','F08','F09','F10','F12','F13','F14'],
-    canViewForms: ['F01','F02','F03','F05','F09','F12','F13','F14'],
+    canReview: ['F02','F03','F05','F09','F10','F12','F13','F14'],
+    canViewForms: ['F01','F02','F03','F05','F08','F09','F12','F13','F14'],
     dataScope: 'center',
   },
   candidate: {
@@ -7810,10 +7827,9 @@ const WORKFLOW_CONFIG = {
     ],
     onComplete: 'unlockNext',
   },
-  'F04': { // ⚠️ 修正：话术演练应由师傅审核，不应自动审核
+  'F04': { // 话术演练：师傅填写，无需审批
     steps: [
-      { id: 'submitter', label: '提交', status: '待师傅审批', role: 'trainee', action: 'submit', next: 'master' },
-      { id: 'master',  label: '师傅审核', status: '待师傅审批', role: 'master',  action: 'approve', next: null },
+      { id: 'submitter', label: '师傅填写', status: '已完成', role: 'master', action: 'submit', next: null },
     ],
     onComplete: 'unlockNext',
   },
@@ -7838,10 +7854,9 @@ const WORKFLOW_CONFIG = {
     ],
     onComplete: 'unlockNext',
   },
-  'F08': { // 话术评分卡：主管填写，培训/人才发展审核
+  'F08': { // 录音评分卡：培训专员填写，无需审核
     steps: [
-      { id: 'manager', label: '主管评分', status: '待审核', role: 'manager', action: 'submit', next: 'reviewer' },
-      { id: 'reviewer',  label: '专员审核', status: '待审核', role: 'trainer',  action: 'approve', next: null },
+      { id: 'submitter', label: '专员评分', status: '已完成', role: 'trainer', action: 'submit', next: null },
     ],
     onComplete: 'unlockNext',
     onUnlockTarget: ['F09', 'F10'],
@@ -8225,7 +8240,7 @@ function renderRoleMatrix() {
     { code: 'F05', name: '周带教复盘' },
     { code: 'F06', name: '新人周心得' },
     { code: 'F07', name: '录音心得' },
-    { code: 'F08', name: '话术评分卡' },
+    { code: 'F08', name: '录音评分卡' },
     { code: 'F09', name: '徒弟评师傅' },
     { code: 'F10', name: '主管评师傅' },
     { code: 'F11', name: '师傅资格申请' },
@@ -8417,7 +8432,7 @@ function viewRecord(id) {
         'nextPlan':'下周计划','progress':'带教进展',
         'scores':'评分明细','self':'自评','sign':'签字',
         'signDate':'签字日期','supervisorSign':'主管签字','week':'周次',
-        // F08 话术评分卡英文字段
+        // F08 录音评分卡英文字段
         'fluency':'沟通自然度','productKnowledge':'话术完整性',
         'objectionHandling':'异议应对','compliance':'合规要点',
         'duration':'时长达标','note':'评语/备注',
@@ -8479,7 +8494,7 @@ function viewRecord(id) {
       F05: { '师傅姓名': rec.reviewer||'—', '新员工姓名': rec.traineeName, '填写日期': rec.submitTime, '带教跟教·实际次数': '—次', '话术对练·实际次数': '—次', '录音拆解·实际次数': '—次', '本周进步': '—', '待改进': '—' },
       F06: { '新员工姓名': rec.traineeName, '本周学习收获': '—', '困难与困惑': '—', '下周目标': '—' },
       F07: { '新员工姓名': rec.traineeName, '录音编号': '—', '优秀话术提炼': '—', '改进点记录': '—' },
-      F08: { '被评学员': rec.traineeName, '评分师傅': rec.reviewer||'—', '综合得分': '—分' },
+      F08: { '被评学员': rec.traineeName, '考核专员': rec.submitterName||'—', '综合得分': '—分' },
       F09: { '徒弟姓名': rec.traineeName, '评价师傅': rec.reviewer||'—', '总体评价': '—' },
       F10: { '主管姓名': rec.reviewer||'—', '被评师傅': '—', '综合评语': '—' },
       F11: { '申请师傅姓名': '—', '申请等级': '—', '自我评述': '—' },
@@ -8600,7 +8615,7 @@ async function exportExcel(type) {
         '已用天数': daysUsed, '状态': s.status==='active'?'进行中':'已完成', '总进度': progress.pct+'%',
         '里程碑完成': (progress.milestoneDone||0)+'/'+(progress.milestoneTotal||0),
         '话术演练(F04)': (counts.F04||0)+'/'+(FORM_CYCLE_CONFIG.F04?.total||12),
-        '带教复盘(F05)': (counts.F05||0)+'/'+(FORM_CYCLE_CONFIG.F05?.total||15),
+        '周带教复盘(F05)': (counts.F05||0)+'/'+(FORM_CYCLE_CONFIG.F05?.total||4),
         '新人心得(F06)': (counts.F06||0)+'/'+(FORM_CYCLE_CONFIG.F06?.total||4),
         '录音拆解(F07)': (counts.F07||0)+'/'+(FORM_CYCLE_CONFIG.F07?.total||3),
         '过程评估(F03)': (counts.F03||0)+'/'+(FORM_CYCLE_CONFIG.F03?.total||15),
@@ -9304,10 +9319,10 @@ function openFormModal(code) {
       const name = currentUser.displayName;
       const role = currentUser.role;
       const fillMap = {
-        master:  ['f01-mentor','f03-mentor','f04-mentor','f05-mentor','f08-mentor','f11-mentor','f13-mentor','sf-mentor','f12-mentor'],
+        master:  ['f01-mentor','f03-mentor','f04-mentor','f05-mentor','f11-mentor','f13-mentor','sf-mentor','f12-mentor'],
         trainee: ['f01-name','f02-name','f03-trainee','f04-trainee','f06-name','f07-name','f08-trainee','f09-trainee','f13-trainee','sf-name','sf-trainee'],
         manager: ['f01-supervisor','f10-supervisor','f14-author','sf-supervisor'],
-        trainer: ['f12-mentor','sf-trainer'],
+        trainer: ['f08-mentor','f12-mentor','sf-trainer'],
       };
       (fillMap[role] || []).forEach(id => {
         const el = document.getElementById(id);
@@ -9327,7 +9342,7 @@ function openFormModal(code) {
         if(dbUser?.masterId) {
           const master = DB.users.find(u => u.id === dbUser.masterId);
           if(master) {
-            ['f01-mentor','f02-mentor','f03-mentor','f04-mentor','f08-mentor','f13-mentor','sf-mentor'].forEach(id => {
+            ['f01-mentor','f02-mentor','f03-mentor','f04-mentor','f13-mentor','sf-mentor'].forEach(id => {
               const el = document.getElementById(id);
               if(el && !el.value) el.value = master.name;
             });
@@ -9853,10 +9868,10 @@ function validateForm(code) {
   }
   if(code==='F08') {
     if(!_req('f08-trainee','请填写被评测人姓名')) return false;
-    if(!_req('f08-mentor','请填写评分师傅姓名')) return false;
+    if(!_req('f08-mentor','请填写考核专员姓名')) return false;
     if(!_reqDate('f08-date','请选择考核日期')) return false;
     const m={1:20,2:20,3:20,4:15,5:15,6:10};
-    for(let i=1;i<=6;i++){ if(!_range('f08-s'+i,0,m[i],`话术评分卡第${i}维度须在0-${m[i]}之间`)) return false; }
+    for(let i=1;i<=6;i++){ if(!_range('f08-s'+i,0,m[i],`录音评分卡第${i}维度须在0-${m[i]}之间`)) return false; }
   }
   if(code==='F09') {
     if(!_req('f09-trainee','请填写徒弟姓名')) return false;
@@ -11389,7 +11404,7 @@ function calcF12() {
   return { p1, p2, p3, r1, r2, m1, m2, m3, m4, deduct, processSub, resultSub, milestoneSub, cap, mentorTotal, total };
 }
 
-// ── F-08 话术评分卡自动汇总 ──
+// ── F-08 录音评分卡自动汇总 ──
 function calcF08Score() {
   const s1 = toInt(document.getElementById('f08-s1')?.value);
   const s2 = toInt(document.getElementById('f08-s2')?.value);
