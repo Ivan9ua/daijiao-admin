@@ -393,6 +393,20 @@ const WORKFLOW_ORDER = {
   F12: ['submitter','reviewer'], F13: ['submitter','reviewer'], F14: ['submitter','reviewer'],
 };
 const TERMINAL_STATUSES = new Set(['已完成', '已审核']);
+// 创建即应进入下一审批人的表单：提交动作本身不应停留在 submitter/trainee/manager 步骤。
+const AUTO_ROUTE_ON_CREATE = new Set(['F01','F03','F05','F06','F07','F09','F10','F12','F13','F14']);
+const WORKFLOW_STEP_STATUS = {
+  F01: { master: '待师傅审批', manager: '待主管审批' },
+  F03: { trainer: '待审核' },
+  F05: { trainer: '待审核' },
+  F06: { master: '待师傅审批' },
+  F07: { master: '待师傅审批' },
+  F09: { reviewer: '待审核' },
+  F10: { reviewer: '待审核' },
+  F12: { reviewer: '待审核' },
+  F13: { reviewer: '待审核' },
+  F14: { reviewer: '待审核' },
+};
 
 function parseJsonMaybe(value, fallback = {}) {
   if (!value) return fallback;
@@ -452,6 +466,46 @@ function allowedWorkflowTransition(code, fromStep, toStep, toStatus) {
   if (next && toStep === next) return true;
   if (!next && toStep === 'completed') return true;
   return false;
+}
+
+async function resolveWorkflowReviewer(user, rec, targetStep) {
+  const data = parseJsonMaybe(rec.data || {}, {});
+  const traineeName = rec.trainee_name || data.trainee || data.name || user.name || '';
+  const trainee = await getTraineeByName(traineeName);
+  const targetRole = WORKFLOW_STEPS[rec.code]?.[targetStep];
+  if (targetRole === 'master') {
+    return data.master || data.f01Mentor || data.f02Mentor || data.mentor || trainee?.mentor || '';
+  }
+  if (targetRole === 'manager') {
+    return data.supervisor || data.manager || data.f01Supervisor || trainee?.supervisor || '';
+  }
+  if (targetRole === 'trainee') return traineeName || '';
+  if (targetRole === 'trainer') {
+    const center = rec.submitter_center || user.center || trainee?.center || data.orgCenter || '';
+    const params = center ? [center, user.name] : [user.name];
+    const sql = center
+      ? "SELECT name FROM users WHERE role='trainer' AND status='active' AND center=? AND name<>? ORDER BY id LIMIT 1"
+      : "SELECT name FROM users WHERE role='trainer' AND status='active' AND name<>? ORDER BY id LIMIT 1";
+    const [rows] = await pool.execute(sql, params);
+    if (rows.length) return rows[0].name;
+    // 没有第二个专员时不回填自己，避免 F12-F14 自审；同中心 trainer 仍可按 dataScope 看到，实际审批由后端再拦截自审。
+    return '';
+  }
+  return '';
+}
+
+async function normalizeCreateWorkflowRoute(user, rec) {
+  if (!AUTO_ROUTE_ON_CREATE.has(rec.code)) return;
+  const order = WORKFLOW_ORDER[rec.code] || [];
+  const firstStep = order[0];
+  const nextStep = order[1];
+  if (!firstStep || !nextStep) return;
+  const creatorRole = WORKFLOW_STEPS[rec.code]?.[firstStep];
+  if (user.role !== creatorRole) return;
+  rec.wf_step = nextStep;
+  rec.status = WORKFLOW_STEP_STATUS[rec.code]?.[nextStep] || rec.status || '待审核';
+  const reviewer = await resolveWorkflowReviewer(user, rec, nextStep);
+  if (reviewer) rec.reviewer = reviewer;
 }
 
 async function canOperateWorkflowStep(user, dbRec) {
@@ -518,9 +572,11 @@ async function validateRecordCreate(user, r) {
   const order = WORKFLOW_ORDER[r.code];
   if (order) {
     const firstStep = order[0];
-    // F01 的业务语义是“徒弟提交后立即进入师傅审批”，因此允许服务端把新记录规范化为 master 步骤。
-    const allowF01SubmittedToMaster = r.code === 'F01' && user.role === 'trainee' && r.wf_step === 'master';
-    if (r.wf_step && r.wf_step !== firstStep && !allowF01SubmittedToMaster) return '新记录工作流步骤非法';
+    const nextStep = order[1];
+    const creatorRole = WORKFLOW_STEPS[r.code]?.[firstStep];
+    // 这些表单的“提交”动作业务上应立即流入下一审批节点，服务端会统一规范化。
+    const allowSubmittedToNextStep = AUTO_ROUTE_ON_CREATE.has(r.code) && user.role === creatorRole && r.wf_step === nextStep;
+    if (r.wf_step && r.wf_step !== firstStep && !allowSubmittedToNextStep) return '新记录工作流步骤非法';
     if (isTerminalState(r.status, r.wf_step)) return '新记录不可直接创建为完成态';
   } else if (r.code !== 'F11' && isTerminalState(r.status, r.wf_step)) {
     return '新记录不可直接创建为完成态';
@@ -881,12 +937,14 @@ app.get('/api/records', authMiddleware, async (req, res) => {
       const [userRow] = await pool.execute('SELECT center, dept1, role FROM users WHERE id=?', [req.user.id]);
       const u = userRow[0];
       if (u && u.role === 'manager') {
-        // manager 按中心+部门精确过滤
+        // manager 能看到：自己提交的 + 自己负责/被显式分配的学员/记录 + 同中心同部门记录。
+        // 不能只按中心+部门过滤，否则 F01 里显式选择的跨部门主管看不到待审协议。
         if (u.center) {
-          conditions.push('submitter_center=? AND submitter_dept1=?');
-          params.push(u.center, u.dept1);
+          conditions.push('(submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE supervisor=?) OR (wf_step IN ("manager","reviewer") AND code IN ("F01","F02","F10") AND (reviewer=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.supervisor"))=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.manager"))=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.f01Supervisor"))=?)) OR (submitter_center=? AND submitter_dept1=?))');
+          params.push(req.user.name, req.user.name, req.user.name, req.user.name, req.user.name, req.user.name, u.center, u.dept1);
         } else {
-          conditions.push('1=0');
+          conditions.push('(submitter_name=? OR trainee_name IN (SELECT name FROM trainees WHERE supervisor=?) OR (wf_step IN ("manager","reviewer") AND code IN ("F01","F02","F10") AND (reviewer=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.supervisor"))=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.manager"))=? OR JSON_UNQUOTE(JSON_EXTRACT(data,"$.f01Supervisor"))=?)))');
+          params.push(req.user.name, req.user.name, req.user.name, req.user.name, req.user.name, req.user.name);
         }
       } else if (u && u.role === "trainer") {
         // trainer 培训专员按中心过滤
@@ -1010,6 +1068,8 @@ app.post('/api/records', authMiddleware, async (req, res) => {
       r.wf_step = WORKFLOW_ORDER[r.code][0] || '';
     }
     if (r.wfStep && !r.wf_step) r.wf_step = r.wfStep;
+    // 服务端统一路由：提交动作创建的记录必须直接进入下一审批人可见的步骤，不能依赖前端二次 PUT。
+    await normalizeCreateWorkflowRoute(user, r);
     // 单步工作流自动完成：如果 WORKFLOW_ORDER 只有一步，创建即完成
     const wfOrder = WORKFLOW_ORDER[r.code];
     if (wfOrder && wfOrder.length === 1 && r.wf_step === wfOrder[0]) {
@@ -1084,13 +1144,17 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
             r.status = r.status || dbRec.status || '待审核';
           }
         }
-        // 工作流中：检查用户是否有权操作目标步骤
+        // 工作流中：检查用户是否有权操作“当前步骤”，而不是目标步骤。
+        // 例如 F01 master→manager 时，师傅操作当前 master 步；若按目标 manager 校验会误拒绝。
         const targetStep = r.wf_step || dbRec.wf_step;
-        const checkRec = { ...dbRec, wf_step: targetStep };
-        const isWorkflowApprover = await canOperateWorkflowStep(user, checkRec);
+        const isWorkflowApprover = await canOperateWorkflowStep(user, dbRec);
         const validTransition = allowedWorkflowTransition(dbRec.code, dbRec.wf_step, targetStep, r.status || '');
         if (!isWorkflowApprover || !validTransition || (r.code && r.code !== dbRec.code)) {
           return res.status(403).json({ error: '无权操作此记录' });
+        }
+        if (targetStep && targetStep !== 'completed' && targetStep !== dbRec.wf_step) {
+          const routedReviewer = await resolveWorkflowReviewer(user, { ...dbRec, ...r, code: dbRec.code, wf_step: targetStep }, targetStep);
+          if (routedReviewer) r.reviewer = routedReviewer;
         }
       } else {
         // 已完成的记录不可编辑
