@@ -3209,16 +3209,47 @@ function loadDataSafe() {
   }
 }
 
+// ── camelCase ↔ snake_case 通用转换 ─────────────────────────
+function camelToSnake(str) {
+  return str.replace(/[A-Z]/g, letter => '_' + letter.toLowerCase());
+}
+function snakeToCamel(str) {
+  return str.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+}
+function objectCamelToSnake(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
+  const result = {};
+  for (const [key, value] of Object.entries(obj)) {
+    result[camelToSnake(key)] = value;
+  }
+  return result;
+}
+function objectSnakeToCamel(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
+  const result = {};
+  for (const [key, value] of Object.entries(obj)) {
+    result[snakeToCamel(key)] = value;
+  }
+  return result;
+}
+
 function persistDB(DB) {
   try {
     // 优先: API 适配器（支持多人协作）— 仅登录后同步
     if (window.apiAdapter && window.apiAdapter.isAvailable && currentUser) {
+      // camelCase → snake_case 转换后发送到 API
+      const apiDB = {
+        users: (DB.users || []).map(objectCamelToSnake),
+        trainees: (DB.trainees || []).map(objectCamelToSnake),
+        records: (DB.records || []).map(objectCamelToSnake),
+        sessions: (DB.sessions || []).map(objectCamelToSnake),
+      };
       // 非admin用户：使用增量同步（单独的records/users/trainees API）
       if (currentUser.role !== 'admin') {
         _syncIncrementalToApi(DB);
       } else {
         // admin用户：使用全量同步
-        window.apiAdapter.saveDB(DB).catch(e => {
+        window.apiAdapter.saveDB(apiDB).catch(e => {
           _syncIncrementalToApi(DB);
         });
       }
@@ -3306,18 +3337,12 @@ async function _doSyncToApi(DB) {
           if (prev && !canCurrentUserSyncExistingRecord(rec, prev)) {
             continue;
           }
-          const _body = JSON.stringify({
-            id: rec.id, code: rec.code, name: rec.name || FORM_NAMES[rec.code] || rec.code,
-            trainee_id: rec.traineeId || '', trainee_name: rec.traineeName || '',
-            submitter_name: rec.submitterName || rec.submitter_name || '', submitter_center: rec.submitterCenter || '',
-            submitter_dept1: rec.submitterDept1 || '', submitter_dept2: rec.submitterDept2 || '',
-            submitter_position: rec.submitterPosition || '', submitter_level: rec.submitterLevel || '',
-            session_id: rec.sessionId || '', status: rec.status || '待审核',
-            data: rec.data || {}, wf_step: rec.wfStep || rec.wf_step || '', wf_reject_step: rec.wfRejectStep || '',
-            reviewer: rec.reviewer || '', review_time: rec.reviewTime || null,
-            review_comment: rec.reviewComment || '', review_logs: rec.reviewLogs || [],
-            submit_time: rec.submitTime || new Date().toISOString(),
-          });
+          const _body = JSON.stringify(objectCamelToSnake({
+            ...rec,
+            name: rec.name || FORM_NAMES[rec.code] || rec.code,
+            data: rec.data || {},
+            submitTime: rec.submitTime || new Date().toISOString(),
+          }));
           const _headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token };
           const _resp = prev
             ? await fetch(API_BASE + '/api/records/' + rec.id, { method: 'PUT', headers: _headers, body: _body })
@@ -3354,11 +3379,7 @@ async function _doSyncToApi(DB) {
           await fetch(API_BASE + '/api/sessions', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
-            body: JSON.stringify({
-              id: sess.id, trainee_name: sess.traineeName || '', master_name: sess.masterName || '',
-              start_date: sess.startDate || null, status: sess.status || 'active',
-              unlocked: sess.unlocked || [], cycle_counts: sess.cycleCounts || {},
-            }),
+            body: JSON.stringify(objectCamelToSnake(sess)),
           });
         } catch(e) { _lastSyncError = e; console.error('[sync] sessions同步失败:', e); }
       }
@@ -3373,13 +3394,7 @@ async function _doSyncToApi(DB) {
           await fetch(API_BASE + '/api/trainees', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
-            body: JSON.stringify({
-              id: t.id, name: t.name || '', team: t.team || '', mentor: t.mentor || '',
-              supervisor: t.supervisor || '', join_date: t.joinDate || null, score: t.score || 0,
-              status: t.status || '在训', week: t.week || 1, center: t.center || '',
-              dept1: t.dept1 || '', dept2: t.dept2 || '', position: t.position || '',
-              level: t.level || '', f01_signed: t.f01Signed || false,
-            }),
+            body: JSON.stringify(objectCamelToSnake(t)),
           });
         } catch(e) { _lastSyncError = e; console.error('[sync] trainees同步失败:', e); }
       }
@@ -3406,6 +3421,11 @@ async function syncFromApi() {
   try {
     const apiData = await window.apiAdapter.loadDB();
     if (apiData && apiData.users) {
+      // snake_case → camelCase 统一转换
+      apiData.users = (apiData.users || []).map(objectSnakeToCamel);
+      apiData.records = (apiData.records || []).map(objectSnakeToCamel);
+      apiData.trainees = (apiData.trainees || []).map(objectSnakeToCamel);
+      apiData.sessions = (apiData.sessions || []).map(objectSnakeToCamel);
       // 合并 records：保留本地已修改的记录，用 API 数据补充新记录
       const apiRecords = apiData.records || [];
       const localRecords = DB.records || [];
