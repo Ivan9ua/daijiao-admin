@@ -3460,15 +3460,16 @@ async function syncFromApi() {
         if (!seenTraineeIds.has(at.id)) mergedTrainees.push(at);
       });
 
-      // 写入 localStorage
-      localStorage.setItem('zf_users', JSON.stringify(apiData.users || []));
+      // 写入 localStorage（过滤 disabled 用户，防止删除后"复活"）
+      const activeUsers = (apiData.users || []).filter(u => u.status !== 'disabled');
+      localStorage.setItem('zf_users', JSON.stringify(activeUsers));
       localStorage.setItem('zf_trainees', JSON.stringify(mergedTrainees));
       localStorage.setItem('zf_records', JSON.stringify(mergedRecords));
       localStorage.setItem('zf_sessions', JSON.stringify(apiData.sessions || []));
       // 更新内存 DB
       DB = {
         version: DATA_VERSION,
-        users: apiData.users || [],
+        users: activeUsers,
         trainees: mergedTrainees,
         records: mergedRecords,
         sessions: apiData.sessions || [],
