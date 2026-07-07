@@ -204,6 +204,12 @@ async function initDB() {
       'mentor_name': 'VARCHAR(50) DEFAULT NULL',
       'form_date': 'DATE DEFAULT NULL',
     };
+    // P0修复：检查 trainee_id 列宽，旧 schema 是 VARCHAR(20) 不足以存储 UUID 格式 ID
+    if (recColsSet.has('trainee_id')) {
+      try {
+        await pool.execute("ALTER TABLE records MODIFY COLUMN trainee_id VARCHAR(64) NOT NULL DEFAULT ''");
+      } catch {}
+    }
     let migratedCount = 0;
     for (const [colName, colDef] of Object.entries(EXPECTED_COLS)) {
       if (!recColsSet.has(colName)) {
