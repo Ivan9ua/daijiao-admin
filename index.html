@@ -1,0 +1,2213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mentoring Admin System</title>
+<!-- Tailwind CSS（CDN + 本地降级） -->
+<!-- 内网部署：将 tailwind.js 下载到同目录即可 -->
+<script>
+(function(){
+  // 尝试加载 CDN，5秒超时后降级到本地
+  var loaded = false;
+  var s = document.createElement('script');
+  s.src = 'https://cdn.tailwindcss.com';
+  s.onload = function(){ loaded = true; };
+  s.onerror = function(){ if(!loaded) loadLocal(); };
+  document.head.appendChild(s);
+  // P1修复：CDN超时从5秒降到0.5秒，减少内网白屏时间
+  setTimeout(function(){ if(!loaded) loadLocal(); }, 500);
+  function loadLocal(){
+    if(loaded) return; loaded = true;
+    var l = document.createElement('script');
+    l.src = 'tailwind.js';
+    document.head.appendChild(l);
+  }
+})();
+</script>
+<script>
+// tailwind.config 延迟应用（等 Tailwind 加载完成后生效）
+function _applyTwConfig(){
+  if(typeof tailwind !== 'undefined'){
+    tailwind.config = {
+      theme: { extend: { colors: { brand: {
+        navy: '#1e3a5f', gold: '#f59e0b', success: '#10b981', danger: '#ef4444', bg: '#f8fafc'
+      }}}}
+    };
+  } else { setTimeout(_applyTwConfig, 200); }
+}
+setTimeout(_applyTwConfig, 100);
+</script>
+<link rel="stylesheet" href="styles.css">
+</style>
+</head>
+<body>
+
+<!-- ===== 登录页 ===== -->
+<div id="page-login" class="login-bg" role="main" aria-label="登录页面">
+  <!-- 装饰粒子 -->
+  <div style="position:absolute;inset:0;overflow:hidden;pointer-events:none;" aria-hidden="true">
+    <div style="position:absolute;width:300px;height:300px;border-radius:50%;background:rgba(245,158,11,0.04);top:-80px;right:-60px;"></div>
+    <div style="position:absolute;width:200px;height:200px;border-radius:50%;background:rgba(99,102,241,0.04);bottom:-40px;left:-30px;"></div>
+  </div>
+  <div class="login-card">
+    <div class="text-center mb-6">
+      <div class="login-logo-ring">
+        <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSI1NiIgZmlsbD0iIzFlM2E1ZiIvPjx0ZXh0IHg9IjY0IiB5PSI4MiIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXNpemU9IjU2IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0id2hpdGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiPk08L3RleHQ+PC9zdmc+" alt="Logo"
+          style="width:110px;height:110px;display:block;"
+          width="295" height="295" />
+      </div>
+      <h1 class="text-xl font-bold" style="color:#1e3a5f;letter-spacing:1px;">MentoringApp</h1>
+      <p class="text-sm text-gray-500 mt-1">标准带教管理系统</p>
+    </div>
+    <div class="space-y-4">
+      <div>
+        <label class="form-label" style="font-size:13px;color:#6b7280;">账号</label>
+        <input id="login-user" type="text" class="login-input" placeholder="请输入账号" />
+      </div>
+      <div>
+        <label class="form-label" style="font-size:13px;color:#6b7280;">密码</label>
+        <input id="login-pass" type="password" class="login-input" placeholder="请输入密码" />
+      </div>
+      <p id="login-err" class="text-red-500 text-sm hidden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-right:4px;"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> 账号或密码错误，请检查后重试</p>
+      <button onclick="doLogin()" class="login-btn" aria-label="登录系统">登 录</button>
+    </div>
+    <div class="mt-6 pt-4 border-t border-gray-100 text-center">
+      <button onclick="clearData(); toast('缓存已清除，正在刷新...'); setTimeout(()=>location.reload(),800);" class="text-xs text-gray-500 hover:text-red-400 transition-colors">
+        数据异常？点击此处重置
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 主应用布局 ===== -->
+<div id="page-app" class="hidden flex h-screen overflow-hidden" role="application" aria-label="带教管理系统">
+
+  <!-- 移动端遮罩 -->
+  <div id="sidebar-overlay" class="fixed inset-0 bg-black/40 z-40 hidden md:hidden" onclick="toggleSidebar()" aria-hidden="true"></div>
+
+  <!-- 侧边栏 -->
+  <div id="sidebar" class="flex flex-col h-screen" role="navigation" aria-label="主导航">
+    <!-- Logo区 -->
+    <div class="px-4 py-5 border-b border-white/5">
+      <div class="flex items-center gap-3">
+        <div class="flex-shrink-0">
+          <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSI1NiIgZmlsbD0iIzFlM2E1ZiIvPjx0ZXh0IHg9IjY0IiB5PSI4MiIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXNpemU9IjU2IiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0id2hpdGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiPk08L3RleHQ+PC9zdmc+" alt="MentoringApp"
+            style="width:40px;height:40px;display:block;border-radius:50%;"
+            width="295" height="295" />
+        </div>
+        <div>
+          <div class="text-white font-bold text-sm leading-tight tracking-wide">MentoringApp</div>
+          <div class="text-white/40 text-xs mt-0.5">带教管理系统</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 导航菜单 -->
+    <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto" id="sidebar-nav">
+      <div class="nav-item active" onclick="navTo('dashboard')" id="nav-dashboard">
+        <span class="nav-ico dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span><span>数据看板</span>
+      </div>
+      <!-- 管理员可见：用户管理 -->
+      <div class="nav-item admin-only" onclick="navTo('users')" id="nav-users">
+        <span class="nav-ico users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg></span><span>用户管理</span>
+      </div>
+      <!-- 管理员可见：带教对象管理（按角色权限动态控制） -->
+      <div class="nav-item" onclick="navTo('trainees')" id="nav-trainees">
+        <span class="nav-ico trainees"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg></span><span>带教对象管理</span>
+      </div>
+      <!-- 表单中心折叠菜单（所有人可见，但子菜单按角色过滤） -->
+      <div>
+        <div class="nav-item" onclick="toggleFormMenu()" id="nav-forms">
+          <span class="nav-ico forms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg></span><span class="flex-1">表单中心</span>
+          <span id="form-arrow" class="text-xs">▼</span>
+        </div>
+        <div id="form-submenu" class="mt-1 space-y-0.5 pl-2">
+          <!-- 有审核权限的角色可见：待我审核 -->
+          <div class="nav-item nav-sub review-only" onclick="navTo('form-list','review')" id="nav-review-forms" style="display:none;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;flex-shrink:0;" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+            <span class="flex-1">待我审核</span>
+            <span id="review-badge" class="hidden" style="background:#ef4444;color:#fff;font-size:10px;min-width:18px;height:18px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px;font-weight:600;">0</span>
+          </div>
+          <!-- 所有用户可见：我的表单（查看自己提交的记录） -->
+          <div class="nav-item nav-sub" onclick="navTo('form-list','mine')" id="nav-my-forms"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;flex-shrink:0;" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> 我的表单（历史）</div>
+          <!-- 管理员可见：所有表单列表 -->
+          <div class="nav-item nav-sub admin-only" onclick="navTo('form-list','all')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;flex-shrink:0;" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><line x1="12" y1="9" x2="12" y2="21"/></svg> 所有表单（总览）</div>
+          <!-- 各角色专属表单（JS 动态控制显示） -->
+          <div class="nav-item nav-sub role-form" data-form="F01" onclick="openFormModal('F01')">F-01 带教协议书</div>
+          <div class="nav-item nav-sub role-form" data-form="F02" onclick="openFormModal('F02')">F-02 学习考核评分表</div>
+          <div class="nav-item nav-sub role-form" data-form="F03" onclick="openFormModal('F03')">F-03 带教过程评估表</div>
+          <div class="nav-item nav-sub role-form" data-form="F04" onclick="openFormModal('F04')">F-04 话术演练记录表</div>
+          <div class="nav-item nav-sub role-form" data-form="F05" onclick="openFormModal('F05')">F-05 周带教工作复盘</div>
+          <div class="nav-item nav-sub role-form" data-form="F06" onclick="openFormModal('F06')">F-06 新人周工作心得</div>
+          <div class="nav-item nav-sub role-form" data-form="F07" onclick="openFormModal('F07')">F-07 录音学习心得</div>
+          <div class="nav-item nav-sub role-form" data-form="F08" onclick="openFormModal('F08')">F-08 录音评分卡</div>
+          <div class="nav-item nav-sub role-form" data-form="F09" onclick="openFormModal('F09')">F-09 徒弟评师傅</div>
+          <div class="nav-item nav-sub role-form" data-form="F10" onclick="openFormModal('F10')">F-10 主管评师傅</div>
+          <div class="nav-item nav-sub role-form" data-form="F11" onclick="openFormModal('F11')">F-11 师傅资格认证申请</div>
+          <div class="nav-item nav-sub role-form" data-form="F12" onclick="openFormModal('F12')">F-12 带教激励核算</div>
+          <div class="nav-item nav-sub role-form" data-form="F13" onclick="openFormModal('F13')">F-13 60天对标报告</div>
+          <div class="nav-item nav-sub role-form" data-form="F14" onclick="openFormModal('F14')">F-14 汇总台账</div>
+        </div>
+      </div>
+      <!-- 按角色权限动态控制：进度追踪 -->
+      <div class="nav-item" onclick="navTo('progress')" id="nav-progress">
+        <span class="nav-ico progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span><span>进度追踪</span>
+      </div>
+      <div class="nav-item" onclick="navTo('settings')" id="nav-settings">
+        <span class="nav-ico settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg></span><span>系统设置</span>
+      </div>
+    </nav>
+
+    <!-- 用户信息 -->
+    <div class="px-4 py-3 border-t border-white/5 mt-auto">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shadow-sm" style="background:linear-gradient(135deg,#f59e0b,#d97706);" id="user-avatar">管</div>
+          <div>
+            <div class="text-white text-sm font-medium" id="user-display-name">管理员</div>
+            <div class="text-white/40 text-xs" id="user-role-label">培训管理员</div>
+          </div>
+        </div>
+        <button onclick="doLogout()" class="text-white/40 hover:text-white/80 text-xs transition-colors px-2 py-1 rounded hover:bg-white/5">退出</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右侧内容区 -->
+  <div id="main-content" role="main" aria-label="主要内容" class="flex-1 flex flex-col overflow-hidden" style="margin-left:0;">
+    <!-- 顶部栏 -->
+    <header class="bg-white/70 backdrop-blur-xl border-b border-gray-200/50 px-4 md:px-6 py-3 flex items-center gap-4 shrink-0" style="position:sticky;top:0;z-index:10;box-shadow:0 1px 8px rgba(0,0,0,0.04);">
+      <button onclick="toggleSidebar()" class="md:hidden text-gray-500 text-xl p-1 rounded-lg hover:bg-gray-100" aria-label="打开导航菜单" aria-expanded="false"><span class="ico" style="width:20px;height:20px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></span></button>
+      <h2 id="page-title" class="text-base font-bold text-gray-800 flex-1" style="letter-spacing:0.03em;">数据看板</h2>
+      <div class="flex items-center gap-3">
+        <span class="text-xs text-gray-500" id="current-time"></span>
+        <!-- 待处理事项 badge -->
+        <div class="pending-badge" id="pending-badge" onclick="togglePendingDropdown(event)" title="待处理事项">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span class="badge-count" id="pending-badge-count" style="display:none;">0</span>
+          <div class="pending-dropdown hidden" id="pending-dropdown"></div>
+        </div>
+        <!-- 系统状态指示器 -->
+        <div class="relative" id="sys-status-wrap">
+          <span id="sys-status-indicator" class="badge badge-green text-xs cursor-pointer" onclick="toggleSysStatusDropdown(event)" title="系统状态"><span class="status-dot green" style="margin-right:4px;"></span>在线</span>
+          <div class="pending-dropdown hidden" id="sys-status-dropdown" style="width:260px;"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 各页面内容 -->
+    <main class="flex-1 overflow-y-auto p-4 md:p-6" id="page-content" style="background:linear-gradient(180deg,#f8fafc 0%,#f1f5f9 100%);">
+
+      <!-- ========== 数据看板 ========== -->
+      <div id="view-dashboard" class="hidden">
+        <!-- Loading Skeleton -->
+        <div id="dashboard-skeleton">
+          <!-- 组织筛选骨架 -->
+          <div class="card mb-4">
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="skeleton skeleton-text" style="width:80px;height:28px;"></div>
+              <div class="skeleton skeleton-text" style="width:120px;height:28px;"></div>
+              <div class="skeleton skeleton-text" style="width:120px;height:28px;"></div>
+              <div class="skeleton skeleton-text" style="width:120px;height:28px;"></div>
+              <div class="skeleton skeleton-text" style="width:100px;height:28px;"></div>
+            </div>
+          </div>
+
+          <!-- KPI 卡片骨架 -->
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div class="card flex flex-col gap-2">
+              <div class="skeleton skeleton-text" style="width:70px;"></div>
+              <div class="skeleton skeleton-number"></div>
+              <div class="skeleton skeleton-text-sm"></div>
+            </div>
+            <div class="card flex flex-col gap-2">
+              <div class="skeleton skeleton-text" style="width:70px;"></div>
+              <div class="skeleton skeleton-number"></div>
+              <div class="skeleton skeleton-bar" style="width:100%;"></div>
+            </div>
+            <div class="card flex flex-col gap-2">
+              <div class="skeleton skeleton-text" style="width:70px;"></div>
+              <div class="skeleton skeleton-number"></div>
+              <div class="skeleton skeleton-text-sm"></div>
+            </div>
+            <div class="card flex flex-col gap-2">
+              <div class="skeleton skeleton-text" style="width:70px;"></div>
+              <div class="skeleton skeleton-number"></div>
+              <div class="skeleton skeleton-text-sm"></div>
+            </div>
+          </div>
+
+          <!-- 图表骨架 -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <div class="card md:col-span-2">
+              <div class="skeleton skeleton-text" style="width:160px;margin-bottom:16px;"></div>
+              <div class="skeleton skeleton-chart"></div>
+            </div>
+            <div class="card">
+              <div class="skeleton skeleton-text" style="width:120px;margin-bottom:16px;"></div>
+              <div class="skeleton skeleton-chart"></div>
+            </div>
+          </div>
+
+          <!-- 进度条骨架 -->
+          <div class="card mb-6">
+            <div class="skeleton skeleton-text" style="width:140px;margin-bottom:16px;"></div>
+            <div class="skeleton skeleton-chart" style="height:100px;"></div>
+          </div>
+
+          <!-- 表格骨架 -->
+          <div class="card">
+            <div class="skeleton skeleton-text" style="width:140px;margin-bottom:16px;"></div>
+            <div class="skeleton-row">
+              <div class="skeleton skeleton-cell"></div>
+              <div class="skeleton skeleton-cell"></div>
+              <div class="skeleton skeleton-cell"></div>
+              <div class="skeleton skeleton-cell"></div>
+              <div class="skeleton skeleton-cell" style="flex:0.5;"></div>
+            </div>
+            <div class="skeleton-row">
+              <div class="skeleton skeleton-cell"></div>
+              <div class="skeleton skeleton-cell"></div>
+              <div class="skeleton skeleton-cell"></div>
+              <div class="skeleton skeleton-cell"></div>
+              <div class="skeleton skeleton-cell" style="flex:0.5;"></div>
+            </div>
+            <div class="skeleton-row">
+              <div class="skeleton skeleton-cell"></div>
+              <div class="skeleton skeleton-cell"></div>
+              <div class="skeleton skeleton-cell"></div>
+              <div class="skeleton skeleton-cell"></div>
+              <div class="skeleton skeleton-cell" style="flex:0.5;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 实际内容（初始隐藏） -->
+        <div id="dashboard-content" style="display:none;">
+        <!-- 组织架构筛选栏 + 导出 -->
+        <div class="card mb-4" id="org-filter-card" style="padding:12px 16px;">
+          <div class="org-filter-bar">
+            <span class="of-label">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+              组织筛选
+            </span>
+            <select id="org-filter-center" onchange="onOrgFilterChange()">
+              <option value="">全部中心</option>
+            </select>
+            <select id="org-filter-dept1" onchange="onOrgFilterChange()">
+              <option value="">全部城市</option>
+            </select>
+            <select id="org-filter-dept2" onchange="onOrgFilterChange()">
+              <option value="">全部部门</option>
+            </select>
+            <select id="org-filter-group" onchange="onOrgFilterChange()">
+              <option value="">全部队列</option>
+            </select>
+            <select id="org-filter-position" onchange="onOrgFilterChange()">
+              <option value="">全部职位</option>
+            </select>
+            <select id="org-filter-level" onchange="onOrgFilterChange()">
+              <option value="">全部职级</option>
+            </select>
+            <button class="of-reset" onclick="clearOrgFilter()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
+              重置
+            </button>
+            <span class="of-result" id="org-filter-result"></span>
+          </div>
+          <div class="of-tags" id="org-filter-tags"></div>
+        </div>
+
+        <!-- 警告横幅 -->
+                <!-- 逾期预警横幅 -->
+        <div id="alert-banner" class="mb-5 rounded-xl px-5 py-4 flex items-center gap-3 transition-all" style="background:linear-gradient(135deg,#ecfdf5 0%,#f0fdf4 100%);border:1px solid #bbf7d0;">
+          <div class="flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center" style="background:#d1fae5;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px;color:#059669;"><path d="M6 9H4.5a2.5 2.5 0 010-5H6"/><path d="M18 9h1.5a2.5 2.5 0 000-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20 7 22h10c0-2-0.85-3.25-2.03-3.79-.5-.23-.97-.66-.97-1.21v-2.34"/><path d="M18 2H6v7a6 6 0 0012 0V2z"/></svg>
+          </div>
+          <div class="flex-1">
+            <span class="font-semibold text-sm" style="color:#065f46;">系统状态：</span>
+            <span id="alert-text" class="text-sm" style="color:#047857;">加载中...</span>
+          </div>
+        </div>
+
+        <!-- 统计卡片 -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-5 mb-5">
+          <div class="stat-card navy" style="border-top:none;">
+            <div class="flex items-center gap-3">
+              <div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#1e3a5f,#2d5a8e);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(30,58,95,0.25);">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:22px;height:22px;" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+              </div>
+              <div>
+                <div style="font-size:28px;font-weight:700;color:#1e3a5f;line-height:1.1;letter-spacing:-0.02em;" id="trainee-count">--</div>
+                <div class="text-xs text-gray-500 mt-1" id="trainee-count-sub">在训新人</div>
+              </div>
+            </div>
+          </div>
+          <div class="stat-card green" style="border-top:none;">
+            <div class="flex items-center gap-3">
+              <div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#059669,#10b981);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(5,150,105,0.25);">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:22px;height:22px;" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              </div>
+              <div class="flex-1">
+                <div style="font-size:28px;font-weight:700;color:#059669;line-height:1.1;letter-spacing:-0.02em;" id="form-rate">--</div>
+                <div class="text-xs text-gray-500 mt-1">表单完成率</div>
+                <div class="progress-bar mt-2" style="height:4px;border-radius:2px;"><div class="progress-fill" id="form-rate-bar" style="border-radius:2px;"></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="stat-card amber" style="border-top:none;">
+            <div class="flex items-center gap-3">
+              <div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#d97706,#f59e0b);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(245,158,11,0.25);">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:22px;height:22px;" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              </div>
+              <div>
+                <div style="font-size:28px;font-weight:700;color:#d97706;line-height:1.1;letter-spacing:-0.02em;" id="deadline-count">--</div>
+                <div class="text-xs text-gray-500 mt-1" id="deadline-count-sub">节点预警</div>
+              </div>
+            </div>
+          </div>
+          <div class="stat-card purple" style="border-top:none;">
+            <div class="flex items-center gap-3">
+              <div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#4f46e5,#6366f1);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(99,102,241,0.25);">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:22px;height:22px;" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+              </div>
+              <div>
+                <div style="font-size:28px;font-weight:700;color:#4f46e5;line-height:1.1;letter-spacing:-0.02em;" id="master-rate">--</div>
+                <div class="text-xs text-gray-500 mt-1">师傅合格率</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 待处理任务统计 -->
+        <div id="pending-tasks-card" class="mb-5 hidden" style="background:linear-gradient(135deg,#fef3c7 0%,#fef9c3 100%);border:1px solid #fcd34d;border-radius:14px;padding:16px 20px;">
+          <div class="flex items-center gap-3 mb-3">
+            <div style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#d97706,#f59e0b);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(245,158,11,0.3);">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </div>
+            <span style="font-size:14px;font-weight:700;color:#92400e;">待处理任务</span>
+          </div>
+          <div id="pending-tasks-content" class="flex flex-wrap gap-3"></div>
+        </div>
+
+        <!-- 图表行 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5 mb-5">
+          <div class="chart-card md:col-span-2">
+            <div class="chart-title" style="margin-bottom:14px;">
+              <span style="width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#1e3a5f,#2d5a8e);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              </span>
+              <span style="font-size:14px;font-weight:600;color:#1e293b;">周带教完成趋势</span>
+              <span style="font-size:11px;color:#94a3b8;margin-left:auto;">近4周</span>
+            </div>
+            <div style="min-height:220px;"><canvas id="chart-trend"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title" style="margin-bottom:14px;">
+              <span style="width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#d97706,#f59e0b);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 118 2.83"/><path d="M22 12A10 10 0 0012 2v10z"/></svg>
+              </span>
+              <span style="font-size:14px;font-weight:600;color:#1e293b;">表单状态分布</span>
+            </div>
+            <div style="min-height:200px;"><canvas id="chart-pie"></canvas></div>
+          </div>
+        </div>
+
+        <!-- 各新人进度 -->
+        <div class="chart-card mb-5">
+          <div class="chart-title" style="margin-bottom:14px;">
+            <span style="width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#059669,#10b981);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+            </span>
+            <span style="font-size:14px;font-weight:600;color:#1e293b;">各新人综合评分对比</span>
+          </div>
+          <div style="min-height:200px;"><canvas id="chart-bar"></canvas></div>
+        </div>
+
+        <!-- 逾期明细 -->
+        <div class="card" style="overflow:hidden;">
+          <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+            <div style="width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#dc2626,#ef4444);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+            </div>
+            <span style="font-size:14px;font-weight:600;color:#1e293b;">逾期未提交明细</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>学员</th><th>表单</th><th>应提交时间</th><th>逾期天数</th><th>操作</th></tr></thead>
+              <tbody id="overdue-table"></tbody>
+            </table>
+          </div>
+        </div>
+
+        </div><!-- /dashboard-content -->
+      </div><!-- /view-dashboard -->
+<!-- ========== 用户管理（管理员） ========== -->
+      <div id="view-users" class="hidden">
+        <!-- 搜索和操作栏 -->
+        <div class="flex flex-wrap items-center gap-2 mb-4">
+          <div class="relative" style="width:180px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#9ca3af;pointer-events:none;"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input id="user-search" type="text" class="form-input" style="padding-left:30px;height:32px;font-size:12.5px;" placeholder="搜索姓名/账号" oninput="renderUsers()" />
+          </div>
+          <select id="user-role-filter" class="form-input" style="width:auto;min-width:100px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="renderUsers()">
+            <option value="">全部角色</option>
+            <option value="trainee">新员工</option>
+            <option value="master">带教师傅</option>
+            <option value="manager">业务主管</option>
+            <option value="trainer">培训/人才发展</option>
+            <option value="candidate">候选人</option>
+          </select>
+          <button class="btn btn-primary ml-auto" onclick="openUserModal()" style="height:32px;padding:0 14px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            添加用户
+          </button>
+        </div>
+
+        <!-- 角色统计卡片 -->
+        <div class="grid grid-cols-3 md:grid-cols-6 gap-2 mb-4" id="user-stat-cards">
+          <div class="stat-card stat-blue" onclick="filterRoleAndSearch('trainee')" style="cursor:pointer;">
+            <div class="stat-icon" style="background:rgba(59,130,246,0.1);color:#3b82f6;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            </div>
+            <div class="stat-info">
+              <div class="stat-num" style="color:#3b82f6;">0</div>
+              <div class="stat-label">新员工</div>
+            </div>
+          </div>
+          <div class="stat-card stat-green" onclick="filterRoleAndSearch('master')" style="cursor:pointer;">
+            <div class="stat-icon" style="background:rgba(16,185,129,0.1);color:#10b981;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c0 1.66 2.69 3 6 3s6-1.34 6-3v-5"/></svg>
+            </div>
+            <div class="stat-info">
+              <div class="stat-num" style="color:#10b981;">0</div>
+              <div class="stat-label">带教师傅</div>
+            </div>
+          </div>
+          <div class="stat-card stat-purple" onclick="filterRoleAndSearch('manager')" style="cursor:pointer;">
+            <div class="stat-icon" style="background:rgba(139,92,246,0.1);color:#8b5cf6;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16"/></svg>
+            </div>
+            <div class="stat-info">
+              <div class="stat-num" style="color:#8b5cf6;">0</div>
+              <div class="stat-label">业务主管</div>
+            </div>
+          </div>
+          <div class="stat-card stat-pink" onclick="filterRoleAndSearch('trainer')" style="cursor:pointer;">
+            <div class="stat-icon" style="background:rgba(236,72,153,0.1);color:#ec4899;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
+            </div>
+            <div class="stat-info">
+              <div class="stat-num" style="color:#ec4899;">0</div>
+              <div class="stat-label">培训专员</div>
+            </div>
+          </div>
+          <div class="stat-card stat-cyan" onclick="filterRoleAndSearch('candidate')" style="cursor:pointer;">
+            <div class="stat-icon" style="background:rgba(6,182,212,0.1);color:#06b6d4;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            </div>
+            <div class="stat-info">
+              <div class="stat-num" style="color:#06b6d4;">0</div>
+              <div class="stat-label">候选人</div>
+            </div>
+          </div>
+          <div class="stat-card" style="background:#f9fafb;">
+            <div class="stat-icon" style="background:rgba(107,114,128,0.1);color:#6b7280;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+            </div>
+            <div class="stat-info">
+              <div class="stat-num text-gray-600" id="user-total-count">0</div>
+              <div class="stat-label">合计</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 用户列表 -->
+        <div class="card" style="overflow:hidden;">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="white-space:nowrap;">姓名</th>
+                  <th style="white-space:nowrap;">角色</th>
+                  <th style="white-space:nowrap;">队列</th>
+                  <th style="white-space:nowrap;">中心</th>
+                  <th style="white-space:nowrap;">城市</th>
+                  <th style="white-space:nowrap;">部门</th>
+                  <th style="white-space:nowrap;">职位</th>
+                  <th style="white-space:nowrap;">职级</th>
+                  <th style="white-space:nowrap;">关联</th>
+                  <th style="white-space:nowrap;">状态</th>
+                  <th style="white-space:nowrap;">最后登录</th>
+                  <th style="white-space:nowrap;text-align:center;">操作</th>
+                </tr>
+              </thead>
+              <tbody id="user-table"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== 带教对象管理 ========== -->
+      <div id="view-trainees" class="hidden">
+        <!-- 页面标题 -->
+        <div class="trainees-header">
+          <div class="trainees-header-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <div class="trainees-header-text">
+            <h2>带教管理</h2>
+            <p>管理学员培训记录，跟踪带教进度与考核</p>
+          </div>
+        </div>
+
+        <!-- 搜索和操作栏 -->
+        <div class="trainees-filter-bar">
+          <div class="trainees-search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input id="trainee-search" type="text" placeholder="搜索姓名/师傅" oninput="renderTrainees()" />
+          </div>
+          <div class="trainees-filters">
+            <select id="trainee-status-filter" onchange="renderTrainees()">
+              <option value="">全部状态</option>
+              <option value="在训">在训</option>
+              <option value="已出师">已出师</option>
+              <option value="中断">中断</option>
+            </select>
+            <select id="trainee-org-center" onchange="onTraineeOrgCenterChange();renderTrainees()">
+              <option value="">中心</option>
+            </select>
+            <select id="trainee-org-dept1" onchange="onTraineeOrgDept1Change();renderTrainees()">
+              <option value="">城市</option>
+            </select>
+            <select id="trainee-org-dept2" onchange="renderTrainees()">
+              <option value="">部门</option>
+            </select>
+          </div>
+          <button class="trainees-action-btn" onclick="openTraineeModal()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            新增学员
+          </button>
+        </div>
+
+        <!-- 学员列表 -->
+        <div class="card trainees-list-card">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="white-space:nowrap;">姓名</th>
+                  <th style="white-space:nowrap;">队列</th>
+                  <th style="white-space:nowrap;">中心</th>
+                  <th style="white-space:nowrap;">城市</th>
+                  <th style="white-space:nowrap;">带教师傅</th>
+                  <th style="white-space:nowrap;">入职日期</th>
+                  <th style="white-space:nowrap;">30天进度</th>
+                  <th style="white-space:nowrap;">周次</th>
+                  <th style="white-space:nowrap;">综合评分</th>
+                  <th style="white-space:nowrap;">状态</th>
+                  <th style="white-space:nowrap;text-align:center;">操作</th>
+                </tr>
+              </thead>
+              <tbody id="trainee-table"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 学员详情展开 -->
+        <div id="trainee-detail-section" class="hidden mt-5 card" style="border:1px solid #e0e7ff;background:#fafbff;">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid #e0e7ff;">
+            <h3 style="font-weight:600;font-size:14px;color:#1e3a5f;margin:0;" id="detail-trainee-name">-- 的表单记录</h3>
+            <button onclick="closeTraineeDetail()" style="background:none;border:none;cursor:pointer;color:#9ca3af;padding:4px;border-radius:6px;transition:all 0.15s;" onmouseover="this.style.color='#374151';this.style.background='#f3f4f6'" onmouseout="this.style.color='#9ca3af';this.style.background='none'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px;" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+          </div>
+          <div style="padding:16px 20px;">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>编号</th><th>名称</th><th>提交时间</th><th>状态</th><th>操作</th></tr></thead>
+                <tbody id="trainee-form-records"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== 表单中心 ========== -->
+      <div id="view-form-list" class="hidden">
+        <!-- 顶部标题栏 -->
+        <div class="flex items-center justify-between mb-5">
+          <div>
+            <h2 style="font-size:18px;font-weight:700;color:#1e293b;margin-bottom:2px;">表单中心</h2>
+            <p style="font-size:13px;color:#94a3b8;">查看和管理所有带教表单</p>
+          </div>
+          <div id="form-list-mode-tabs" style="display:flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:2px;">
+            <button onclick="setFormListMode('all')" id="fl-tab-all" class="fl-mode-tab" style="padding:6px 14px;border-radius:8px;font-size:12px;font-weight:500;border:none;cursor:pointer;transition:all 0.15s;background:#fff;color:#1e293b;box-shadow:0 1px 3px rgba(0,0,0,0.08);">全部</button>
+            <button onclick="setFormListMode('mine')" id="fl-tab-mine" class="fl-mode-tab" style="padding:6px 14px;border-radius:8px;font-size:12px;font-weight:500;border:none;cursor:pointer;transition:all 0.15s;background:transparent;color:#6b7280;">我的</button>
+            <button onclick="setFormListMode('review')" id="fl-tab-review" class="fl-mode-tab" style="padding:6px 14px;border-radius:8px;font-size:12px;font-weight:500;border:none;cursor:pointer;transition:all 0.15s;background:transparent;color:#6b7280;position:relative;">
+              待审核
+
+            </button>
+          </div>
+        </div>
+
+        <!-- 带教任务进度卡片 -->
+        <div id="session-progress-card" class="mb-5 hidden">
+          <div class="card" style="padding:20px;border-left:4px solid #f59e0b;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#f59e0b,#fbbf24);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(245,158,11,0.25);">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:18px;height:18px;" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                </div>
+                <div>
+                  <div style="font-size:14px;font-weight:600;color:#1f293b;">带教任务进度 <span id="spc-session-name" style="font-weight:400;color:#9ca3af;"></span></div>
+                  <div style="font-size:12px;color:#9ca3af;margin-top:2px;" id="spc-session-meta"></div>
+                </div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:32px;font-weight:800;color:#2563eb;line-height:1;letter-spacing:-0.02em;"><span id="spc-pct">0</span><span style="font-size:16px;">%</span></div>
+                <div style="font-size:11px;color:#9ca3af;margin-top:2px;">整体完成度</div>
+              </div>
+            </div>
+            <div id="spc-cycle-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;"></div>
+            <div id="spc-milestone-list" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
+            <div style="height:6px;background:#f1f5f9;border-radius:10px;overflow:hidden;">
+              <div id="spc-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#3b82f6,#2563eb);border-radius:10px;transition:width 0.4s ease;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 本角色负责表单统计 -->
+        <div id="role-form-summary" class="mb-4 hidden"></div>
+
+        <!-- 筛选栏 -->
+        <div style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;margin-bottom:16px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+              <select id="fl-type" class="form-input" style="width:auto;min-width:130px;height:34px;font-size:12.5px;padding:4px 28px 4px 10px;border-radius:8px;" onchange="renderFormList()">
+                <option value="">全部表单</option>
+                <option value="F01">F-01 带教协议书</option>
+                <option value="F02">F-02 学习考核评分表</option>
+                <option value="F03">F-03 带教过程评估表</option>
+                <option value="F04">F-04 话术演练记录表</option>
+                <option value="F05">F-05 周带教工作复盘</option>
+                <option value="F06">F-06 新人周工作心得</option>
+                <option value="F07">F-07 录音学习心得</option>
+                <option value="F08">F-08 录音评分卡</option>
+                <option value="F09">F-09 徒弟评师傅</option>
+                <option value="F10">F-10 主管评师傅</option>
+                <option value="F11">F-11 师傅资格认证申请</option>
+                <option value="F12">F-12 带教激励核算</option>
+                <option value="F13">F-13 60天对标报告</option>
+                <option value="F14">F-14 汇总台账</option>
+              </select>
+            </div>
+            <div style="width:1px;height:20px;background:#e2e8f0;"></div>
+            <select id="fl-trainee" class="form-input" style="width:auto;min-width:100px;height:34px;font-size:12.5px;padding:4px 28px 4px 10px;border-radius:8px;" onchange="renderFormList()">
+              <option value="">全部学员</option>
+            </select>
+            <select id="fl-status" class="form-input" style="width:auto;min-width:90px;height:34px;font-size:12.5px;padding:4px 28px 4px 10px;border-radius:8px;" onchange="renderFormList()">
+              <option value="">全部状态</option>
+              <option value="已提交">已提交</option>
+              <option value="待审核">待审核</option>
+              <option value="已审核">已审核</option>
+              <option value="已驳回">已驳回</option>
+              <option value="逾期">逾期</option>
+              <option value="未提交">未提交</option>
+            </select>
+            <div style="width:1px;height:20px;background:#e2e8f0;"></div>
+            <select id="fl-org-center" class="form-input" style="width:auto;min-width:90px;height:34px;font-size:12.5px;padding:4px 28px 4px 10px;border-radius:8px;" onchange="onFlOrgCenterChange();renderFormList()">
+              <option value="">中心</option>
+            </select>
+            <select id="fl-org-dept1" class="form-input" style="width:auto;min-width:90px;height:34px;font-size:12.5px;padding:4px 28px 4px 10px;border-radius:8px;" onchange="onFlOrgDept1Change();renderFormList()">
+              <option value="">城市</option>
+            </select>
+            <select id="fl-org-dept2" class="form-input" style="width:auto;min-width:90px;height:34px;font-size:12.5px;padding:4px 28px 4px 10px;border-radius:8px;" onchange="renderFormList()">
+              <option value="">部门</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 批量操作工具栏 -->
+        <div id="batch-toolbar" class="hidden" style="display:flex;align-items:center;gap:10px;margin-bottom:16px;padding:10px 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;">
+          <span style="font-size:13px;color:#374151;">已选 <strong id="batch-count" style="color:#059669;">0</strong> 条</span>
+          <button class="btn btn-sm" data-action="approve" style="background:#059669;color:#fff;padding:5px 12px;font-size:12px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;" onclick="batchReview('approve')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> 批量通过</button>
+          <button class="btn btn-sm" data-action="reject" style="background:#dc2626;color:#fff;padding:5px 12px;font-size:12px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;" onclick="batchReview('reject')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> 批量驳回</button>
+          <button class="btn btn-sm" data-action="resubmit" style="background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;padding:5px 12px;font-size:12px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;" onclick="batchResubmit()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg> 批量重提</button>
+          <span style="font-size:11px;color:#9ca3af;">单次最多 20 条</span>
+        </div>
+
+        <!-- 审核看板 -->
+        <div id="review-dashboard" class="hidden" style="margin-bottom:16px;"></div>
+
+        <!-- 催办提醒 -->
+        <div id="audit-reminder-banner" class="hidden" style="margin-bottom:16px;"></div>
+
+        <!-- 表单列表 -->
+        <div class="card" style="overflow:hidden;padding:0;">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:36px;"><input type="checkbox" id="check-all" onchange="toggleAllCheck(this)" /></th>
+                  <th style="width:60px;">编号</th>
+                  <th>表单名称</th>
+                  <th>提交人</th>
+                  <th>归属</th>
+                  <th>提交时间</th>
+                  <th>状态</th>
+                  <th style="text-align:center;width:80px;">操作</th>
+                </tr>
+              </thead>
+              <tbody id="form-list-table"></tbody>
+            </table>
+          </div>
+          <!-- 分页 -->
+          <div id="form-list-pagination" style="padding:12px 16px;border-top:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;"></div>
+        </div>
+      </div>
+
+
+      <!-- ========== 进度追踪 ========== -->
+      <div id="view-progress" class="hidden">
+        <!-- 组织架构筛选栏 -->
+        <div style="background:linear-gradient(135deg,#f8fafc 0%,#f1f5f9 100%);border:1px solid #e2e8f0;border-radius:12px;padding:12px 16px;margin-bottom:16px;">
+          <div class="flex flex-wrap items-center gap-2">
+            <span style="font-size:12px;font-weight:600;color:#374151;white-space:nowrap;display:flex;align-items:center;gap:4px;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+              组织筛选
+            </span>
+            <select id="prog-org-center" class="form-input" style="width:auto;min-width:95px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="onProgOrgFilterChange()">
+              <option value="">全部中心</option>
+            </select>
+            <select id="prog-org-dept1" class="form-input" style="width:auto;min-width:95px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="onProgOrgFilterChange()">
+              <option value="">全部部门</option>
+            </select>
+            <select id="prog-org-dept2" class="form-input" style="width:auto;min-width:95px;height:32px;font-size:12.5px;padding:4px 28px 4px 10px;" onchange="onProgOrgFilterChange()">
+              <option value="">全部组</option>
+            </select>
+            <button class="text-xs text-gray-500 hover:text-gray-600 underline" style="white-space:nowrap;" onclick="clearProgOrgFilter()">重置</button>
+          </div>
+        </div>
+
+        <!-- 带教任务总览（管理员/培训专员/主管可见） -->
+        <div style="background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+          <div class="flex items-center justify-between mb-4" style="padding-bottom:14px;border-bottom:1px solid #f1f5f9;">
+            <span class="flex items-center gap-2.5" style="font-size:14px;font-weight:700;color:#1e293b;">
+              <span style="width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#1e3a5f,#2d5a8e);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+              </span>
+              带教任务总览
+            </span>
+            <div class="flex items-center gap-4 text-xs font-normal text-gray-500">
+              <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:#10b981;"></span> 已完成</span>
+              <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:#3b82f6;"></span> 进行中</span>
+              <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:#f59e0b;"></span> 待开始</span>
+            </div>
+          </div>
+          <div id="session-overview-list" class="space-y-4"></div>
+        </div>
+
+        <!-- 循环表单完成进度（总览） -->
+        <div style="background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+          <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:14px;border-bottom:1px solid #f1f5f9;">
+            <span style="width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#d97706,#f59e0b);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </span>
+            <span style="font-size:14px;font-weight:700;color:#1e293b;">循环表单整体完成情况</span>
+          </div>
+          <div id="cycle-overview" class="space-y-3"></div>
+        </div>
+
+        <div style="background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+          <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:14px;border-bottom:1px solid #f1f5f9;">
+            <span style="width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#ec4899,#f472b6);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </span>
+            <span style="font-size:14px;font-weight:700;color:#1e293b;">带教进度甘特图（当前批次 · 30天周期）</span>
+            <span class="ml-4 flex items-center gap-4 text-xs font-normal text-gray-500">
+              <span><span class="inline-block w-3 h-3 rounded" style="background:#1e3a5f;"></span> 进行中</span>
+              <span><span class="inline-block w-3 h-3 rounded" style="background:#10b981;"></span> 已完成</span>
+              <span><span class="inline-block w-1 h-4 rounded" style="background:#f59e0b;display:inline-block;vertical-align:middle;"></span> 关键节点</span>
+            </span>
+          </div>
+          <div id="gantt-chart"></div>
+        </div>
+
+        <!-- 关键节点说明 -->
+        <div style="background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+          <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:14px;border-bottom:1px solid #f1f5f9;">
+            <span style="width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#f59e0b,#fbbf24);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            </span>
+            <span style="font-size:14px;font-weight:700;color:#1e293b;">关键节点说明</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="bg-amber-50 border border-amber-200 rounded-lg p-3">
+              <div class="text-xs font-bold text-amber-700"><span class="ico ico-sm" style="color:#f59e0b;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg></span> 第3天</div>
+              <div class="text-sm text-amber-900 mt-1">签署带教协议书 (F-01)<br>双方确认带教计划</div>
+            </div>
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-3">
+              <div class="text-xs font-bold text-blue-700"><span class="ico ico-sm" style="color:#3b82f6;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg></span> 每周五</div>
+              <div class="text-sm text-blue-900 mt-1">提交周复盘 (F-05) + 新人心得 (F-06)<br>师傅完成过程评估 (F-03)</div>
+            </div>
+            <div class="bg-green-50 border border-green-200 rounded-lg p-3">
+              <div class="text-xs font-bold text-green-700"><span class="ico ico-sm" style="color:#10b981;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg></span> 第30天</div>
+              <div class="text-sm text-green-900 mt-1">出师评估 (F-02) + 60天报告 (F-13)<br>培训专员完成激励核算 (F-12)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== 系统设置 ========== -->
+      <div id="view-settings" class="hidden">
+        <!-- 顶部标题 -->
+        <div class="mb-6">
+          <h2 style="font-size:18px;font-weight:700;color:#1e293b;margin-bottom:4px;">系统设置</h2>
+          <p style="font-size:13px;color:#94a3b8;">账号管理、数据导出、系统配置</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <!-- 左列：账号 + 系统信息 -->
+          <div class="md:col-span-1 flex flex-col gap-5">
+            <!-- 账号信息 -->
+            <div class="card" style="padding:20px;">
+              <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+                <div style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#1e3a5f,#2d5a8e);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                </div>
+                <span style="font-size:14px;font-weight:600;color:#1e293b;">账号信息</span>
+              </div>
+              <div class="space-y-3">
+                <div>
+                  <label style="font-size:11px;color:#94a3b8;font-weight:500;text-transform:uppercase;letter-spacing:0.5px;">账号名</label>
+                  <input class="form-input" id="cfg-username" readonly style="background:#f8fafc;border-color:#e2e8f0;margin-top:4px;" />
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#94a3b8;font-weight:500;text-transform:uppercase;letter-spacing:0.5px;">角色</label>
+                  <input class="form-input" id="cfg-role" readonly style="background:#f8fafc;border-color:#e2e8f0;margin-top:4px;" />
+                </div>
+                <div style="border-top:1px solid #f1f5f9;padding-top:12px;">
+                  <label style="font-size:11px;color:#94a3b8;font-weight:500;text-transform:uppercase;letter-spacing:0.5px;">修改密码</label>
+                  <input type="password" class="form-input" placeholder="新密码（至少6位）" id="new-pwd" style="margin-top:4px;" />
+                  <button class="btn btn-navy btn-sm" style="width:100%;margin-top:8px;justify-content:center;" onclick="changePwd()">确认修改</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 系统信息 -->
+            <div class="card" style="padding:20px;">
+              <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+                <div style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#6366f1,#818cf8);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                </div>
+                <span style="font-size:14px;font-weight:600;color:#1e293b;">系统信息</span>
+              </div>
+              <div class="space-y-0">
+                <div class="flex justify-between items-center" style="padding:10px 0;border-bottom:1px solid #f8fafc;">
+                  <span style="font-size:12px;color:#94a3b8;">系统版本</span>
+                  <span style="font-size:12px;font-weight:600;color:#1e293b;background:#f1f5f9;padding:2px 8px;border-radius:6px;">v3.0.4</span>
+                </div>
+                <div class="flex justify-between items-center" style="padding:10px 0;border-bottom:1px solid #f8fafc;">
+                  <span style="font-size:12px;color:#94a3b8;">数据存储</span>
+                  <span style="font-size:12px;font-weight:600;color:#1e293b;" id="cfg-storage-mode">检测中...</span>
+                </div>
+                <div class="flex justify-between items-center" style="padding:10px 0;border-bottom:1px solid #f8fafc;">
+                  <span style="font-size:12px;color:#94a3b8;">当前批次</span>
+                  <span style="font-size:12px;font-weight:600;color:#1e293b;">2026年第一批</span>
+                </div>
+                <div class="flex justify-between items-center" style="padding:10px 0;">
+                  <span style="font-size:12px;color:#94a3b8;">在训人数</span>
+                  <span style="font-size:12px;font-weight:600;color:#1e293b;" id="cfg-trainee-count">检测中...</span>
+                </div>
+              </div>
+              <button class="btn btn-danger btn-sm" style="width:100%;margin-top:12px;justify-content:center;font-size:12px;" onclick="if(confirm('确认清空所有本地数据？'))clearData()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+                清空本地数据
+              </button>
+            </div>
+          </div>
+
+          <!-- 右列：数据导出 + 备份恢复 -->
+          <div class="md:col-span-2 flex flex-col gap-5">
+            <!-- 数据导出（统一） -->
+            <div class="card" style="padding:20px;">
+              <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+                <div style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#059669,#10b981);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                </div>
+                <span style="font-size:14px;font-weight:600;color:#1e293b;">数据导出</span>
+              </div>
+              <!-- 一键全量导出 -->
+              <button class="btn btn-primary" style="height:48px;width:100%;justify-content:center;gap:8px;border-radius:10px;margin-bottom:14px;" onclick="exportServerExcel(false)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px;" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                全量导出（19个Sheet · 含明细+分析+审计）
+              </button>
+              <!-- 筛选导出 -->
+              <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-bottom:14px;">
+                <div style="font-size:12px;font-weight:600;color:#475569;margin-bottom:10px;">筛选导出</div>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px;">
+                  <div style="flex:1;min-width:130px;">
+                    <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:3px;">开始日期</label>
+                    <input id="export-start-date" type="date" style="width:100%;height:32px;border:1px solid #e2e8f0;border-radius:6px;padding:0 8px;font-size:12px;color:#334155;" />
+                  </div>
+                  <div style="flex:1;min-width:130px;">
+                    <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:3px;">结束日期</label>
+                    <input id="export-end-date" type="date" style="width:100%;height:32px;border:1px solid #e2e8f0;border-radius:6px;padding:0 8px;font-size:12px;color:#334155;" />
+                  </div>
+                  <div style="flex:1;min-width:130px;">
+                    <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:3px;">分中心</label>
+                    <select id="export-center" style="width:100%;height:32px;border:1px solid #e2e8f0;border-radius:6px;padding:0 8px;font-size:12px;color:#334155;background:#fff;">
+                      <option value="">全部</option>
+                      <option value="太原中心">太原中心</option>
+                      <option value="南宁中心">南宁中心</option>
+                      <option value="上海及全国分中心">上海及全国分中心</option>
+                      <option value="南昌中心">南昌中心</option>
+                    </select>
+                  </div>
+                </div>
+                <div style="margin-bottom:10px;">
+                  <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">表单类型（不选则导出全部）</label>
+                  <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F01" style="width:12px;height:12px;">F01</label>
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F02" style="width:12px;height:12px;">F02</label>
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F03" style="width:12px;height:12px;">F03</label>
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F04" style="width:12px;height:12px;">F04</label>
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F05" style="width:12px;height:12px;">F05</label>
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F06" style="width:12px;height:12px;">F06</label>
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F07" style="width:12px;height:12px;">F07</label>
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F08" style="width:12px;height:12px;">F08</label>
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F09" style="width:12px;height:12px;">F09</label>
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F10" style="width:12px;height:12px;">F10</label>
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F11" style="width:12px;height:12px;">F11</label>
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F12" style="width:12px;height:12px;">F12</label>
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F13" style="width:12px;height:12px;">F13</label>
+                    <label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:4px;padding:2px 6px;cursor:pointer;"><input type="checkbox" class="export-form-cb" value="F14" style="width:12px;height:12px;">F14</label>
+                  </div>
+                </div>
+                <button class="btn btn-secondary" style="height:36px;width:100%;justify-content:center;gap:6px;border-radius:8px;font-size:13px;" onclick="exportServerExcel(true)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  按条件导出
+                </button>
+              </div>
+              <!-- 快速分类导出 -->
+              <div style="font-size:11px;color:#94a3b8;margin-bottom:6px;">快速分类导出（客户端生成）</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                <button class="btn btn-secondary btn-sm" style="height:32px;font-size:12px;padding:0 10px;border-radius:6px;gap:4px;" onclick="exportExcel('trainees')">带教对象</button>
+                <button class="btn btn-secondary btn-sm" style="height:32px;font-size:12px;padding:0 10px;border-radius:6px;gap:4px;" onclick="exportExcel('records')">表单记录</button>
+                <button class="btn btn-secondary btn-sm" style="height:32px;font-size:12px;padding:0 10px;border-radius:6px;gap:4px;" onclick="exportExcel('sessions')">带教任务</button>
+                <button class="btn btn-secondary btn-sm" style="height:32px;font-size:12px;padding:0 10px;border-radius:6px;gap:4px;" onclick="exportExcel('users')">用户列表</button>
+                <button class="btn btn-secondary btn-sm" style="height:32px;font-size:12px;padding:0 10px;border-radius:6px;gap:4px;" onclick="exportExcel('all')">全部</button>
+              </div>
+            </div>
+
+            <!-- 数据备份与恢复 -->
+            <div class="card" style="padding:20px;">
+              <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+                <div style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#d97706,#f59e0b);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg>
+                </div>
+                <span style="font-size:14px;font-weight:600;color:#1e293b;">数据备份与恢复</span>
+              </div>
+              <div class="flex flex-wrap gap-3 mb-3">
+                <button class="btn btn-navy btn-sm" style="height:42px;justify-content:center;gap:6px;border-radius:10px;" onclick="exportBackup()">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  JSON备份
+                </button>
+                <label class="btn btn-secondary btn-sm cursor-pointer" style="height:42px;justify-content:center;gap:6px;border-radius:10px;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  导入备份
+                  <input type="file" accept=".json" class="hidden" onchange="importBackup(this.files[0])">
+                </label>
+              </div>
+              <div style="background:#fffbeb;border:1px solid #fef3c7;border-radius:10px;padding:10px 14px;display:flex;align-items:flex-start;gap:8px;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2" style="width:16px;height:16px;flex-shrink:0;margin-top:1px;" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <span style="font-size:11px;color:#92400e;line-height:1.5;">建议每周导出一次备份，防止浏览器缓存清除导致数据丢失。</span>
+              </div>
+            </div>
+
+            <!-- 角色权限配置（仅管理员） -->
+            <div class="card" style="padding:20px;display:none;" id="role-config-card">
+              <div class="flex items-center gap-2.5 mb-4" style="padding-bottom:12px;border-bottom:1px solid #f1f5f9;">
+                <div style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#dc2626,#ef4444);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" style="width:16px;height:16px;" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                </div>
+                <span style="font-size:14px;font-weight:600;color:#1e293b;">角色权限配置</span>
+                <span style="margin-left:auto;font-size:11px;color:#94a3b8;">修改后点击保存生效</span>
+              </div>
+              <div id="role-matrix-container" class="text-xs"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+
+    </main>
+  </div>
+</div>
+
+<!-- ========== 模态框：新增/编辑学员 ========== -->
+<div id="modal-trainee" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-lg w-full p-6">
+    <div class="flex items-center justify-between mb-5">
+      <h3 class="font-bold text-gray-800 text-lg" id="trainee-modal-title">新增学员</h3>
+      <button onclick="closeModal('modal-trainee')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <div class="grid grid-cols-2 gap-4">
+      <div class="col-span-2 md:col-span-1">
+        <label class="form-label">姓名 *</label>
+        <input id="t-name" class="form-input" placeholder="学员姓名" />
+      </div>
+      <div class="col-span-2 md:col-span-1">
+        <label class="form-label">所属队列</label>
+        <input id="t-team" class="form-input" placeholder="如：新星队列" />
+      </div>
+      <div class="col-span-2 md:col-span-1">
+        <label class="form-label">带教师傅姓名</label>
+        <input id="t-mentor" class="form-input" placeholder="师傅姓名" />
+      </div>
+      <div class="col-span-2 md:col-span-1">
+        <label class="form-label">业务主管 *</label>
+        <input id="t-supervisor" class="form-input" placeholder="主管姓名" />
+      </div>
+      <div class="col-span-2 md:col-span-1">
+        <label class="form-label">入职日期</label>
+        <input id="t-joindate" type="date" class="form-input" />
+      </div>
+      <div class="col-span-2 md:col-span-1">
+        <label class="form-label">综合评分</label>
+        <input id="t-score" type="number" min="0" max="100" class="form-input" placeholder="0-100" />
+      </div>
+      <div class="col-span-2">
+        <label class="form-label">状态</label>
+        <select id="t-status" class="form-input">
+          <option value="在训">在训</option>
+          <option value="已出师">已出师</option>
+          <option value="中断">中断</option>
+        </select>
+      </div>
+      <div class="col-span-2 md:col-span-1">
+        <label class="form-label">中心</label>
+        <select id="t-center" class="form-input" onchange="onTModalCenterChange()">
+          <option value="">请选择</option>
+        </select>
+      </div>
+      <div class="col-span-2 md:col-span-1">
+        <label class="form-label">城市</label>
+        <select id="t-dept1" class="form-input" onchange="onTModalDept1Change()">
+          <option value="">请选择</option>
+        </select>
+      </div>
+      <div class="col-span-2 md:col-span-1">
+        <label class="form-label">部门</label>
+        <select id="t-dept2" class="form-input">
+          <option value="">请选择</option>
+        </select>
+      </div>
+      <div class="col-span-2 md:col-span-1">
+        <label class="form-label">职位</label>
+        <select id="t-position" class="form-input">
+          <option value="">请选择</option>
+        </select>
+      </div>
+      <div class="col-span-2 md:col-span-1">
+        <label class="form-label">职级</label>
+        <select id="t-level" class="form-input">
+          <option value="">请选择</option>
+        </select>
+      </div>
+    </div>
+    <input type="hidden" id="t-edit-id" />
+    <div class="flex gap-3 mt-6 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-trainee')">取消</button>
+      <button class="btn btn-primary" onclick="saveTrainee()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：添加/编辑用户 ========== -->
+<div id="modal-user" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-lg w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" id="user-modal-title">添加用户</h3>
+      <button onclick="closeModal('modal-user')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <div class="space-y-4">
+      <div>
+        <label class="form-label">姓名 <span class="text-red-400">*</span></label>
+        <input id="u-name" class="form-input" placeholder="请输入真实姓名" oninput="autoFillUsername(this.value)" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="form-label">账号 <span class="text-red-400">*</span></label>
+          <input id="u-username" class="form-input" placeholder="请输入中文姓名（与姓名一致）" />
+        </div>
+        <div>
+          <label class="form-label">角色 <span class="text-red-400">*</span></label>
+          <select id="u-role" class="form-input" onchange="onUserRoleChange(this.value)">
+            <option value="">选择角色</option>
+            <option value="trainee">新员工（徒弟）</option>
+            <option value="master"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c0 1.66 2.69 3 6 3s6-1.34 6-3v-5"/></svg></span> 带教师傅</option>
+            <option value="manager"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16"/></svg></span> 业务主管</option>
+            <option value="trainer">培训/人才发展</option>
+            <option value="candidate"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span> 师傅候选人</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="form-label">初始密码</label>
+        <input id="u-pwd" type="password" class="form-input" placeholder="留空则默认 123456" />
+        <p class="text-xs text-gray-500 mt-1">留空则自动生成随机密码</p>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="form-label">中心</label>
+          <div class="flex gap-2">
+            <input id="u-center" class="form-input" placeholder="选择或输入" list="center-list" onchange="onUserCenterChange()" />
+            <button type="button" class="btn btn-secondary text-xs px-2" onclick="toggleManualInput('u-center')"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></span></button>
+          </div>
+          <datalist id="center-list"></datalist>
+        </div>
+        <div>
+          <label class="form-label">城市</label>
+          <div class="flex gap-2">
+            <input id="u-dept1" class="form-input" placeholder="选择或输入" list="dept1-list" onchange="onUserDept1Change()" />
+            <button type="button" class="btn btn-secondary text-xs px-2" onclick="toggleManualInput('u-dept1')"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></span></button>
+          </div>
+          <datalist id="dept1-list"></datalist>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="form-label">部门</label>
+          <div class="flex gap-2">
+            <input id="u-dept2" class="form-input" placeholder="选择或输入" list="dept2-list" onchange="onUserDept2Change()" />
+            <button type="button" class="btn btn-secondary text-xs px-2" onclick="toggleManualInput('u-dept2')"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></span></button>
+          </div>
+          <datalist id="dept2-list"></datalist>
+        </div>
+        <div>
+          <label class="form-label">所属队列/组别</label>
+          <div class="flex gap-2">
+            <input id="u-team" class="form-input flex-1" placeholder="选择或输入队列/组别" list="team-list" />
+            <button type="button" class="btn btn-secondary text-xs px-2" onclick="toggleManualInput('u-team')"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></span></button>
+          </div>
+          <datalist id="team-list">
+            <!-- 组别选项将根据二级部门动态填充 -->
+          </datalist>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="form-label">职位</label>
+          <div class="flex gap-2">
+            <input id="u-position" class="form-input" placeholder="选择或输入" list="position-list" />
+            <button type="button" class="btn btn-secondary text-xs px-2" onclick="toggleManualInput('u-position')"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></span></button>
+          </div>
+          <datalist id="position-list"></datalist>
+        </div>
+        <div>
+          <label class="form-label">职级</label>
+          <div class="flex gap-2">
+            <input id="u-level" class="form-input" placeholder="选择或输入" list="level-list" />
+            <button type="button" class="btn btn-secondary text-xs px-2" onclick="toggleManualInput('u-level')"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></span></button>
+          </div>
+          <datalist id="level-list"></datalist>
+        </div>
+      </div>
+      <!-- 徒弟专属：选择带教师傅 -->
+      <div id="u-master-row" class="hidden">
+        <label class="form-label">选择带教师傅</label>
+        <select id="u-master" class="form-input">
+          <option value="">请先选择角色</option>
+        </select>
+      </div>
+      <!-- 师傅专属：选择业务主管 -->
+      <div id="u-manager-row" class="hidden">
+        <label class="form-label">选择上级主管</label>
+        <select id="u-manager" class="form-input">
+          <option value="">请先选择角色</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label">账号状态</label>
+        <div class="flex items-center gap-4 mt-1">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="u-status" value="active" checked class="accent-amber-500" />
+            <span class="text-sm"><span class="ico ico-sm" style="color:#10b981;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> 启用</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="radio" name="u-status" value="disabled" class="accent-amber-500" />
+            <span class="text-sm"><span class="ico ico-sm" style="color:#ef4444;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></span> 禁用</span>
+          </label>
+        </div>
+      </div>
+      <input type="hidden" id="u-edit-id" />
+    </div>
+    <div class="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-100">
+      <button onclick="closeModal('modal-user')" class="btn btn-secondary">取消</button>
+      <button onclick="saveUser()" class="btn btn-primary" style="background:#f59e0b;">保存用户</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-01 带教协议书 ========== -->
+<div id="modal-F01" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-2xl w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-01 带教协议书</h3>
+      <button onclick="closeModal('modal-F01')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    
+    <!-- 审批流程状态指示器 -->
+    <div id="f01-step-indicator" class="mb-4 p-3 bg-gray-50 rounded-lg">
+      <div class="flex items-center justify-between text-xs">
+        <div class="flex items-center gap-2">
+          <span id="f01-step-1" class="px-2 py-1 rounded-full bg-blue-100 text-blue-600">① 徒弟填写</span>
+          <span class="text-gray-500">→</span>
+          <span id="f01-step-2" class="px-2 py-1 rounded-full bg-gray-200 text-gray-500">② 师傅审批</span>
+          <span class="text-gray-500">→</span>
+          <span id="f01-step-3" class="px-2 py-1 rounded-full bg-gray-200 text-gray-500">③ 主管审批</span>
+          <span class="text-gray-500">→</span>
+          <span id="f01-step-4" class="px-2 py-1 rounded-full bg-gray-200 text-gray-500">④ 专员接收</span>
+        </div>
+        <span id="f01-current-step-label" class="font-semibold text-blue-600">待填写</span>
+      </div>
+    </div>
+    
+    <div class="grid grid-cols-2 gap-4">
+      <div><label class="form-label">新员工姓名 <span class="text-red-500">*</span></label><input id="f01-name" class="form-input" placeholder="请输入新员工姓名" /></div>
+      <div><label class="form-label">入职日期</label><input id="f01-joindate" type="date" class="form-input" placeholder="选择入职日期" /></div>
+      <div><label class="form-label">带教开始日期 <span class="text-red-500">*</span></label><input id="f01-start" type="date" class="form-input" /></div>
+      <div><label class="form-label">带教结束日期</label><input id="f01-end" type="date" class="form-input" /></div>
+      <div><label class="form-label">带教师傅姓名 <span class="text-red-500">*</span></label><input id="f01-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
+      <div>
+        <label class="form-label">师傅等级</label>
+        <select id="f01-mentor-level" class="form-input">
+          <option>初级</option><option>中级</option><option>高级</option><option>金牌</option>
+        </select>
+      </div>
+      <div class="col-span-2"><label class="form-label">业务主管 <span class="text-red-500">*</span></label><input id="f01-supervisor" class="form-input" placeholder="请输入业务主管姓名" /></div>
+      <!-- 组织架构归属 -->
+      <div class="col-span-2 mt-2 pt-3 border-t border-gray-200">
+      </div>
+      <div class="col-span-2">
+        <label class="form-label">协议内容</label>
+        <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 text-sm text-gray-600 leading-relaxed">
+          <p class="font-semibold text-gray-700 mb-2">三方职责说明（只读）</p>
+          <p><b>带教师傅责任：</b>制定带教计划，每周进行跟教辅导（不少于3次），及时填写带教记录，对新人的业务能力、合规操作负有指导责任。</p>
+          <p class="mt-2"><b>新员工责任：</b>按时完成各周学习任务，积极参与话术演练及录音拆解，如实填写学习心得，配合主管考核评估。</p>
+          <p class="mt-2"><b>业务主管责任：</b>监督带教过程合规性，定期参与评估打分，对带教质量进行终审。</p>
+          <p class="mt-2"><b>培训专员责任：</b>每月根据带教过程和结果完成情况进行绩效校对，填写 F-12 带教激励核算表，报同中心培训专员审核。</p>
+        </div>
+      </div>
+      <div class="col-span-2 space-y-2">
+        <label class="form-label">三方签字确认</label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="f01-sign1" class="w-4 h-4" /> 带教师傅已确认协议内容</label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="f01-sign2" class="w-4 h-4" /> 新员工已确认协议内容</label>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="f01-sign3" class="w-4 h-4" /> 业务主管已确认协议内容</label>
+      </div>
+      
+      <!-- 审批意见区域（仅审批时显示） -->
+      <div id="f01-review-section" class="col-span-2 hidden">
+        <div class="border-t border-gray-200 pt-4 mt-4">
+          <label class="form-label">审批意见</label>
+          <textarea id="f01-review-comment" class="form-input" rows="3" placeholder="请输入审批意见（驳回时必填）"></textarea>
+        </div>
+      </div>
+    </div>
+    
+    <div class="flex gap-3 mt-5 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F01')">取消</button>
+      <!-- 动态按钮区域 -->
+      <div id="f01-action-buttons">
+        <button class="btn btn-primary" onclick="submitForm('F01')">提交协议</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-02 学习考核评分表 ========== -->
+<div id="modal-F02" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-3xl w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-02 学习考核评分表</h3>
+      <button onclick="closeModal('modal-F02')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <!-- 阶段指示器 -->
+    <div id="f02-step-indicator" class="mb-4 p-3 bg-gray-50 rounded-lg">
+      <div class="flex items-center justify-between text-xs">
+        <div class="flex items-center gap-2">
+          <span id="f02-step-1" class="px-2 py-1 rounded-full bg-gray-200 text-gray-600">① 师傅评分</span>
+          <span class="text-gray-500">→</span>
+          <span id="f02-step-2" class="px-2 py-1 rounded-full bg-gray-200 text-gray-500">② 徒弟自评</span>
+          <span class="text-gray-500">→</span>
+          <span id="f02-step-3" class="px-2 py-1 rounded-full bg-gray-200 text-gray-500">③ 主管评分</span>
+          <span class="text-gray-500">→</span>
+          <span id="f02-step-4" class="px-2 py-1 rounded-full bg-gray-200 text-gray-500">④ 专员汇总</span>
+        </div>
+        <span id="f02-current-step-label" class="font-semibold text-blue-600">待开始</span>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3 mb-4">
+      <!-- 组织架构归属 -->
+      <div class="col-span-2 mb-2 pt-2 pb-3 border-b border-gray-200">
+      </div>
+      <div><label class="form-label">新员工姓名 <span class="text-red-500">*</span></label><input id="f02-name" class="form-input" placeholder="请输入新员工姓名" oninput="onF02NameChange()" /></div>
+      <div><label class="form-label">入职时间</label><input id="f02-joindate" type="date" class="form-input" /></div>
+      <div><label class="form-label">带教师傅姓名 <span class="text-red-500">*</span></label><input id="f02-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
+    </div>
+    <!-- 四周评分表格 -->
+    <div class="overflow-x-auto mb-4">
+      <table class="score-table w-full text-sm">
+        <thead>
+          <tr style="background:#f1f5f9;">
+            <th rowspan="2" class="w-24">考核周次</th>
+            <th rowspan="2">考核项目</th>
+            <th rowspan="2" class="text-center w-16">满分</th>
+            <th id="f02-col-mentor" colspan="1" class="text-center bg-blue-100">师傅评分</th>
+            <th id="f02-col-trainee" colspan="1" class="text-center bg-green-100" style="display:none;">徒弟自评</th>
+            <th id="f02-col-manager" colspan="1" class="text-center bg-orange-100" style="display:none;">主管评分</th>
+            <th id="f02-col-summary" colspan="3" class="text-center bg-purple-100" style="display:none;">汇总对比</th>
+          </tr>
+          <tr id="f02-header-row" style="background:#f8fafc;">
+            <th>师傅评分</th>
+            <th id="f02-header-trainee" style="display:none;">徒弟自评</th>
+            <th id="f02-header-manager" style="display:none;">主管评分</th>
+            <th id="f02-summary-header" colspan="3" style="display:none;" class="text-center bg-purple-50">综合得分 = 师傅×60% + 主管×20% + 徒弟×20%</th>
+          </tr>
+        </thead>
+        <tbody id="f02-score-body"></tbody>
+        <tfoot id="f02-score-tfoot">
+          <tr id="f02-calc-row" class="score-total" style="background:#fef9ee;">
+            <td colspan="3" class="font-semibold">综合得分</td>
+            <td colspan="3" class="text-center">
+              <span id="f02-total" class="text-lg font-bold text-blue-700">--</span>
+              <span id="f02-grade" class="ml-3 badge badge-gray">--</span>
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <p class="text-xs text-gray-500 mb-4">通关标准：≥90分优秀 / 70-89分达标 / 60-69分预警 / &lt;60分暂停带教资格</p>
+    <div class="flex gap-3 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F02')">取消</button>
+      <button id="f02-calc-btn" class="btn btn-secondary" onclick="calcF02Score()">计算得分</button>
+      <button id="f02-submit-btn" class="btn btn-primary" onclick="submitForm('F02')">提交评分表</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-03 带教过程评估表 ========== -->
+<div id="modal-F03" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-2xl w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-03 带教过程评估表</h3>
+      <button onclick="closeModal('modal-F03')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <div class="grid grid-cols-2 gap-3 mb-4">
+      <div><label class="form-label">师傅姓名 <span class="text-red-500">*</span></label><input id="f03-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
+      <div><label class="form-label">带教日期</label><input id="f03-date" type="date" class="form-input" /></div>
+      <div><label class="form-label">本次第几次跟教</label><input id="f03-session" type="number" min="1" class="form-input" placeholder="次数" /></div>
+      <div><label class="form-label">新员工姓名 <span class="text-red-500">*</span></label><input id="f03-trainee" class="form-input" placeholder="请输入新员工姓名" /></div>
+    </div>
+    <!-- 组织架构归属 -->
+    <div class="mb-4 pt-3 border-t border-gray-200">
+    </div>
+    <!-- 带教阶段 -->
+    <div class="mb-4">
+      <label class="form-label">带教阶段（可多选）</label>
+      <div class="flex flex-wrap gap-3 mt-1">
+        <label class="flex items-center gap-1 text-sm"><input type="checkbox" class="f03-stage" value="产品知识"> 产品知识</label>
+        <label class="flex items-center gap-1 text-sm"><input type="checkbox" class="f03-stage" value="话术演练"> 话术演练</label>
+        <label class="flex items-center gap-1 text-sm"><input type="checkbox" class="f03-stage" value="实战跟单"> 实战跟单</label>
+        <label class="flex items-center gap-1 text-sm"><input type="checkbox" class="f03-stage" value="合规培训"> 合规培训</label>
+        <label class="flex items-center gap-1 text-sm"><input type="checkbox" class="f03-stage" value="录音拆解"> 录音拆解</label>
+      </div>
+    </div>
+    <!-- 维度一：行为示范 -->
+    <div class="mb-4">
+      <div class="text-sm font-semibold text-gray-700 mb-2">维度一：行为示范（满分40分）——考察关键话术传授是否到位</div>
+      <table class="score-table w-full">
+        <thead><tr style="background:#f1f5f9;"><th>评估项目</th><th class="w-24">符合(10分)</th><th class="w-24">不符合(0分)</th><th class="w-24">得分</th></tr></thead>
+        <tbody>
+          <tr><td>关键话术是否现场示范（每次至少1个完整场景）</td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d1-1" value="10" onchange="calcF03()"> 是</label></td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d1-1" value="0" onchange="calcF03()"> 否</label></td>
+            <td class="text-center" id="f03-d1-1-score">--</td></tr>
+          <tr><td>新人能否当场复述核心话术（不允许仅点头应答）</td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d1-2" value="10" onchange="calcF03()"> 能</label></td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d1-2" value="0" onchange="calcF03()"> 不能</label></td>
+            <td class="text-center" id="f03-d1-2-score">--</td></tr>
+          <tr><td>是否做「对比示范」（正确话术 vs 错误话术）</td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d1-3" value="10" onchange="calcF03()"> 是</label></td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d1-3" value="0" onchange="calcF03()"> 否</label></td>
+            <td class="text-center" id="f03-d1-3-score">--</td></tr>
+          <tr><td>是否引导新人自行纠错（而非直接给出答案）</td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d1-4" value="10" onchange="calcF03()"> 是</label></td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d1-4" value="0" onchange="calcF03()"> 否</label></td>
+            <td class="text-center" id="f03-d1-4-score">--</td></tr>
+        </tbody>
+      </table>
+      <div class="text-right text-sm text-gray-500 mt-1">维度一得分：<span id="f03-d1-total" class="font-bold text-blue-600">--</span></div>
+    </div>
+    <!-- 维度二：纠偏质量 -->
+    <div class="mb-4">
+      <div class="text-sm font-semibold text-gray-700 mb-2">维度二：纠偏质量（满分40分）——考察错误发现与改进是否及时有效</div>
+      <table class="score-table w-full">
+        <thead><tr style="background:#f1f5f9;"><th>评估项目</th><th class="w-24">符合(10分)</th><th class="w-24">不符合(0分)</th><th class="w-24">得分</th></tr></thead>
+        <tbody>
+          <tr><td>新人出现错误时是否当场指出（不得事后补允）</td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d2-1" value="10" onchange="calcF03()"> 是</label></td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d2-1" value="0" onchange="calcF03()"> 否</label></td>
+            <td class="text-center" id="f03-d2-1-score">--</td></tr>
+          <tr><td>纠偏后是否给出具体替代话术（非模糊表述）</td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d2-2" value="10" onchange="calcF03()"> 是</label></td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d2-2" value="0" onchange="calcF03()"> 否</label></td>
+            <td class="text-center" id="f03-d2-2-score">--</td></tr>
+          <tr><td>同一错误本次是否再次出现（若出现则扣分）</td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d2-3" value="10" onchange="calcF03()"> 无重复</label></td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d2-3" value="0" onchange="calcF03()"> 有重复</label></td>
+            <td class="text-center" id="f03-d2-3-score">--</td></tr>
+          <tr><td>纠偏后是否要求新人复述演练（至少1遍）</td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d2-4" value="10" onchange="calcF03()"> 是</label></td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d2-4" value="0" onchange="calcF03()"> 否</label></td>
+            <td class="text-center" id="f03-d2-4-score">--</td></tr>
+        </tbody>
+      </table>
+      <div class="text-right text-sm text-gray-500 mt-1">维度二得分：<span id="f03-d2-total" class="font-bold text-green-600">--</span></div>
+    </div>
+    <!-- 维度三：反馈记录（20分）-->
+    <div class="mb-4">
+      <div class="text-sm font-semibold text-gray-700 mb-2">维度三：反馈记录（满分20分）——考察记录及时性与具体性</div>
+      <table class="score-table w-full">
+        <thead><tr style="background:#f1f5f9;"><th>评估项目</th><th class="w-24">符合(5分)</th><th class="w-24">不符合(0分)</th><th class="w-24">得分</th></tr></thead>
+        <tbody>
+          <tr><td>《带教过程评估》表是否当天填写</td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d3-1" value="5" onchange="calcF03()"> 是</label></td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d3-1" value="0" onchange="calcF03()"> 否</label></td>
+            <td class="text-center" id="f03-d3-1-score">--</td></tr>
+          <tr><td>记录是否包含：本次进步1条+待改进1条（缺一扣5分）</td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d3-2" value="5" onchange="calcF03()"> 完整</label></td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d3-2" value="0" onchange="calcF03()"> 缺项</label></td>
+            <td class="text-center" id="f03-d3-2-score">--</td></tr>
+          <tr><td>记录是否具体（「话术流畅」不合格，「M2异议第3条」合格）</td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d3-3" value="5" onchange="calcF03()"> 具体</label></td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d3-3" value="0" onchange="calcF03()"> 模糊</label></td>
+            <td class="text-center" id="f03-d3-3-score">--</td></tr>
+          <tr><td>每周汇总提交前主管是否已签字确认</td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d3-4" value="5" onchange="calcF03()"> 已签</label></td>
+            <td class="text-center"><label class="cursor-pointer text-sm"><input type="radio" name="f03-d3-4" value="0" onchange="calcF03()"> 未签</label></td>
+            <td class="text-center" id="f03-d3-4-score">--</td></tr>
+        </tbody>
+      </table>
+      <div class="text-right text-sm text-gray-500 mt-1">维度三得分：<span id="f03-d3-total" class="font-bold text-purple-600">--</span></div>
+    </div>
+    <!-- 等级说明 -->
+    <div class="bg-yellow-50 rounded px-3 py-2 text-xs text-yellow-800 mb-4">
+      等级说明：90-100分=<span class="ico ico-sm" style="color:#f59e0b;"><svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>优秀（具备评优资格） | 70-89分=√达标 | 60-69分=<span class="ico ico-sm" style="color:#f59e0b;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>预警（须参加强制改进培训） | &lt;60分=<span class="ico ico-sm" style="color:#ef4444;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span>暂停带教资格
+    </div>
+    <!-- 评语 -->
+    <div class="mb-4">
+      <label class="form-label">本次带教文字记录（必填，否则本次0分）</label>
+      <div class="mb-2"><label class="text-sm text-gray-600">【本次进步1条】（请具体到话术章节/场景）：</label><textarea id="f03-comment1" class="form-input w-full" rows="2" placeholder="如：「M2承诺跟进话术第5条节奏感有明显提升」"></textarea></div>
+      <div class="mb-2"><label class="text-sm text-gray-600">【待改进1条】（请具体到下次改进目标）：</label><textarea id="f03-comment2" class="form-input w-full" rows="2" placeholder="如：「话术M3异议第2条，需再练3遍」"></textarea></div>
+    </div>
+    <!-- 总分 -->
+    <div class="bg-blue-50 rounded-lg px-4 py-3 flex items-center gap-4 mb-4">
+      <span class="text-sm text-gray-600">本次评估总分：</span>
+      <span id="f03-total" class="text-2xl font-bold text-blue-700">--</span>
+      <span class="text-sm text-gray-500">/100分</span>
+      <span id="f03-grade" class="badge badge-gray ml-2">--</span>
+    </div>
+    <div class="flex gap-3 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F03')">取消</button>
+      <button class="btn btn-primary" onclick="submitForm('F03')">提交评估</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-12 带教激励核算 ========== -->
+<div id="modal-F12" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-2xl w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-12 带教激励核算</h3>
+      <button onclick="closeModal('modal-F12')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <div class="grid grid-cols-2 gap-3 mb-4">
+      <div><label class="form-label">核算人（培训专员）</label><input id="f12-mentor" class="form-input" oninput="fillOrgByName('F12','org-')" /></div>
+      <div><label class="form-label">核算月份 <span class="text-red-500">*</span></label><input id="f12-month" type="month" class="form-input" /></div>
+      <div><label class="form-label">被核算师傅（可选）</label><input id="f12-master-target" class="form-input" placeholder="留空则统计全部师傅" oninput="fillOrgByName('F12','org-')" /></div>
+    </div>
+    <!-- 组织架构归属 -->
+    <div class="mb-4 pt-3 border-t border-gray-200">
+      <div class="text-xs font-semibold text-gray-500 mb-2">组织架构归属</div>
+      <div class="grid grid-cols-3 gap-3">
+        <div><label class="form-label text-xs">中心</label><select id="f12-org-center" class="form-input text-sm" onchange="onF12CenterChange()" style="min-width:120px;"><option value="">请选择</option></select></div>
+        <div><label class="form-label text-xs">城市</label><select id="f12-org-dept1" class="form-input text-sm" onchange="onF12Dept1Change()" style="min-width:120px;"><option value="">请选择</option></select></div>
+        <div><label class="form-label text-xs">部门</label><select id="f12-org-dept2" class="form-input text-sm" style="min-width:120px;"><option value="">请选择</option></select></div>
+      </div>
+    </div>
+    <div class="mb-3 flex items-center gap-2">
+      <button class="btn btn-secondary btn-sm" onclick="autoFillF12()" style="background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;">
+        <span class="ico ico-sm" style="color:#1d4ed8;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span> 自动汇入本月带教数据
+      </button>
+      <span class="text-xs text-gray-500">根据已提交的 F03/F04/F05/F07/F08/F13 记录自动计算各项次数</span>
+    </div>
+    <!-- 过程激励 -->
+    <div class="mb-4">
+      <div class="text-sm font-semibold text-gray-700 mb-2">过程激励明细</div>
+      <table class="score-table w-full">
+        <thead><tr style="background:#f1f5f9;"><th>激励项目</th><th>单价</th><th class="w-24">人数</th><th class="w-28">小计（元）</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>带教跟教</td><td>¥60/人</td>
+            <td><input type="number" id="f12-p1" class="form-input" min="0" value="0" oninput="calcF12()" /></td>
+            <td class="text-center font-medium" id="f12-p1-sum">¥0</td>
+          </tr>
+          <tr>
+            <td>话术对练</td><td>¥20/人</td>
+            <td><input type="number" id="f12-p2" class="form-input" min="0" value="0" oninput="calcF12()" /></td>
+            <td class="text-center font-medium" id="f12-p2-sum">¥0</td>
+          </tr>
+          <tr>
+            <td>录音拆解</td><td>¥20/人</td>
+            <td><input type="number" id="f12-p3" class="form-input" min="0" value="0" oninput="calcF12()" /></td>
+            <td class="text-center font-medium" id="f12-p3-sum">¥0</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="mt-2"><label class="form-label text-xs">过程激励扣减说明</label><input id="f12-deduct-note" class="form-input" placeholder="如有扣减请说明原因" /></div>
+      <div class="mt-2 flex items-center gap-3">
+        <label class="form-label text-xs mb-0">扣减金额（元）</label>
+        <input type="number" id="f12-deduct" class="form-input w-28" min="0" value="0" oninput="calcF12()" />
+      </div>
+    </div>
+    <!-- 新人里程碑激励 -->
+    <div class="mb-4">
+      <div class="text-sm font-semibold text-gray-700 mb-2">新人里程碑激励</div>
+      <table class="score-table w-full">
+        <thead><tr style="background:#f1f5f9;"><th>里程碑</th><th>标准</th><th class="w-24">人数</th><th class="w-28">小计（元）</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>第3天首通有效</td><td>电子勋章+表扬</td>
+            <td><input type="number" id="f12-m1" class="form-input" min="0" value="0" oninput="calcF12()" /></td>
+            <td class="text-center font-medium" id="f12-m1-sum">--</td>
+          </tr>
+          <tr>
+            <td>第7天拨打量达标</td><td>¥10/人</td>
+            <td><input type="number" id="f12-m2" class="form-input" min="0" value="0" oninput="calcF12()" /></td>
+            <td class="text-center font-medium" id="f12-m2-sum">¥0</td>
+          </tr>
+          <tr>
+            <td>第7-15天首笔回款</td><td>¥30/人</td>
+            <td><input type="number" id="f12-m3" class="form-input" min="0" value="0" oninput="calcF12()" /></td>
+            <td class="text-center font-medium" id="f12-m3-sum">¥0</td>
+          </tr>
+          <tr>
+            <td>第30天留任出师</td><td>¥50/人+证书</td>
+            <td><input type="number" id="f12-m4" class="form-input" min="0" value="0" oninput="calcF12()" /></td>
+            <td class="text-center font-medium" id="f12-m4-sum">¥0</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="text-right text-sm mt-2">里程碑小计：<span id="f12-milestone-sub" class="font-bold">¥0</span></div>
+    </div>
+    <!-- 结果激励 -->
+    <div class="mb-4">
+      <div class="text-sm font-semibold text-gray-700 mb-2">结果激励</div>
+      <table class="score-table w-full">
+        <thead><tr style="background:#f1f5f9;"><th>激励项目</th><th>标准</th><th class="w-24">人数</th><th class="w-28">小计（元）</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>新人业绩激励（50元档）</td><td>¥50/人</td>
+            <td><input type="number" id="f12-r1" class="form-input" min="0" value="0" oninput="calcF12()" /></td>
+            <td class="text-center font-medium" id="f12-r1-sum">¥0</td>
+          </tr>
+          <tr>
+            <td>新人业绩激励（100元档）</td><td>¥100/人</td>
+            <td><input type="number" id="f12-r2" class="form-input" min="0" value="0" oninput="calcF12()" /></td>
+            <td class="text-center font-medium" id="f12-r2-sum">¥0</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <!-- 合计 -->
+    <div class="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-4 grid grid-cols-2 gap-4">
+      <div class="text-sm">
+        <div class="flex justify-between mb-1"><span class="text-gray-600">过程激励小计：</span><span id="f12-process-sub" class="font-semibold">¥0</span></div>
+        <div class="flex justify-between mb-1"><span class="text-gray-600">结果激励小计：</span><span id="f12-result-sub" class="font-semibold">¥0</span></div>
+        <div class="flex justify-between mb-1"><span class="text-gray-600">里程碑激励小计：</span><span id="f12-milestone-sub2" class="font-semibold">¥0</span></div>
+        <div class="flex justify-between mb-1"><span class="text-gray-600">扣减金额：</span><span id="f12-deduct-show" class="text-red-500 font-semibold">-¥0</span></div>
+      </div>
+      <div class="flex flex-col items-end justify-center">
+        <div class="text-xs text-gray-500">申请合计金额</div>
+        <div id="f12-total" class="text-2xl font-bold text-amber-700">¥0</div>
+        <div class="text-xs text-gray-500 mt-1">（师傅上限¥200/人；里程碑为新人激励不受限）</div>
+      </div>
+    </div>
+    <div class="flex gap-3 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F12')">取消</button>
+      <button class="btn btn-primary" onclick="submitForm('F12')">提交核算</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-04 话术演练记录表 ========== -->
+<div id="modal-F04" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-2xl w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-04 话术演练记录表</h3>
+      <button onclick="closeModal('modal-F04')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <!-- 循环进度提示区 -->
+    <div id="f04-cycle-hint"></div>
+    <div class="grid grid-cols-2 gap-4">
+      <div><label class="form-label">演练学员姓名 <span class="text-red-500">*</span></label><input id="f04-trainee" class="form-input" placeholder="请输入学员姓名" /></div>
+      <div><label class="form-label">师傅姓名 <span class="text-red-500">*</span></label><input id="f04-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
+      <div><label class="form-label">演练日期 <span class="text-red-500">*</span></label><input id="f04-date" type="date" class="form-input" /></div>
+      <div><label class="form-label">演练轮次</label><input id="f04-round" type="number" min="1" class="form-input" placeholder="第几轮" /></div>
+      <div><label class="form-label">话术场景</label><input id="f04-scene" class="form-input" placeholder="如：产品介绍/异议处理" /></div>
+      <div><label class="form-label">评分（0-100）</label><input id="f04-score" aria-required="true" type="number" min="0" max="100" class="form-input" /></div>
+      <div class="col-span-2"><label class="form-label">演练反馈</label><textarea id="f04-feedback" class="form-input" rows="3"></textarea></div>
+    </div>
+    <!-- 组织架构归属 -->
+    <div class="mt-4 pt-3 border-t border-gray-200">
+    </div>
+    <div class="flex gap-3 mt-5 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F04')">取消</button>
+      <button class="btn btn-primary" onclick="submitForm('F04')">提交演练记录</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-05 周带教工作复盘 ========== -->
+<div id="modal-F05" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-4xl w-full p-6" style="max-height:90vh;overflow-y:auto;">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-05 周带教工作复盘</h3>
+      <button onclick="closeModal('modal-F05')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <!-- 循环进度提示区 -->
+    <div id="f05-cycle-hint"></div>
+
+    <!-- 基本信息 -->
+    <div class="grid grid-cols-4 gap-3 mb-4">
+      <div><label class="form-label">师傅姓名</label><input id="f05-mentor" class="form-input" /></div>
+      <div><label class="form-label">新员工姓名</label><input id="f05-trainee" class="form-input" /></div>
+      <div><label class="form-label">带教周次</label>
+        <div class="flex flex-wrap gap-2 mt-1">
+          <label class="text-sm"><input type="radio" name="f05-week" value="第1周"> 第1周</label>
+          <label class="text-sm"><input type="radio" name="f05-week" value="第2周"> 第2周</label>
+          <label class="text-sm"><input type="radio" name="f05-week" value="第3周"> 第3周</label>
+          <label class="text-sm"><input type="radio" name="f05-week" value="第4周"> 第4周</label>
+        </div>
+      </div>
+      <div><label class="form-label">填写日期</label><input id="f05-date" type="date" class="form-input" /></div>
+    </div>
+
+    <!-- 一、本周带教完成情况 -->
+    <div class="mb-4">
+      <div class="text-sm font-semibold text-gray-700 mb-2">一、本周带教完成情况（如实填写，未完成项须说明原因）</div>
+      <table class="score-table w-full text-sm">
+        <thead>
+          <tr style="background:#f1f5f9;">
+            <th class="w-24">带教项目</th>
+            <th class="w-32">计划次数</th>
+            <th class="w-20">实际次数</th>
+            <th class="w-20">是否达标</th>
+            <th class="w-32">未达标原因</th>
+            <th class="w-20">表单是否提交</th>
+            <th class="w-24">主管核实</th>
+            <th class="w-20">备注</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>带教跟教</td>
+            <td class="text-center text-xs text-gray-500">第1周≥6次<br>第2~4周≥3次/周</td>
+            <td><input id="f05-c1-actual" type="number" min="0" class="form-input text-sm w-full" placeholder="次"></td>
+            <td class="text-center">
+              <label class="text-xs block"><input type="radio" name="f05-c1-standard" value="是"> 是</label>
+              <label class="text-xs block"><input type="radio" name="f05-c1-standard" value="否"> 否</label>
+            </td>
+            <td><input id="f05-c1-reason" class="form-input text-sm w-full" placeholder="原因"></td>
+            <td class="text-center">
+              <label class="text-xs block"><input type="radio" name="f05-c1-form" value="是"> 是</label>
+              <label class="text-xs block"><input type="radio" name="f05-c1-form" value="否"> 否</label>
+            </td>
+            <td><input id="f05-c1-check" class="form-input text-sm w-full" placeholder="核实"></td>
+            <td><input id="f05-c1-remark" class="form-input text-sm w-full" placeholder="备注"></td>
+          </tr>
+          <tr>
+            <td>话术对练</td>
+            <td class="text-center text-xs text-gray-500">≥3次/周</td>
+            <td><input id="f05-c2-actual" type="number" min="0" class="form-input text-sm w-full" placeholder="次"></td>
+            <td class="text-center">
+              <label class="text-xs block"><input type="radio" name="f05-c2-standard" value="是"> 是</label>
+              <label class="text-xs block"><input type="radio" name="f05-c2-standard" value="否"> 否</label>
+            </td>
+            <td><input id="f05-c2-reason" class="form-input text-sm w-full" placeholder="原因"></td>
+            <td class="text-center">
+              <label class="text-xs block"><input type="radio" name="f05-c2-form" value="是"> 是</label>
+              <label class="text-xs block"><input type="radio" name="f05-c2-form" value="否"> 否</label>
+            </td>
+            <td><input id="f05-c2-check" class="form-input text-sm w-full" placeholder="核实"></td>
+            <td><input id="f05-c2-remark" class="form-input text-sm w-full" placeholder="备注"></td>
+          </tr>
+          <tr>
+            <td>录音拆解</td>
+            <td class="text-center text-xs text-gray-500">整个周期≥3次</td>
+            <td><input id="f05-c3-actual" type="number" min="0" class="form-input text-sm w-full" placeholder="次"></td>
+            <td class="text-center">
+              <label class="text-xs block"><input type="radio" name="f05-c3-standard" value="是"> 是</label>
+              <label class="text-xs block"><input type="radio" name="f05-c3-standard" value="否"> 否</label>
+            </td>
+            <td><input id="f05-c3-reason" class="form-input text-sm w-full" placeholder="原因"></td>
+            <td class="text-center">
+              <label class="text-xs block"><input type="radio" name="f05-c3-form" value="是"> 是</label>
+              <label class="text-xs block"><input type="radio" name="f05-c3-form" value="否"> 否</label>
+            </td>
+            <td><input id="f05-c3-check" class="form-input text-sm w-full" placeholder="核实"></td>
+            <td><input id="f05-c3-remark" class="form-input text-sm w-full" placeholder="备注"></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 二、本周新员工进步记录 -->
+    <div class="mb-4">
+      <label class="form-label">二、本周新员工进步记录 *（至少10字，须具体到话术章节/行为）</label>
+      <textarea id="f05-progress" class="form-input w-full" rows="3"></textarea>
+    </div>
+
+    <!-- 三、本周新员工待改进 -->
+    <div class="mb-4">
+      <label class="form-label">三、本周新员工待改进 *（至少10字，须给出具体下周改进计划）</label>
+      <textarea id="f05-improvement" class="form-input w-full" rows="3"></textarea>
+    </div>
+
+    <!-- 四、下周带教计划重点 -->
+    <div class="mb-4">
+      <label class="form-label">四、下周带教计划重点</label>
+      <textarea id="f05-next-plan" class="form-input w-full" rows="2"></textarea>
+    </div>
+
+    <!-- 五、需主管支持/异常情况上报 -->
+    <div class="mb-4">
+      <label class="form-label">五、需主管支持/异常情况上报</label>
+      <div class="flex gap-4 mb-2">
+        <label class="text-sm"><input type="radio" name="f05-abnormal" value="无异常"> 无异常</label>
+        <label class="text-sm"><input type="radio" name="f05-abnormal" value="有"> 有异常</label>
+      </div>
+      <input id="f05-abnormal-content" class="form-input w-full" placeholder="如有异常，请填写具体内容" />
+    </div>
+
+    <!-- 签字区 -->
+    <div class="grid grid-cols-3 gap-3 mb-4 pt-3 border-t border-gray-200">
+      <div><label class="form-label text-xs">师傅签字</label><input id="f05-mentor-sign" class="form-input" placeholder="师傅签字" /></div>
+      <div><label class="form-label text-xs">主管签字/确认</label><input id="f05-supervisor-sign" class="form-input" placeholder="主管签字" /></div>
+      <div><label class="form-label text-xs">日期</label><input id="f05-sign-date" type="date" class="form-input" /></div>
+    </div>
+
+    <!-- 组织架构归属 -->
+    <div class="mb-4 pt-3 border-t border-gray-200">
+    </div>
+
+    <div class="flex gap-3 mt-5 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F05')">取消</button>
+      <button class="btn btn-primary" onclick="submitForm('F05')">提交复盘</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-06 新人周工作心得 ========== -->
+<div id="modal-F06" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-2xl w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-06 新人周工作心得</h3>
+      <button onclick="closeModal('modal-F06')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <!-- 循环进度提示区 -->
+    <div id="f06-cycle-hint"></div>
+    <div class="grid grid-cols-2 gap-4">
+      <div><label class="form-label">新员工姓名 <span class="text-red-500">*</span></label><input id="f06-name" class="form-input" placeholder="请输入新员工姓名" /></div>
+      <div><label class="form-label">所属周次</label><input id="f06-week" class="form-input" placeholder="如：第1周" /></div>
+      <div><label class="form-label">填写日期</label><input id="f06-date" type="date" class="form-input" /></div>
+    </div>
+    <div class="mt-3 space-y-3">
+      <div><label class="form-label">本周学习收获</label><textarea id="f06-gain" class="form-input" rows="3"></textarea></div>
+      <div><label class="form-label">困难与困惑</label><textarea id="f06-trouble" class="form-input" rows="3"></textarea></div>
+      <div><label class="form-label">下周目标</label><textarea id="f06-goal" class="form-input" rows="3"></textarea></div>
+    </div>
+    <!-- 组织架构归属 -->
+    <div class="mt-4 pt-3 border-t border-gray-200">
+    </div>
+    <div class="flex gap-3 mt-5 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F06')">取消</button>
+      <button class="btn btn-primary" onclick="submitForm('F06')">提交心得</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-07 录音学习心得 ========== -->
+<div id="modal-F07" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-2xl w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-07 录音学习心得</h3>
+      <button onclick="closeModal('modal-F07')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <!-- 循环进度提示区 -->
+    <div id="f07-cycle-hint"></div>
+    <div class="grid grid-cols-2 gap-4">
+      <div><label class="form-label">新员工姓名 <span class="text-red-500">*</span></label><input id="f07-name" class="form-input" placeholder="请输入新员工姓名" /></div>
+      <div><label class="form-label">录音编号/来源</label><input id="f07-audio" class="form-input" placeholder="如：2025-04-25-李建国" /></div>
+      <div class="col-span-2"><label class="form-label">填写日期</label><input id="f07-date" type="date" class="form-input" /></div>
+    </div>
+    <div class="mt-3 space-y-3">
+      <div><label class="form-label">优秀话术提炼</label><textarea id="f07-good" class="form-input" rows="3"></textarea></div>
+      <div><label class="form-label">改进点记录</label><textarea id="f07-improve" class="form-input" rows="3"></textarea></div>
+      <div><label class="form-label">模仿练习反馈</label><textarea id="f07-practice" class="form-input" rows="3"></textarea></div>
+    </div>
+    <!-- 组织架构归属 -->
+    <div class="mt-4 pt-3 border-t border-gray-200">
+    </div>
+    <div class="flex gap-3 mt-5 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F07')">取消</button>
+      <button class="btn btn-primary" onclick="submitForm('F07')">提交心得</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-08 录音评分卡 ========== -->
+<div id="modal-F08" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-2xl w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-08 录音评分卡</h3>
+      <button onclick="closeModal('modal-F08')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <div class="grid grid-cols-3 gap-3 mb-4">
+      <div><label class="form-label">被评学员姓名 <span class="text-red-500">*</span></label><input id="f08-trainee" class="form-input" placeholder="请输入学员姓名" /></div>
+      <div><label class="form-label">考核专员姓名 <span class="text-red-500">*</span></label><input id="f08-mentor" class="form-input" placeholder="请输入考核专员姓名" /></div>
+      <div><label class="form-label">考核日期</label><input id="f08-date" type="date" class="form-input" /></div>
+    </div>
+    <!-- 组织架构归属 -->
+    <div class="mb-4 pt-3 border-t border-gray-200">
+    </div>
+    <!-- 评分维度 -->
+    <div class="mb-4">
+      <div class="text-sm font-semibold text-gray-700 mb-2">评分维度（满分100分）</div>
+      <table class="score-table w-full">
+        <thead><tr style="background:#f1f5f9;"><th>评估维度</th><th class="w-28">得分</th><th class="w-20">满分</th></tr></thead>
+        <tbody>
+          <tr><td>录音完整度</td><td class="text-center"><input type="number" id="f08-s1" min="0" max="20" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-500">20</td></tr>
+          <tr><td>话术规范性</td><td class="text-center"><input type="number" id="f08-s2" min="0" max="20" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-500">20</td></tr>
+          <tr><td>客户应对</td><td class="text-center"><input type="number" id="f08-s3" min="0" max="20" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-500">20</td></tr>
+          <tr><td>情绪管理</td><td class="text-center"><input type="number" id="f08-s4" min="0" max="15" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-500">15</td></tr>
+          <tr><td>合规操作</td><td class="text-center"><input type="number" id="f08-s5" min="0" max="15" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-500">15</td></tr>
+          <tr><td>通话时长</td><td class="text-center"><input type="number" id="f08-s6" min="0" max="10" class="form-input w-20 text-center" oninput="calcF08Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+        </tbody>
+      </table>
+      <div class="bg-blue-50 rounded-lg px-4 py-3 flex items-center justify-between mt-3">
+        <div><span class="text-sm text-gray-600">总分：</span><span id="f08-total" class="text-xl font-bold text-blue-700">0</span><span class="text-sm text-gray-500">/100</span></div>
+        <div><span class="text-sm text-gray-600">等级：</span><span id="f08-grade" class="ml-1 badge badge-gray">--</span></div>
+      </div>
+    </div>
+    <div><label class="form-label">综合备注</label><textarea id="f08-note" class="form-input" rows="3"></textarea></div>
+    <div class="flex gap-3 mt-5 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F08')">取消</button>
+      <button class="btn btn-primary" onclick="submitForm('F08')">提交评分卡</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-09 徒弟评师傅 ========== -->
+<div id="modal-F09" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-2xl w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-09 徒弟评师傅</h3>
+      <button onclick="closeModal('modal-F09')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <div class="grid grid-cols-3 gap-3 mb-4">
+      <div><label class="form-label">徒弟姓名 <span class="text-red-500">*</span></label><input id="f09-trainee" class="form-input" placeholder="请输入徒弟姓名" /></div>
+      <div><label class="form-label">评价师傅姓名 <span class="text-red-500">*</span></label><input id="f09-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
+      <div><label class="form-label">填写日期</label><input id="f09-date" type="date" class="form-input" /></div>
+    </div>
+    <!-- 组织架构归属 -->
+    <div class="mb-4 pt-3 border-t border-gray-200">
+    </div>
+    <!-- 评分维度 -->
+    <div class="mb-4">
+      <div class="text-sm font-semibold text-gray-700 mb-2">评分维度（各10分，共100分）</div>
+      <table class="score-table w-full">
+        <thead><tr style="background:#f1f5f9;"><th>#</th><th>评价维度</th><th>评价要点</th><th class="w-20">得分</th><th class="w-16">满分</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>责任心与投入度</td><td class="text-xs text-gray-500">师傅是否主动安排带教，按时按量完成</td><td class="text-center"><input type="number" id="f09-s1" min="0" max="10" class="form-input w-16 text-center" oninput="calcF09Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+          <tr><td>2</td><td>专业能力</td><td class="text-xs text-gray-500">师傅自身业务水平和话术掌握程度</td><td class="text-center"><input type="number" id="f09-s2" min="0" max="10" class="form-input w-16 text-center" oninput="calcF09Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+          <tr><td>3</td><td>示范能力</td><td class="text-xs text-gray-500">能否现场示范标准话术，让新人可复述</td><td class="text-center"><input type="number" id="f09-s3" min="0" max="10" class="form-input w-16 text-center" oninput="calcF09Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+          <tr><td>4</td><td>纠偏及时性</td><td class="text-xs text-gray-500">新人出错时是否当场指出并纠正</td><td class="text-center"><input type="number" id="f09-s4" min="0" max="10" class="form-input w-16 text-center" oninput="calcF09Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+          <tr><td>5</td><td>反馈质量</td><td class="text-xs text-gray-500">反馈是否具体、有建设性，而非泛泛而谈</td><td class="text-center"><input type="number" id="f09-s5" min="0" max="10" class="form-input w-16 text-center" oninput="calcF09Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+          <tr><td>6</td><td>沟通方式</td><td class="text-xs text-gray-500">态度耐心、尊重新人、沟通顺畅</td><td class="text-center"><input type="number" id="f09-s6" min="0" max="10" class="form-input w-16 text-center" oninput="calcF09Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+          <tr><td>7</td><td>目标管理</td><td class="text-xs text-gray-500">是否设定明确学习目标并跟踪完成</td><td class="text-center"><input type="number" id="f09-s7" min="0" max="10" class="form-input w-16 text-center" oninput="calcF09Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+          <tr><td>8</td><td>录音拆解质量</td><td class="text-xs text-gray-500">录音分析是否深入、有针对性</td><td class="text-center"><input type="number" id="f09-s8" min="0" max="10" class="form-input w-16 text-center" oninput="calcF09Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+          <tr><td>9</td><td>关怀与支持</td><td class="text-xs text-gray-500">是否关心新人状态，提供必要帮助</td><td class="text-center"><input type="number" id="f09-s9" min="0" max="10" class="form-input w-16 text-center" oninput="calcF09Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+          <tr><td>10</td><td>总体满意度</td><td class="text-xs text-gray-500">对师傅带教工作的整体满意程度</td><td class="text-center"><input type="number" id="f09-s10" min="0" max="10" class="form-input w-16 text-center" oninput="calcF09Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+        </tbody>
+      </table>
+      <div class="bg-blue-50 rounded-lg px-4 py-3 flex items-center gap-4 mt-3">
+        <span class="text-sm text-gray-600">总分：</span><span id="f09-total" class="text-xl font-bold text-blue-700">0</span><span class="text-sm text-gray-500">/100</span>
+        <span id="f09-grade" class="ml-1 badge badge-gray">--</span>
+      </div>
+    </div>
+    <div><label class="form-label">总体评价</label><textarea id="f09-comment" class="form-input" rows="3"></textarea></div>
+    <div class="flex gap-3 mt-5 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F09')">取消</button>
+      <button class="btn btn-primary" onclick="submitForm('F09')">提交评价</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-10 主管评师傅 ========== -->
+<div id="modal-F10" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-2xl w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-10 主管评师傅</h3>
+      <button onclick="closeModal('modal-F10')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <div class="grid grid-cols-3 gap-3 mb-4">
+      <div><label class="form-label">主管姓名 <span class="text-red-500">*</span></label><input id="f10-supervisor" class="form-input" placeholder="请输入主管姓名" /></div>
+      <div><label class="form-label">被评师傅姓名 <span class="text-red-500">*</span></label><input id="f10-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
+      <div><label class="form-label">评价日期</label><input id="f10-date" type="date" class="form-input" /></div>
+    </div>
+    <!-- 组织架构归属 -->
+    <div class="mb-4 pt-3 border-t border-gray-200">
+    </div>
+    <!-- 评分维度 -->
+    <div class="mb-4">
+      <div class="text-sm font-semibold text-gray-700 mb-2">评分维度（共100分）</div>
+      <table class="score-table w-full">
+        <thead><tr style="background:#f1f5f9;"><th>#</th><th>评价维度</th><th>评价内容</th><th class="w-20">得分</th><th class="w-16">满分</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>工作态度</td><td class="text-xs text-gray-500">责任心、主动性、配合度</td><td class="text-center"><input type="number" id="f10-s1" min="0" max="20" class="form-input w-16 text-center" oninput="calcF10Score()" /></td><td class="text-center text-gray-500">20</td></tr>
+          <tr><td>2</td><td>职业道德</td><td class="text-xs text-gray-500">合规意识、保密意识、诚信</td><td class="text-center"><input type="number" id="f10-s2" min="0" max="15" class="form-input w-16 text-center" oninput="calcF10Score()" /></td><td class="text-center text-gray-500">15</td></tr>
+          <tr><td>3</td><td>创新意识</td><td class="text-xs text-gray-500">带教方法创新、改进建议</td><td class="text-center"><input type="number" id="f10-s3" min="0" max="15" class="form-input w-16 text-center" oninput="calcF10Score()" /></td><td class="text-center text-gray-500">15</td></tr>
+          <tr><td>4</td><td>培训计划执行</td><td class="text-xs text-gray-500">是否按计划完成带教内容</td><td class="text-center"><input type="number" id="f10-s4" min="0" max="10" class="form-input w-16 text-center" oninput="calcF10Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+          <tr><td>5</td><td>带教频次达标</td><td class="text-xs text-gray-500">跟教、话术对练是否达标</td><td class="text-center"><input type="number" id="f10-s5" min="0" max="10" class="form-input w-16 text-center" oninput="calcF10Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+          <tr><td>6</td><td>徒弟学习情况跟踪</td><td class="text-xs text-gray-500">是否关注徒弟学习进度并及时调整</td><td class="text-center"><input type="number" id="f10-s6" min="0" max="10" class="form-input w-16 text-center" oninput="calcF10Score()" /></td><td class="text-center text-gray-500">10</td></tr>
+          <tr><td>7</td><td>业务素质</td><td class="text-xs text-gray-500">自身业务能力和专业知识</td><td class="text-center"><input type="number" id="f10-s7" min="0" max="20" class="form-input w-16 text-center" oninput="calcF10Score()" /></td><td class="text-center text-gray-500">20</td></tr>
+        </tbody>
+      </table>
+      <div class="bg-blue-50 rounded-lg px-4 py-3 flex items-center gap-4 mt-3">
+        <span class="text-sm text-gray-600">总分：</span><span id="f10-total" class="text-xl font-bold text-blue-700">0</span><span class="text-sm text-gray-500">/100</span>
+        <span id="f10-grade" class="ml-1 badge badge-gray">--</span>
+      </div>
+    </div>
+    <div><label class="form-label">综合评语</label><textarea id="f10-comment" class="form-input" rows="3"></textarea></div>
+    <div class="flex gap-3 mt-5 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F10')">取消</button>
+      <button class="btn btn-primary" onclick="submitForm('F10')">提交评价</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-11 师傅资格认证申请 ========== -->
+<div id="modal-F11" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-2xl w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-11 师傅资格认证申请</h3>
+      <button onclick="closeModal('modal-F11')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <div class="grid grid-cols-2 gap-4">
+      <div><label class="form-label">申请师傅姓名 <span class="text-red-500">*</span></label><input id="f11-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
+      <div><label class="form-label">所属队列</label><input id="f11-team" class="form-input" /></div>
+      <div><label class="form-label">申请日期</label><input id="f11-date" type="date" class="form-input" /></div>
+      <div><label class="form-label">带教月数</label><input id="f11-months" type="number" min="0" class="form-input" placeholder="已带教月数" /></div>
+      <div><label class="form-label">带徒数量</label><input id="f11-count" type="number" min="0" class="form-input" /></div>
+      <div>
+        <label class="form-label">申请等级 *</label>
+        <select id="f11-level" class="form-input">
+          <option value="">请选择</option>
+          <option>初级师傅</option><option>中级师傅</option><option>高级师傅</option><option>金牌师傅</option>
+        </select>
+      </div>
+      <div class="col-span-2"><label class="form-label">自我评述</label><textarea id="f11-self" class="form-input" rows="3"></textarea></div>
+    </div>
+    <!-- 师傅等级自动判定 -->
+    <div class="mb-4 mt-4">
+      <div class="text-sm font-semibold text-gray-700 mb-2">师傅等级自动判定</div>
+      <div id="f11-level-display" class="bg-gray-50 rounded-lg p-3 text-sm">
+        基于F02评分等条件自动判定等级：<span id="f11-auto-level" class="font-bold">--</span>
+      </div>
+    </div>
+    <!-- 组织架构归属 -->
+    <div class="mt-4 pt-3 border-t border-gray-200">
+    </div>
+    <div class="flex gap-3 mt-5 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F11')">取消</button>
+      <button class="btn btn-primary" onclick="submitForm('F11')">提交认证</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-13 60天对标报告 ========== -->
+<div id="modal-F13" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-2xl w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-13 60天对标报告</h3>
+      <button onclick="closeModal('modal-F13')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <!-- 自动汇入评分按钮区 -->
+    <div id="f13-auto-bar" style="margin-bottom:10px;padding:8px 12px;background:#eff6ff;border:0.5px solid #93c5fd;border-radius:8px;display:flex;align-items:center;gap:8px;">
+      <span style="font-size:12px;color:#1d4ed8;"><span class="ico ico-sm" style="color:#1d4ed8;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span> 输入学员姓名后点击自动计算综合评分</span>
+      <button onclick="autoFillF13(document.getElementById('f13-trainee')?.value)" style="font-size:12px;padding:3px 10px;border:0.5px solid #93c5fd;border-radius:4px;background:#dbeafe;color:#1d4ed8;cursor:pointer;">自动汇入评分</button>
+    </div>
+    <div class="grid grid-cols-2 gap-4 mb-4">
+      <div><label class="form-label">学员姓名 <span class="text-red-500">*</span></label><input id="f13-trainee" class="form-input" placeholder="请输入学员姓名" /></div>
+      <div><label class="form-label">带教师傅姓名 <span class="text-red-500">*</span></label><input id="f13-mentor" class="form-input" placeholder="请输入师傅姓名" /></div>
+      <div><label class="form-label">入职日期</label><input id="f13-joindate" type="date" class="form-input" /></div>
+      <div><label class="form-label">报告日期</label><input id="f13-date" type="date" class="form-input" /></div>
+    </div>
+    <div class="mb-3"><label class="form-label">30天业绩完成情况</label><textarea id="f13-perf" class="form-input" rows="3"></textarea></div>
+    <div class="mb-3"><label class="form-label">核心能力提升对比</label><textarea id="f13-compare" class="form-input" rows="3"></textarea></div>
+    <div id="f13-ref" class="mb-3" style="font-size:13px;color:#1d4ed8;padding:6px 10px;background:#eff6ff;border-radius:6px;"></div>
+    <div class="mb-4">
+      <label class="form-label">出师综合评定 *</label>
+      <select id="f13-result" class="form-input">
+        <option value="">请选择</option>
+        <option>优秀出师</option><option>合格出师</option><option>延期考察</option><option>终止带教</option>
+      </select>
+    </div>
+    <!-- 出师判定（4项必达条件） -->
+    <div class="mb-4">
+      <div class="text-sm font-semibold text-gray-700 mb-2">出师判定（4项必达条件）</div>
+      <div id="f13-graduation-check" class="bg-gray-50 rounded-lg p-3 text-sm">
+        <div>① 业绩达标（同期前60%）：<span id="f13-gc1">--</span> <span class="text-xs text-gray-500">需主管确认</span></div>
+        <div>② 话术考核≥80分（F-08）：<span id="f13-gc2">--</span></div>
+        <div>③ 合规达标（30天违规≤1例）：<span id="f13-gc3">--</span> <span class="text-xs text-gray-500">需质检数据</span></div>
+        <div>④ 作业完成（F-03至F-07全提交）：<span id="f13-gc4">--</span></div>
+        <div class="mt-2 pt-2 border-t border-gray-200 font-semibold" id="f13-gc-result">--</div>
+      </div>
+    </div>
+    <!-- 组织架构归属 -->
+    <div class="mb-4 pt-3 border-t border-gray-200">
+    </div>
+    <div class="flex gap-3 mt-5 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F13')">取消</button>
+      <button class="btn btn-primary" onclick="submitForm('F13')">提交报告</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 模态框：F-14 汇总台账 ========== -->
+<div id="modal-F14" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-2xl w-full p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-14 汇总台账</h3>
+      <button onclick="closeModal('modal-F14')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <!-- 自动汇总按钮区 -->
+    <div style="margin-bottom:10px;padding:8px 12px;background:#eff6ff;border:0.5px solid #93c5fd;border-radius:8px;display:flex;align-items:center;gap:8px;">
+      <span style="font-size:12px;color:#1d4ed8;"><span class="ico ico-sm" style="color:#1d4ed8;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg></span> 点击自动汇总全局数据</span>
+      <button onclick="autoFillF14(document.getElementById('f14-period')?.value)" style="font-size:12px;padding:3px 10px;border:0.5px solid #93c5fd;border-radius:4px;background:#dbeafe;color:#1d4ed8;cursor:pointer;">自动汇总</button>
+    </div>
+    <div class="grid grid-cols-3 gap-4 mb-4">
+      <div><label class="form-label">汇总周期</label><input id="f14-period" class="form-input" placeholder="如：2025年4月" /></div>
+      <div><label class="form-label">批次名称</label><input id="f14-batch" class="form-input" /></div>
+      <div><label class="form-label">汇总人 <span class="text-red-500">*</span></label><input id="f14-author" class="form-input" placeholder="请输入汇总人姓名" /></div>
+    </div>
+    <div class="grid grid-cols-3 gap-4 mb-4">
+      <div><label class="form-label">在训人数</label><input id="f14-count" type="number" min="0" class="form-input" /></div>
+      <div><label class="form-label">出师人数</label><input id="f14-graduate" type="number" min="0" class="form-input" /></div>
+      <div><label class="form-label">平均综合得分</label><input id="f14-avg" type="number" class="form-input" /></div>
+    </div>
+    <div class="mb-4"><label class="form-label">汇总备注</label><textarea id="f14-note" class="form-input" rows="3"></textarea></div>
+    <!-- 组织架构归属 -->
+    <div class="mb-4 pt-3 border-t border-gray-200">
+      <div class="text-xs font-semibold text-gray-500 mb-2">组织架构归属</div>
+      <div class="grid grid-cols-3 gap-3">
+        <div><label class="form-label text-xs">中心</label><select id="f14-center" class="form-input text-sm" onchange="onF14CenterChange()"><option value="">请选择</option></select></div>
+        <div><label class="form-label text-xs">城市</label><select id="f14-dept1" class="form-input text-sm" onchange="onF14Dept1Change()"><option value="">请选择</option></select></div>
+        <div><label class="form-label text-xs">部门</label><select id="f14-dept2" class="form-input text-sm"><option value="">请选择</option></select></div>
+      </div>
+    </div>
+    <div class="flex gap-3 mt-5 justify-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-F14')">取消</button>
+      <button class="btn btn-primary" onclick="submitForm('F14')">提交台账</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 通用简单表单模态框 ========== -->
+<!-- ========== 模态框：查看表单详情 ========== -->
+<div id="modal-view-record" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box max-w-xl w-full p-6" style="max-height:80vh;overflow-y:auto;">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-bold text-gray-800 text-lg" id="view-rec-title">表单详情</h3>
+      <button onclick="closeModal('modal-view-record')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
+    </div>
+    <div id="view-rec-body" class="space-y-3"></div>
+    <div class="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-100" id="view-rec-footer">
+      <button onclick="closeModal('modal-view-record')" class="btn btn-secondary">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 审核操作模态框 -->
+<div id="modal-review-action" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-box" style="max-width:480px;">
+    <h3 id="review-action-title" class="text-lg font-bold mb-4">审核操作</h3>
+    <input type="hidden" id="review-action-type">
+    <input type="hidden" id="review-record-id">
+    <div class="mb-4">
+      <label class="block text-sm font-medium text-gray-700 mb-1">
+        审核意见 <span id="review-comment-required" class="text-red-500 hidden">*</span>
+      </label>
+      <textarea id="review-comment-input" rows="3" class="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="请填写审核意见..."></textarea>
+      <p id="review-comment-hint" class="text-xs text-gray-500 mt-1 hidden">驳回时审核意见为必填项</p>
+    </div>
+    <div class="flex justify-end gap-3">
+      <button onclick="closeModal('modal-review-action')" class="btn btn-secondary">取消</button>
+      <button id="review-confirm-btn" onclick="submitReview()" class="btn bg-green-600 text-white hover:bg-green-700">确认通过</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== Toast 通知 ========== -->
+<div id="toast" class="fixed bottom-5 right-20 z-[9999] hidden" style="transition: opacity 0.3s, transform 0.3s;">
+  <div class="text-white px-5 py-3 rounded-xl shadow-xl text-sm flex items-center gap-2.5 backdrop-blur-sm" id="toast-inner" style="border: 1px solid rgba(255,255,255,0.1);">
+    <span id="toast-icon" class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+    <span id="toast-msg" class="font-medium">操作成功</span>
+  </div>
+</div>
+
+<script src="app.js"></script>
+
+<!-- FAB 浮动按钮 -->
+<div class="fab-container" id="fab-container" style="display:none;">
+  <div class="fab-menu" id="fab-menu">
+    <div class="fab-menu-item" onclick="navTo('form-list'); closeFabMenu();">
+      <span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg></span>
+      <span>表单中心</span>
+    </div>
+    <div class="fab-menu-item" onclick="navTo('trainees'); closeFabMenu();">
+      <span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg></span>
+      <span>带教对象</span>
+    </div>
+    <div class="fab-menu-item" onclick="navTo('progress'); closeFabMenu();">
+      <span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
+      <span>进度追踪</span>
+    </div>
+    <div class="fab-menu-item" onclick="navTo('dashboard'); closeFabMenu();">
+      <span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/></svg></span>
+      <span>数据看板</span>
+    </div>
+  </div>
+  <button class="fab-btn" onclick="toggleFabMenu()" title="快捷操作">
+    <span class="ico" style="width:24px;height:24px;color:#fff;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>
+  </button>
+</div>
+
+
+
+</body>
+</html>

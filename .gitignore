@@ -1,0 +1,10 @@
+node_modules/
+logs/
+backups/
+test-results/
+.codegraph/
+.scratch/
+.env
+*.log
+.git.old/
+.DS_Store

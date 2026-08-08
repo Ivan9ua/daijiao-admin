@@ -1,0 +1,72 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+
+const serverPath = path.join(__dirname, '..', 'server.js');
+const source = fs.readFileSync(serverPath, 'utf8');
+const frontendSource = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+
+function routeBlock(routePrefix, nextRoutePrefix) {
+  const start = source.indexOf(routePrefix);
+  const end = source.indexOf(nextRoutePrefix, start + routePrefix.length);
+  assert.notEqual(start, -1, `missing route ${routePrefix}`);
+  assert.notEqual(end, -1, `missing route boundary ${nextRoutePrefix}`);
+  return source.slice(start, end);
+}
+
+test('trainee record scope is own-record only and shared by list and database snapshot', () => {
+  assert.match(source, /async function getRecordDataScope\(user\)/);
+  assert.match(source, /\(submitter_name=\? OR trainee_name=\?\)/);
+  assert.doesNotMatch(source, /wf_step="trainee" AND code IN \("F02"\)/);
+
+  const recordList = routeBlock("app.get('/api/records'", "app.post('/api/records'");
+  const databaseSnapshot = routeBlock("app.get('/api/db'", "app.post('/api/db'");
+  assert.match(recordList, /getRecordDataScope\(req\.user\)/);
+  assert.match(databaseSnapshot, /getRecordDataScope\(req\.user\)/);
+});
+
+test('password verification supports bcrypt and historical sha256 stored hashes', () => {
+  assert.match(source, /async function verifyStoredPassword\(input, storedHash\)/);
+  assert.match(source, /storedHash\.startsWith\('sha256:'\)/);
+  assert.match(source, /sha256Verify\(input, storedHash\)/);
+
+  const passwordRoute = routeBlock(
+    "app.put('/api/users/:id/password'",
+    "app.delete('/api/users/:id'"
+  );
+  assert.doesNotMatch(passwordRoute, /bcrypt\.compare\(/);
+  assert.match(passwordRoute, /verifyStoredPassword\(DEFAULT_PWD, rows\[0\]\.password\)/);
+  assert.match(passwordRoute, /verifyStoredPassword\(oldPassword \|\| '', rows\[0\]\.password\)/);
+});
+
+test('production surface does not expose deployment documents or a missing adapter, and does not allow wildcard CORS', () => {
+  assert.doesNotMatch(source, /app\.use\('\/docs', express\.static/);
+  assert.doesNotMatch(source, /app\.get\('\/api-adapter\.js'/);
+  assert.doesNotMatch(source, /process\.env\.CORS_ORIGINS \|\| '\*'/);
+  assert.doesNotMatch(source, /allowedOrigins\.includes\('\*'\)/);
+});
+
+test('database import validates record code and workflow state before writing', () => {
+  const importRoute = routeBlock("app.post('/api/db'", "app.get('/api/export'");
+  assert.match(importRoute, /validateImportedRecord\(record\)/);
+  assert.match(source, /function validateImportedRecord\(record\)/);
+});
+
+test('completed records require explicit audited admin correction rather than an implicit workflow bypass', () => {
+  const updateRoute = routeBlock("app.put('/api/records/:id'", "app.delete('/api/records/:id'");
+  assert.doesNotMatch(updateRoute, /req\.user\.role === 'admin' \|\| req\.user\.role !== 'admin'/);
+  assert.match(updateRoute, /r\.action === 'admin_correct'/);
+  assert.match(updateRoute, /管理员更正必须填写原因/);
+  assert.match(updateRoute, /admin_correct/);
+});
+
+test('frontend escapes audited dynamic values and submits completed-record corrections through the audited API action', () => {
+  assert.match(frontendSource, /\$\{escHtml\(u\.lastLogin \|\| '—'\)\}/);
+  assert.match(frontendSource, /\$\{escHtml\(r\.submitTime \|\| '—'\)\}/);
+  assert.match(frontendSource, /\$\{escHtml\(t\.status \|\| '—'\)\}/);
+  assert.match(frontendSource, /currentAdminCorrectionReason/);
+  assert.match(frontendSource, /action: 'admin_correct'/);
+  assert.match(frontendSource, /仅系统管理员可更正已完成记录/);
+  assert.match(frontendSource, /服务器拒绝此次修改，已恢复到服务器版本/);
+});

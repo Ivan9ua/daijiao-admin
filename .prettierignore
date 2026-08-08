@@ -1,0 +1,4 @@
+node_modules
+backups
+*.min.js
+public
