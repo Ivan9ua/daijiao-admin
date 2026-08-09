@@ -36,8 +36,10 @@ test('password verification supports bcrypt and historical sha256 stored hashes'
     "app.delete('/api/users/:id'"
   );
   assert.doesNotMatch(passwordRoute, /bcrypt\.compare\(/);
-  assert.match(passwordRoute, /verifyStoredPassword\(DEFAULT_PWD, rows\[0\]\.password\)/);
+  assert.match(passwordRoute, /wasFirstLogin = !rows\[0\]\.pwd_changed/);
+  assert.doesNotMatch(passwordRoute, /DEFAULT_PWD/);
   assert.match(passwordRoute, /verifyStoredPassword\(oldPassword \|\| '', rows\[0\]\.password\)/);
+  assert.match(passwordRoute, /wasFirstLogin \? 'first_password_change' : 'password_change'/);
 });
 
 test('production surface does not expose deployment documents or a missing adapter, and does not allow wildcard CORS', () => {
@@ -45,12 +47,24 @@ test('production surface does not expose deployment documents or a missing adapt
   assert.doesNotMatch(source, /app\.get\('\/api-adapter\.js'/);
   assert.doesNotMatch(source, /process\.env\.CORS_ORIGINS \|\| '\*'/);
   assert.doesNotMatch(source, /allowedOrigins\.includes\('\*'\)/);
+  assert.match(source, /app\.set\('trust proxy', TRUST_PROXY \? 1 : false\)/);
+});
+
+test('first-login accounts are blocked from business APIs until the server records a password change', () => {
+  assert.match(source, /PASSWORD_CHANGE_REQUIRED/);
+  assert.match(source, /!rows\[0\]\.pwd_changed/);
+  assert.match(source, /isPasswordChangeRoute/);
+  assert.match(source, /pwd_changed=TRUE/);
 });
 
 test('database import validates record code and workflow state before writing', () => {
   const importRoute = routeBlock("app.post('/api/db'", "app.get('/api/export'");
   assert.match(importRoute, /validateImportedRecord\(record\)/);
   assert.match(source, /function validateImportedRecord\(record\)/);
+  assert.match(importRoute, /isBcryptHash/);
+  assert.match(importRoute, /已有账号保留当前密码/);
+  assert.match(importRoute, /新用户 .*必须提供密码/);
+  assert.match(importRoute, /明文密码不符合安全要求/);
 });
 
 test('completed records require explicit audited admin correction rather than an implicit workflow bypass', () => {
@@ -62,6 +76,7 @@ test('completed records require explicit audited admin correction rather than an
 });
 
 test('frontend escapes audited dynamic values and submits completed-record corrections through the audited API action', () => {
+  assert.match(frontendSource, /function escJsAttr\(v\)/);
   assert.match(frontendSource, /\$\{escHtml\(u\.lastLogin \|\| '—'\)\}/);
   assert.match(frontendSource, /\$\{escHtml\(r\.submitTime \|\| '—'\)\}/);
   assert.match(frontendSource, /\$\{escHtml\(t\.status \|\| '—'\)\}/);

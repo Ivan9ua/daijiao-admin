@@ -4,6 +4,10 @@ import prettier from 'eslint-plugin-prettier';
 export default [
   js.configs.recommended,
   {
+    files: ['eslint.config.mjs'],
+    languageOptions: { sourceType: 'module' },
+  },
+  {
     plugins: { prettier },
     rules: {
       'prettier/prettier': 'warn',
@@ -36,6 +40,7 @@ export default [
         setImmediate: 'readonly',
         URL: 'readonly',
         URLSearchParams: 'readonly',
+        Event: 'readonly',
         TextEncoder: 'readonly',
         TextDecoder: 'readonly',
         // Browser (index.html inline scripts)
@@ -70,6 +75,7 @@ export default [
         AbortController: 'readonly',
         // Chart.js
         Chart: 'readonly',
+        XLSX: 'readonly',
         // Playwright
         test: 'readonly',
         expect: 'readonly',
@@ -95,10 +101,17 @@ export default [
         afterAll: 'readonly',
         beforeEach: 'readonly',
         afterEach: 'readonly',
+        navTo: 'readonly',
+        openFormModal: 'readonly',
+        openUserModal: 'readonly',
+        openTraineeModal: 'readonly',
+        getEffectiveRoleConfig: 'readonly',
+        loadDataSafe: 'readonly',
+        syncFromApi: 'readonly',
       },
     },
   },
   {
-    ignores: ['node_modules/**', 'backups/**', '*.min.js', 'public/**'],
+    ignores: ['node_modules/**', 'backups/**', '*.min.js', 'public/**', 'tailwind.js', 'eslint.config.mjs'],
   },
 ];

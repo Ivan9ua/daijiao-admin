@@ -51,10 +51,17 @@ function sha256Verify(input, storedHash) {
 // 验证密码：bcrypt 优先，SHA-256 遗留兼容
 // 返回 { match: boolean, needsUpgrade: boolean }
 async function verifyStoredPassword(input, storedHash) {
+  if (typeof input !== 'string' || typeof storedHash !== 'string' || !storedHash) {
+    return { match: false, needsUpgrade: false };
+  }
   if (typeof storedHash === 'string' && storedHash.startsWith('sha256:')) {
     return { match: sha256Verify(input, storedHash), needsUpgrade: true };
   }
-  return { match: await bcrypt.compare(input, storedHash), needsUpgrade: false };
+  try {
+    return { match: await bcrypt.compare(input, storedHash), needsUpgrade: false };
+  } catch {
+    return { match: false, needsUpgrade: false };
+  }
 }
 
 // ── 输入消毒：防XSS入库 ──────────────────────────────────
@@ -85,8 +92,10 @@ function fmtShanghai(d, len=19) {
   const dt = d instanceof Date ? d : new Date(d);
   return dt.toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).replace(' ', 'T').slice(0, len);
 }
-// P2修复：信任反向代理，使 req.ip 正确解析 X-Forwarded-For
-app.set('trust proxy', 1);
+// 仅在明确部署于可信反向代理后面时信任 X-Forwarded-For。
+// 默认不信任，避免直连部署时攻击者伪造 IP 绕过限流和审计。
+const TRUST_PROXY = /^(1|true|yes)$/i.test(String(process.env.TRUST_PROXY || ''));
+app.set('trust proxy', TRUST_PROXY ? 1 : false);
 const PORT = process.env.PORT || 3000;
 
 // ── CRITICAL: 拒绝默认 JWT_SECRET ──
@@ -300,7 +309,7 @@ _ivLoginAttempts = setInterval(async () => {
     if (now >= rec.resetAt) LOGIN_ATTEMPTS.delete(ip);
   }
   if (pool) {
-    try { await pool.execute('DELETE FROM rate_limits WHERE reset_at <= ?', [now]); } catch {}
+    try { await pool.execute('DELETE FROM rate_limits WHERE reset_at <= ?', [now]); } catch { /* best effort cleanup */ }
   }
 }, RATE_WINDOW);
 
@@ -341,11 +350,21 @@ async function authMiddleware(req, res, next) {
   try {
     const payload = jwt.verify(token, JWT_SECRET);
     const [rows] = await pool.execute(
-      'SELECT id, username, name, role, center, dept1, dept2, position, level, status FROM users WHERE id=? LIMIT 1',
+      'SELECT id, username, name, role, center, dept1, dept2, position, level, status, pwd_changed FROM users WHERE id=? LIMIT 1',
       [payload.id]
     );
     if (rows.length === 0 || rows[0].status !== 'active') {
       return res.status(401).json({ error: '用户不存在或已禁用' });
+    }
+    const isPasswordChangeRoute =
+      (req.method === 'PUT' && /^\/api\/users\/[^/]+\/password$/.test(req.path)) ||
+      req.path === '/api/auth/verify';
+    // 管理员必须能进入后台完成其他账号的初始化；非管理员首次登录只能改密。
+    if (!rows[0].pwd_changed && rows[0].role !== 'admin' && !isPasswordChangeRoute) {
+      return res.status(403).json({
+        error: '首次登录必须修改密码',
+        code: 'PASSWORD_CHANGE_REQUIRED',
+      });
     }
     // 所有 API 使用数据库中的实时角色/组织范围，避免旧 JWT 在角色变更后继续越权。
     req.user = rows[0];
@@ -523,7 +542,7 @@ const AUTO_ROUTE_ON_CREATE = new Set([
 ]);
 const WORKFLOW_STEP_STATUS = {
   F01: { master: '待师傅审批', manager: '待主管审批' },
-  F02: { trainee: '待学员自评', manager: '待主管评分', trainer: '待培训终审' },
+  F02: { master: '待师傅评分', trainee: '待学员自评', manager: '待主管评分', trainer: '待培训终审' },
   F03: { trainer: '待审核' },
   F04: { trainer: '待审核' },
   F05: { trainer: '待审核' },
@@ -534,6 +553,14 @@ const WORKFLOW_STEP_STATUS = {
   F13: { reviewer: '待审核' },
   F14: { reviewer: '待审核' },
 };
+const WORKFLOW_STATUS_ALIASES = {
+  '待徒弟自评': '待学员自评',
+  '待专员汇总': '待培训终审',
+};
+
+function canonicalWorkflowStatus(status) {
+  return WORKFLOW_STATUS_ALIASES[status] || status;
+}
 
 function parseJsonMaybe(value, fallback = {}) {
   if (!value) return fallback;
@@ -561,7 +588,8 @@ function validateImportedRecord(record) {
   const validSteps = new Set([...(WORKFLOW_ORDER[record.code] || []), 'completed', '']);
   if (!validSteps.has(step)) return `工作流步骤无效: ${step}`;
 
-  const status = record.status || '待审核';
+  const status = canonicalWorkflowStatus(record.status || '待审核');
+  record.status = status;
   if (step === 'completed' && !TERMINAL_STATUSES.has(status)) {
     return `完成记录必须使用完成状态: ${status}`;
   }
@@ -826,6 +854,14 @@ async function canOperateWorkflowStep(user, dbRec) {
   return false;
 }
 
+// POST 重试只能做幂等确认，不能借“重复记录降级”绕过工作流写权限。
+async function canReadExistingRecord(user, dbRec) {
+  if (!user || !dbRec) return false;
+  if (user.role === 'admin') return true;
+  if (dbRec.submitter_name === user.name || dbRec.reviewer === user.name) return true;
+  return canOperateWorkflowStep(user, dbRec);
+}
+
 async function validateRecordCreate(user, r) {
   if (user.role === 'admin') return null;
   const allowedRoles = FORM_CREATE_ROLES[r.code] || [];
@@ -850,6 +886,21 @@ async function validateRecordCreate(user, r) {
 
   if (user.role === 'trainee' && r.trainee_name && r.trainee_name !== user.name)
     return '徒弟只能提交本人记录';
+  if (r.code !== 'F11' && (!r.trainee_name || typeof r.trainee_name !== 'string')) {
+    return '学员姓名不能为空';
+  }
+  if (user.role === 'trainee') {
+    return r.trainee_name === user.name || r.code === 'F01'
+      ? null
+      : '徒弟只能提交本人记录';
+  }
+  if (user.role === 'candidate') {
+    return r.code === 'F11' ? null : '候选人只能提交本人认证记录';
+  }
+  const targetTrainee = await getTraineeByName(r.trainee_name);
+  if (!targetTrainee || !hasTraineeWriteScope(user, targetTrainee)) {
+    return '无权为该学员创建记录';
+  }
   return null;
 }
 
@@ -861,25 +912,8 @@ async function validateRecordCreate(user, r) {
 app.get('/api/health', async (req, res) => {
   try {
     await pool.execute('SELECT 1');
-    const poolStats = pool.pool
-      ? {
-          totalConnections: pool.pool._allConnections.length,
-          activeConnections: pool.pool._allConnections.length - pool.pool._freeConnections.length,
-          freeConnections: pool.pool._freeConnections.length,
-          waitingRequests: pool.pool._connectionQueue ? pool.pool._connectionQueue.length : 0,
-          connectionLimit: parseInt(process.env.DB_POOL_SIZE) || 20,
-        }
-      : { note: 'pool stats unavailable' };
-    res.json({
-      status: 'ok',
-      uptime: Math.floor(process.uptime()),
-      dbConnected: true,
-      dbPool: poolStats,
-      authConfigured: !!process.env.JWT_SECRET,
-      memRSS: Math.round(process.memoryUsage().rss / 1024 / 1024) + 'MB',
-      rateLimit: { limit: 500, window: '60s' },
-      compression: 'gzip',
-    });
+    // 公共探活只返回必要信息；连接池、内存和配置状态属于运维诊断数据。
+    res.json({ status: 'ok', dbConnected: true });
   } catch (e) {
     console.error('[HEALTH CHECK ERROR]', e.message);
     res.status(503).json({ status: 'error', dbConnected: false });
@@ -979,7 +1013,9 @@ app.post('/api/auth/refresh', authMiddleware, async (req, res) => {
     role: req.user.role,
     name: req.user.name,
   });
-  res.json({ token, expiresAt: Date.now() + 24 * 3600 * 1000 });
+  const _ms = require('ms');
+  const expiresMs = _ms(JWT_EXPIRES) || 24 * 3600 * 1000;
+  res.json({ token, expiresAt: Date.now() + expiresMs });
 });
 
 // ── Token 验证 ──
@@ -1037,15 +1073,21 @@ app.post('/api/users', authMiddleware, async (req, res) => {
   if (!username || !username.trim()) return res.status(400).json({ error: '账号不能为空' });
   if (!name || !name.trim()) return res.status(400).json({ error: '姓名不能为空' });
   if (!VALID_ROLES.includes(role)) return res.status(400).json({ error: '无效的角色类型' });
-  if (!password || password.length < 6)
-    return res.status(400).json({ error: '密码不能为空且不少于6位' });
+  if (
+    typeof password !== 'string' ||
+    password.length < 6 ||
+    Buffer.byteLength(password, 'utf8') > 72 ||
+    password === '123456'
+  ) {
+    return res.status(400).json({ error: '密码必须为6-72字节且不能使用默认密码' });
+  }
+  if (/^(sha256:|\$2[aby]\$\d{2}\$)/.test(password)) {
+    return res.status(400).json({ error: '请提供明文密码，服务端会统一使用 bcrypt 加密' });
+  }
   // BUG-4修复：id 为空时自动生成
   const userId = id || 'u_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
   try {
-    // 防止双重哈希：已哈希密码直接存储，明文则bcrypt
-    const isAlreadyHashed =
-      password.startsWith('sha256:') || password.startsWith('$2b$') || password.startsWith('$2a$');
-    const hash = isAlreadyHashed ? password : await bcrypt.hash(password, SALT_ROUNDS);
+    const hash = await bcrypt.hash(password, SALT_ROUNDS);
     await pool.execute(
       'INSERT INTO users (id, username, password, name, role, team, status, center, dept1, dept2, position, level, pwd_changed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE)',
       safeParams([
@@ -1066,7 +1108,8 @@ app.post('/api/users', authMiddleware, async (req, res) => {
     auditLog(req.user, 'create', 'user', userId, { name, role }, req.ip);
     res.json({ success: true, id: userId });
   } catch (e) {
-    console.error('[CREATE USER ERROR]', e.code, e.message, JSON.stringify(req.body));
+    const { password: _redactedPassword, ...safeBody } = req.body || {};
+    console.error('[CREATE USER ERROR]', e.code, e.message, JSON.stringify(safeBody));
     if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: '账号已存在' });
     res.status(500).json({ error: '创建失败，请检查输入信息' });
   }
@@ -1075,9 +1118,13 @@ app.post('/api/users', authMiddleware, async (req, res) => {
 app.put('/api/users/:id', authMiddleware, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: '权限不足' });
   const VALID_ROLES = ['admin', 'trainee', 'master', 'manager', 'trainer', 'candidate'];
-  const b = req.body;
-  if (b.role && !VALID_ROLES.includes(b.role))
+  const b = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  if (b.role !== undefined && b.role !== null && !VALID_ROLES.includes(b.role))
     return res.status(400).json({ error: '无效的角色类型' });
+  if (b.status !== undefined && b.status !== null && !['active', 'disabled'].includes(b.status))
+    return res.status(400).json({ error: '无效的用户状态' });
+  if (b.name !== undefined && b.name !== null && (typeof b.name !== 'string' || !b.name.trim()))
+    return res.status(400).json({ error: '姓名不能为空' });
   try {
     const [existing] = await pool.execute('SELECT * FROM users WHERE id=?', [req.params.id]);
     if (existing.length === 0) return res.status(404).json({ error: '用户不存在' });
@@ -1085,17 +1132,17 @@ app.put('/api/users/:id', authMiddleware, async (req, res) => {
     await pool.execute(
       'UPDATE users SET name=?, role=?, team=?, status=?, center=?, dept1=?, dept2=?, position=?, level=?, master_id=?, manager_id=? WHERE id=?',
       safeParams([
-        b.name || cur.name,
-        b.role || cur.role,
-        b.team || cur.team,
-        b.status || cur.status,
-        b.center || cur.center,
-        b.dept1 || cur.dept1,
-        b.dept2 || cur.dept2,
-        b.position || cur.position,
-        b.level || cur.level,
-        b.master_id || cur.master_id || '',
-        b.manager_id || cur.manager_id || '',
+        b.name !== undefined ? sanitizeText(String(b.name).trim()) : cur.name,
+        b.role ?? cur.role,
+        b.team !== undefined ? sanitizeText(String(b.team ?? '')) : cur.team,
+        b.status ?? cur.status,
+        b.center !== undefined ? sanitizeText(String(b.center ?? '')) : cur.center,
+        b.dept1 !== undefined ? sanitizeText(String(b.dept1 ?? '')) : cur.dept1,
+        b.dept2 !== undefined ? sanitizeText(String(b.dept2 ?? '')) : cur.dept2,
+        b.position !== undefined ? sanitizeText(String(b.position ?? '')) : cur.position,
+        b.level !== undefined ? sanitizeText(String(b.level ?? '')) : cur.level,
+        b.master_id !== undefined ? String(b.master_id ?? '') : cur.master_id || '',
+        b.manager_id !== undefined ? String(b.manager_id ?? '') : cur.manager_id || '',
         req.params.id,
       ])
     );
@@ -1109,14 +1156,20 @@ app.put('/api/users/:id', authMiddleware, async (req, res) => {
 
 // ── 密码修改（用户自己改密码）──
 app.put('/api/users/:id/password', authMiddleware, async (req, res) => {
-  const { oldPassword, newPassword, firstLogin } = req.body;
-  if (!newPassword || newPassword.length < 6) {
-    return res.status(400).json({ error: '新密码不能为空且不少于6位' });
+  const { oldPassword, newPassword } = req.body;
+  if (
+    typeof newPassword !== 'string' ||
+    newPassword.length < 6 ||
+    Buffer.byteLength(newPassword, 'utf8') > 72 ||
+    newPassword === '123456'
+  ) {
+    return res.status(400).json({ error: '新密码必须为6-72字节且不能使用默认密码' });
   }
   // 只能改自己的密码（admin 可改任何人）
   if (req.user.role !== 'admin' && req.user.id !== req.params.id) {
     return res.status(403).json({ error: '只能修改自己的密码' });
   }
+  let wasFirstLogin = false;
   try {
     // 非 admin 需要验证旧密码
     if (req.user.role !== 'admin') {
@@ -1125,16 +1178,10 @@ app.put('/api/users/:id/password', authMiddleware, async (req, res) => {
       ]);
       if (rows.length === 0) return res.status(404).json({ error: '用户不存在' });
       // P1修复：服务端用 pwd_changed 字段判断是否首次登录，不信任客户端 firstLogin 参数
-      const isFirstLogin = !rows[0].pwd_changed;
-      if (isFirstLogin) {
-        const DEFAULT_PWD = '123456';
-        const { match: isDefault } = await verifyStoredPassword(DEFAULT_PWD, rows[0].password);
-        if (!isDefault) {
-          // 已非默认密码，要求输入旧密码
-          const { match } = await verifyStoredPassword(oldPassword || '', rows[0].password);
-          if (!match) return res.status(401).json({ error: '旧密码错误' });
-        }
-      } else {
+      wasFirstLogin = !rows[0].pwd_changed;
+      // 首次登录已经通过当前密码完成认证；无需再让用户重复输入临时密码。
+      // 后续改密必须校验旧密码。
+      if (!wasFirstLogin) {
         const { match } = await verifyStoredPassword(oldPassword || '', rows[0].password);
         if (!match) return res.status(401).json({ error: '旧密码错误' });
       }
@@ -1146,7 +1193,7 @@ app.put('/api/users/:id/password', authMiddleware, async (req, res) => {
     ]);
     auditLog(
       req.user,
-      firstLogin ? 'first_password_change' : 'password_change',
+      wasFirstLogin ? 'first_password_change' : 'password_change',
       'user',
       req.params.id,
       null,
@@ -1189,6 +1236,8 @@ app.get('/api/trainees', authMiddleware, async (req, res) => {
         // BUGFIX: 主管必须能查看 F01 显式指定自己为 supervisor 的跨部门学员
         sql += ' WHERE (center=? AND dept1=?) OR supervisor=?';
         params.push(userRow[0].center, userRow[0].dept1, req.user.name);
+      } else {
+        sql += ' WHERE 1=0';
       }
     } else if (req.user.role === 'trainer') {
       const [userRow] = await pool.execute('SELECT center FROM users WHERE id=?', [req.user.id]);
@@ -1226,13 +1275,15 @@ async function ensureTraineeUser(traineeName, traineeId, center, dept1, dept2, p
     if (existing.length > 0) return; // 已有账号，跳过
     const userId = traineeId || 'tu_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
     const username = userId; // 用 trainee ID 作为登录账号
-    const defaultHash = await bcrypt.hash('123456', SALT_ROUNDS);
+    // 自动创建的账号不使用任何共享默认密码；管理员需通过用户管理为其设置临时密码。
+    const temporaryPassword = crypto.randomBytes(24).toString('base64url');
+    const temporaryHash = await bcrypt.hash(temporaryPassword, SALT_ROUNDS);
     await pool.execute(
       'INSERT INTO users (id, username, password, name, role, team, status, center, dept1, dept2, position, level, pwd_changed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,FALSE)',
-      safeParams([userId, username, defaultHash, sanitizeText(traineeName), 'trainee', '', 'active',
+      safeParams([userId, username, temporaryHash, sanitizeText(traineeName), 'trainee', '', 'active',
         sanitizeText(center || ''), sanitizeText(dept1 || ''), sanitizeText(dept2 || ''), sanitizeText(position || ''), ''])
     );
-    console.log(`[auto] 已为学员「${traineeName}」自动创建登录账号 (id=${userId}, 默认密码123456)`);
+    console.log(`[auto] 已为学员「${traineeName}」自动创建登录账号 (id=${userId}，首次登录需改密)`);
   } catch (e) {
     // 账号创建失败不阻塞学员创建（如 username 重名等）
     console.warn(`[auto] 为学员「${traineeName}」创建账号失败:`, e.message);
@@ -1241,10 +1292,22 @@ async function ensureTraineeUser(traineeName, traineeId, center, dept1, dept2, p
 
 app.post('/api/trainees', authMiddleware, async (req, res) => {
   const t = req.body;
+  if (!t || typeof t !== 'object' || Array.isArray(t)) {
+    return res.status(400).json({ error: '学员数据无效' });
+  }
   if (!['admin', 'manager', 'trainer', 'master'].includes(req.user.role)) {
     return res.status(403).json({ error: '权限不足' });
   }
   if (!t.name) return res.status(400).json({ error: '学员姓名不能为空' });
+  if (t.status !== undefined && !['在训', '已出师', '已离职'].includes(t.status)) {
+    return res.status(400).json({ error: '无效的学员状态' });
+  }
+  if (
+    t.score !== undefined &&
+    (!Number.isFinite(Number(t.score)) || Number(t.score) < 0 || Number(t.score) > 100)
+  ) {
+    return res.status(400).json({ error: '学员评分必须在0-100之间' });
+  }
   // P1修复：ID格式校验，防止XSS注入
   if (!t.id || !DOCID_REGEX.test(t.id)) return res.status(400).json({ error: '无效的ID格式' });
   try {
@@ -1256,6 +1319,21 @@ app.post('/api/trainees', authMiddleware, async (req, res) => {
     if (user.role !== 'admin' && !explicitManagedTrainee) {
       t.center = user.center || t.center || '';
       if (user.role === 'manager') t.dept1 = user.dept1 || t.dept1 || '';
+    }
+    const [existingRows] = await pool.execute(
+      'SELECT score, status, week, f01_signed FROM trainees WHERE id=?',
+      [t.id]
+    );
+    const existingTrainee = existingRows[0];
+    if (t.status !== undefined && !['在训', '已出师', '已离职'].includes(t.status)) {
+      return res.status(400).json({ error: '无效的学员状态' });
+    }
+    if (user.role !== 'admin') {
+      // 出师、评分、周次和 F01 签署状态只能由服务端工作流产生，不能由普通角色同步包伪造。
+      t.score = existingTrainee?.score ?? 0;
+      t.status = existingTrainee?.status || '在训';
+      t.week = existingTrainee?.week || 1;
+      t.f01_signed = existingTrainee?.f01_signed ?? false;
     }
     await pool.execute(
       'INSERT INTO trainees (id, name, team, mentor, supervisor, join_date, score, status, week, center, dept1, dept2, position, level, f01_signed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name), team=VALUES(team), mentor=VALUES(mentor), supervisor=VALUES(supervisor), join_date=VALUES(join_date), score=VALUES(score), status=VALUES(status), week=VALUES(week), center=VALUES(center), dept1=VALUES(dept1), dept2=VALUES(dept2), position=VALUES(position), level=VALUES(level), f01_signed=VALUES(f01_signed)',
@@ -1291,6 +1369,18 @@ app.put('/api/trainees/:id', authMiddleware, async (req, res) => {
     return res.status(403).json({ error: '权限不足' });
   }
   const t = req.body;
+  if (!t || typeof t !== 'object' || Array.isArray(t)) {
+    return res.status(400).json({ error: '学员数据无效' });
+  }
+  if (t.status !== undefined && !['在训', '已出师', '已离职'].includes(t.status)) {
+    return res.status(400).json({ error: '无效的学员状态' });
+  }
+  if (
+    t.score !== undefined &&
+    (!Number.isFinite(Number(t.score)) || Number(t.score) < 0 || Number(t.score) > 100)
+  ) {
+    return res.status(400).json({ error: '学员评分必须在0-100之间' });
+  }
   try {
     const [existing] = await pool.execute('SELECT * FROM trainees WHERE id=?', [req.params.id]);
     if (existing.length === 0) return res.status(404).json({ error: '学员不存在' });
@@ -1303,6 +1393,10 @@ app.put('/api/trainees/:id', authMiddleware, async (req, res) => {
       t.center = cur.center;
       t.dept1 = cur.dept1;
       t.dept2 = cur.dept2;
+      t.score = cur.score;
+      t.status = cur.status;
+      t.week = cur.week;
+      t.f01_signed = cur.f01_signed;
     }
     await pool.execute(
       'UPDATE trainees SET name=?, team=?, mentor=?, supervisor=?, join_date=?, score=?, status=?, week=?, center=?, dept1=?, dept2=?, position=?, level=?, f01_signed=? WHERE id=?',
@@ -1416,6 +1510,9 @@ app.post('/api/records', authMiddleware, async (req, res) => {
     return res.status(403).json({ error: '权限不足' });
   }
   const r = req.body;
+  if (!r || typeof r !== 'object' || Array.isArray(r)) {
+    return res.status(400).json({ error: '请求数据无效' });
+  }
   // P1修复：ID格式校验，防止XSS注入
   if (!r.id || !DOCID_REGEX.test(r.id)) return res.status(400).json({ error: '无效的ID格式' });
   if (!r.code || !VALID_CODES.includes(r.code)) {
@@ -1423,13 +1520,12 @@ app.post('/api/records', authMiddleware, async (req, res) => {
   }
   try {
     const user = await getUserProfile(req.user);
-    // 重复检查优先于工作流校验：前端缓存可能持有旧 wf_step 重试 POST，服务端应降级处理
-    const [dupCheck] = await pool.execute('SELECT id, wf_step, status, reviewer FROM records WHERE id=? LIMIT 1', [r.id]);
+    // 重复检查优先于工作流校验：前端缓存可能持有旧 wf_step 重试 POST，服务端只做幂等确认。
+    const [dupCheck] = await pool.execute('SELECT * FROM records WHERE id=? LIMIT 1', [r.id]);
     if (dupCheck.length > 0) {
       const dbRec = dupCheck[0];
-      // 尝试更新 data 字段（如果前端传了新数据）
-      if (r.data && typeof r.data === 'object' && Object.keys(r.data).length > 0) {
-        try { await pool.execute('UPDATE records SET data=? WHERE id=?', [JSON.stringify(r.data), r.id]); } catch(_) {}
+      if (dbRec.code !== r.code || !(await canReadExistingRecord(user, dbRec))) {
+        return res.status(409).json({ error: '记录已存在，请使用更新接口' });
       }
       console.log(`[DOWNGRADE] POST→EXISTING ${r.code} id=${r.id} (wf=${dbRec.wf_step}, status=${dbRec.status})`);
       return res.json({ success: true, id: r.id, wf_step: dbRec.wf_step, status: dbRec.status, reviewer: dbRec.reviewer || '' });
@@ -1445,6 +1541,9 @@ app.post('/api/records', authMiddleware, async (req, res) => {
       r.submitter_position = user.position || '';
       r.submitter_level = user.level || '';
       if (user.role === 'trainee' && ['F01', 'F04', 'F06', 'F07', 'F09'].includes(r.code)) {
+        r.trainee_name = user.name;
+      }
+      if (user.role === 'candidate' && r.code === 'F11') {
         r.trainee_name = user.name;
       }
     }
@@ -1618,18 +1717,8 @@ app.post('/api/records', authMiddleware, async (req, res) => {
         const [existing] = await pool.execute('SELECT * FROM records WHERE id=?', [r.id]);
         if (existing.length > 0) {
           const dbRec = existing[0];
-          const updateFields = [];
-          const updateParams = [];
-          // 只更新 data 和 status，不改变工作流状态（服务端已有的 wf_step 是权威值）
-          if (r.data && typeof r.data === 'object') {
-            updateFields.push('data=?'); updateParams.push(JSON.stringify(r.data));
-          }
-          if (r.status && r.status !== dbRec.status) {
-            updateFields.push('status=?'); updateParams.push(r.status);
-          }
-          if (updateFields.length > 0) {
-            updateParams.push(r.id);
-            await pool.execute(`UPDATE records SET ${updateFields.join(',')} WHERE id=?`, updateParams);
+          if (dbRec.code !== r.code || !(await canReadExistingRecord(user, dbRec))) {
+            return res.status(409).json({ error: '记录已存在，请使用更新接口' });
           }
           console.log(`[DOWNGRADE] POST→UPDATE ${r.code} id=${r.id} (record already exists, wf=${dbRec.wf_step})`);
           return res.json({ success: true, id: r.id, wf_step: dbRec.wf_step, status: dbRec.status, reviewer: dbRec.reviewer || '' });
@@ -1646,6 +1735,9 @@ app.post('/api/records', authMiddleware, async (req, res) => {
 
 app.put('/api/records/:id', authMiddleware, async (req, res) => {
   const r = req.body;
+  if (!r || typeof r !== 'object' || Array.isArray(r)) {
+    return res.status(400).json({ error: '请求数据无效' });
+  }
   try {
     // 权限校验: 检查记录是否存在且当前用户有权操作
     const [existing] = await pool.execute('SELECT * FROM records WHERE id=?', [req.params.id]);
@@ -1661,12 +1753,9 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
           const idx = order.indexOf(dbRec.wf_step);
           const nextStep = idx >= 0 ? order[idx + 1] : null;
           r.wf_step = nextStep || 'completed';
-          if (!nextStep) {
-            r.status = r.status || '已完成';
-          } else {
-            r.status =
-              r.status || WORKFLOW_STEP_STATUS[dbRec.code]?.[r.wf_step] || dbRec.status || '待审核';
-          }
+          r.status = nextStep
+            ? WORKFLOW_STEP_STATUS[dbRec.code]?.[r.wf_step] || '待审核'
+            : '已完成';
         }
         // 驳回时保持当前 wf_step 不变（前端可能不传 wf_step）
         if (r.action === 'reject' && !r.wf_step) {
@@ -1679,6 +1768,18 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
         // 工作流中：检查用户是否有权操作“当前步骤”，而不是目标步骤。
         // 例如 F01 master→manager 时，师傅操作当前 master 步；若按目标 manager 校验会误拒绝。
         const targetStep = r.wf_step || dbRec.wf_step;
+        if (r.action === 'approve') {
+          r.status =
+            targetStep === 'completed'
+              ? '已完成'
+              : WORKFLOW_STEP_STATUS[dbRec.code]?.[targetStep] || dbRec.status || '待审核';
+        } else if (r.action === 'reject') {
+          r.status = '已驳回';
+          r.wf_reject_step = dbRec.wf_step;
+        } else if (targetStep !== 'completed') {
+          // 工作流中的普通保存也必须使用该步骤的规范状态，客户端不能伪造下一节点。
+          r.status = WORKFLOW_STEP_STATUS[dbRec.code]?.[targetStep] || dbRec.status || '待审核';
+        }
         const isWorkflowApprover = await canOperateWorkflowStep(user, dbRec);
         const validTransition = allowedWorkflowTransition(
           dbRec.code,
@@ -1700,6 +1801,9 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
             targetStep
           );
           if (routedReviewer) r.reviewer = routedReviewer;
+        }
+        if (r.action === 'approve' || r.action === 'reject') {
+          r.reviewer = r.reviewer || dbRec.reviewer || '';
         }
       } else {
         // 完成态不再走常规工作流。仅管理员可通过显式、更正原因必填的模式修正表单数据；
@@ -1735,16 +1839,62 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
         }
       }
     }
+    r.status = r.status ?? dbRec.status ?? '待审核';
+    r.wf_step = r.wf_step ?? dbRec.wf_step ?? '';
+    r.wf_reject_step = r.wf_reject_step ?? dbRec.wf_reject_step ?? '';
+    // 审核轨迹由服务端追加，客户端不能替换、伪造或删除历史记录。
+    const reviewLogsValue = parseJsonMaybe(dbRec.review_logs, []);
+    const serverReviewLogs = Array.isArray(reviewLogsValue) ? reviewLogsValue : [];
+    r.review_logs = serverReviewLogs;
+    if (r.action === 'approve' || r.action === 'reject') {
+      r.review_logs = [
+        ...serverReviewLogs,
+        {
+          action: r.action,
+          fromStep: dbRec.wf_step || '',
+          toStep: r.wf_step || '',
+          status: r.status,
+          reviewer: req.user.name,
+          reviewerRole: req.user.role,
+          comment: typeof r.review_comment === 'string' ? r.review_comment.slice(0, 2000) : '',
+          time: nowShanghai(),
+        },
+      ];
+    }
     // 合并数据：审批操作不发送 data 时保留原始数据
     const existingData = parseJsonMaybe(dbRec.data, {});
     if (!r.data || (typeof r.data === 'object' && Object.keys(r.data).length === 0)) {
       r.data = existingData;
+    }
+    if (dbRec.code === 'F02' && dbRec.wf_step === 'manager' && r.wf_step === 'master') {
+      const incomingData = r.data && typeof r.data === 'object' ? r.data : {};
+      const currentWeek = Math.max(
+        Number(existingData.f02Week || 0) || 0,
+        Number(incomingData.f02Week || 0) || 0,
+        1
+      );
+      if (currentWeek >= 4) {
+        return res.status(409).json({ error: 'F02 已完成4周评分，不能重新开启评分循环' });
+      }
+      r.data = { ...existingData, ...incomingData, f02Week: currentWeek + 1 };
     }
     const af = extractAnalysisFields(r.code || dbRec.code, r.data || {});
     // P0修复：主记录更新 + 工作流副作用用事务包裹，防止崩溃致数据不一致
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
+      // 权限校验与写入之间锁定同一行，避免两个审核请求同时通过并覆盖工作流结果。
+      const [lockedRows] = await conn.execute('SELECT * FROM records WHERE id=? FOR UPDATE', [
+        req.params.id,
+      ]);
+      if (
+        lockedRows.length === 0 ||
+        lockedRows[0].wf_step !== dbRec.wf_step ||
+        lockedRows[0].status !== dbRec.status
+      ) {
+        await conn.rollback();
+        return res.status(409).json({ error: '记录已被其他操作更新，请刷新后重试' });
+      }
       await conn.execute(
         `UPDATE records SET status=?, data=?, wf_step=?, wf_reject_step=?, reviewer=?, review_time=?, review_comment=?, review_logs=?, score=?, grade=?, mentor_name=?, form_date=?, session_id=IFNULL(NULLIF(?,''),session_id) WHERE id=?`,
         safeParams([
@@ -1778,6 +1928,13 @@ app.put('/api/records/:id', authMiddleware, async (req, res) => {
         );
         const wfRec = recRow[0] || {};
         const code = r.code || wfRec.code;
+
+        if (code === 'F02' && af.score !== null && wfRec.trainee_name) {
+          await conn.execute('UPDATE trainees SET score=? WHERE name=?', [
+            af.score,
+            wfRec.trainee_name,
+          ]);
+        }
 
         // 解锁链
         const unlocks = UNLOCK_MAP[code];
@@ -2054,12 +2211,16 @@ app.get('/api/sessions', authMiddleware, async (req, res) => {
             // BUGFIX: 主管必须能看到 F01 显式指定自己为 supervisor 的跨部门学员的 session
             conditions.push('((t.center=? AND t.dept1=?) OR t.supervisor=?)');
             params.push(u.center, u.dept1, u.name);
+          } else {
+            conditions.push('1=0');
           }
         } else if (u.role === 'trainer') {
           sql += ' JOIN trainees t ON s.trainee_name = t.name';
           if (u.center) {
             conditions.push('t.center=?');
             params.push(u.center);
+          } else {
+            conditions.push('1=0');
           }
         } else if (u.role === 'trainee') {
           conditions.push('s.trainee_name=?');
@@ -2106,19 +2267,40 @@ app.get('/api/sessions', authMiddleware, async (req, res) => {
 
 app.post('/api/sessions', authMiddleware, async (req, res) => {
   const s = req.body;
+  if (
+    !s ||
+    typeof s !== 'object' ||
+    Array.isArray(s) ||
+    typeof s.id !== 'string' ||
+    !DOCID_REGEX.test(s.id) ||
+    typeof (s.trainee_name || s.traineeName) !== 'string' ||
+    !(s.trainee_name || s.traineeName).trim()
+  ) {
+    return res.status(400).json({ error: '带教任务数据无效' });
+  }
   if (!['admin', 'manager', 'trainer', 'trainee', 'master'].includes(req.user.role)) {
     return res.status(403).json({ error: '权限不足' });
   }
   try {
     const user = await getUserProfile(req.user);
-    if (!(await hasSessionWriteScope(user, s))) {
+    const [existing] = await pool.execute('SELECT * FROM sessions WHERE id=?', [s.id]);
+    const scopeTarget = existing[0] || s;
+    if (!(await hasSessionWriteScope(user, scopeTarget))) {
       return res.status(403).json({ error: '无权写入该带教任务' });
     }
-    const [existing] = await pool.execute('SELECT * FROM sessions WHERE id=?', [s.id]);
+    const existingSession = existing[0] || null;
+    let traineeName = existingSession?.trainee_name || s.trainee_name || s.traineeName;
+    let masterName = existingSession?.master_name || s.master_name || s.masterName || '';
+    let startDate = existingSession?.start_date || (s.start_date || s.startDate || '');
     let unlocked = ['F01'];
     let cycleCounts = { F03: 0, F04: 0, F05: 0, F06: 0, F07: 0 };
     let status = 'active';
     if (existing.length) {
+      if (user.role === 'admin') {
+        traineeName = s.trainee_name || s.traineeName || traineeName;
+        masterName = s.master_name || s.masterName || masterName;
+        startDate = s.start_date || s.startDate || startDate;
+      }
       try {
         unlocked = JSON.parse(existing[0].unlocked || JSON.stringify(unlocked));
       } catch {
@@ -2138,18 +2320,27 @@ app.post('/api/sessions', authMiddleware, async (req, res) => {
       }
       status = existing[0].status || 'active';
     } else if (user.role === 'admin') {
+      traineeName = s.trainee_name || s.traineeName;
+      masterName = s.master_name || s.masterName || '';
+      startDate = s.start_date || s.startDate || '';
       unlocked = Array.isArray(s.unlocked) ? s.unlocked : unlocked;
       cycleCounts =
         s.cycle_counts && typeof s.cycle_counts === 'object' ? s.cycle_counts : cycleCounts;
       status = s.status || status;
+    } else if (user.role === 'trainee') {
+      traineeName = user.name;
+    } else if (user.role === 'master') {
+      masterName = user.name;
     }
     await pool.execute(
       'INSERT INTO sessions (id, trainee_name, master_name, start_date, status, unlocked, cycle_counts) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE trainee_name=VALUES(trainee_name), master_name=VALUES(master_name), start_date=VALUES(start_date), status=VALUES(status), unlocked=VALUES(unlocked), cycle_counts=VALUES(cycle_counts)',
       [
         s.id,
-        s.trainee_name,
-        s.master_name || '',
-        (s.start_date || '').slice(0, 10) || null,
+        traineeName,
+        masterName,
+        startDate instanceof Date
+          ? fmtShanghai(startDate, 10)
+          : String(startDate || '').slice(0, 10) || null,
         status,
         JSON.stringify(unlocked),
         JSON.stringify(cycleCounts),
@@ -2164,6 +2355,9 @@ app.post('/api/sessions', authMiddleware, async (req, res) => {
 
 app.put('/api/sessions/:id', authMiddleware, async (req, res) => {
   const s = req.body;
+  if (!s || typeof s !== 'object' || Array.isArray(s)) {
+    return res.status(400).json({ error: '带教任务数据无效' });
+  }
   try {
     /* 先获取现有记录，合并字段避免NOT NULL约束失败 */
     const [existing] = await pool.execute('SELECT * FROM sessions WHERE id=?', [req.params.id]);
@@ -2176,17 +2370,25 @@ app.put('/api/sessions/:id', authMiddleware, async (req, res) => {
     let unlocked = parseJsonMaybe(cur.unlocked, []);
     let cycleCounts = parseJsonMaybe(cur.cycle_counts, {});
     let status = cur.status;
+    let traineeName = cur.trainee_name;
+    let masterName = cur.master_name;
+    let startDate = cur.start_date;
     if (user.role === 'admin') {
-      unlocked = s.unlocked || unlocked;
-      cycleCounts = s.cycle_counts || cycleCounts;
-      status = s.status || status;
+      unlocked = s.unlocked ?? unlocked;
+      cycleCounts = s.cycle_counts ?? cycleCounts;
+      status = s.status ?? status;
+      traineeName = s.trainee_name || s.traineeName || traineeName;
+      masterName = s.master_name || s.masterName || masterName;
+      startDate = s.start_date || s.startDate || startDate;
     }
     await pool.execute(
       'UPDATE sessions SET trainee_name=?, master_name=?, start_date=?, status=?, unlocked=?, cycle_counts=? WHERE id=?',
       [
-        s.trainee_name || cur.trainee_name,
-        s.master_name || cur.master_name,
-        (s.start_date || cur.start_date || '').toString().slice(0, 10) || null,
+        traineeName,
+        masterName,
+        startDate instanceof Date
+          ? fmtShanghai(startDate, 10)
+          : String(startDate || '').slice(0, 10) || null,
         status,
         JSON.stringify(unlocked),
         JSON.stringify(cycleCounts),
@@ -2292,6 +2494,8 @@ app.get('/api/db', authMiddleware, async (req, res) => {
         // BUGFIX: 主管必须能查看 F01 显式指定自己为 supervisor 的跨部门学员
         traineesSql += ' WHERE (center=? AND dept1=?) OR supervisor=?';
         traineesParams = [uRow[0].center, uRow[0].dept1, req.user.name];
+      } else {
+        traineesSql += ' WHERE 1=0';
       }
     } else if (req.user.role === 'trainer') {
       const [uRow] = await pool.execute('SELECT center FROM users WHERE id=?', [req.user.id]);
@@ -2336,12 +2540,16 @@ app.get('/api/db', authMiddleware, async (req, res) => {
             // BUGFIX: 主管必须能看到 F01 显式指定自己为 supervisor 的跨部门学员的 session
             sessConds.push('((t.center=? AND t.dept1=?) OR t.supervisor=?)');
             sessParams.push(u.center, u.dept1, u.name);
+          } else {
+            sessConds.push('1=0');
           }
         } else if (u.role === 'trainer') {
           sessSql += ' JOIN trainees t ON s.trainee_name = t.name';
           if (u.center) {
             sessConds.push('t.center=?');
             sessParams.push(u.center);
+          } else {
+            sessConds.push('1=0');
           }
         } else if (u.role === 'trainee') {
           sessConds.push('s.trainee_name=?');
@@ -2442,27 +2650,41 @@ app.post('/api/db', authMiddleware, async (req, res) => {
     if (Array.isArray(data.users)) {
       const VALID_ROLES_IMPORT = ['admin', 'trainee', 'master', 'manager', 'trainer', 'candidate'];
       for (const u of data.users) {
+        if (!u || typeof u !== 'object' || !u.id || !u.username || !u.name) {
+          await conn.rollback();
+          return res.status(400).json({ error: '导入用户缺少 id、username 或 name' });
+        }
         // P2修复：校验role字段
         if (!VALID_ROLES_IMPORT.includes(u.role)) {
           await conn.rollback();
           return res.status(400).json({ error: `用户 ${u.username || u.id} 角色无效: ${u.role}` });
         }
-        // 处理密码：前端SHA-256格式直接存储，明文则bcrypt哈希
-        let hash;
-        if (!u.password) {
-          // P1修复：无密码时不默认123456，拒绝导入
-          await conn.rollback();
-          return res
-            .status(400)
-            .json({ error: `用户 ${u.username || u.id} 缺少密码字段，请补全后重新导入` });
-        } else if (
-          u.password.startsWith('sha256:') ||
-          u.password.startsWith('$2b$') ||
-          u.password.startsWith('$2a$')
-        ) {
-          hash = u.password; // 已哈希，直接存储
+        // /api/db 导出不携带密码：已有账号保留当前密码，新账号必须显式提供密码。
+        const hasImportedPassword = typeof u.password === 'string' && u.password.length > 0;
+        let hash = null;
+        if (!hasImportedPassword) {
+          const [existingUsers] = await conn.execute(
+            'SELECT password FROM users WHERE id=? OR username=? LIMIT 1',
+            [u.id, u.username]
+          );
+          if (!existingUsers.length) {
+            await conn.rollback();
+            return res.status(400).json({ error: `新用户 ${u.username} 必须提供密码` });
+          }
+          hash = existingUsers[0].password;
         } else {
-          hash = await bcrypt.hash(u.password, SALT_ROUNDS); // 明文，bcrypt哈希
+          // 处理密码：仅兼容严格格式的历史哈希；新明文密码统一 bcrypt 哈希。
+          const isSha256Hash = /^sha256:[0-9a-f]{64}$/.test(u.password);
+          const isBcryptHash = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(u.password);
+          if (isSha256Hash || isBcryptHash) {
+            hash = u.password; // 严格格式的历史哈希，直接存储
+          } else {
+            if (u.password === '123456' || Buffer.byteLength(u.password, 'utf8') < 6 || Buffer.byteLength(u.password, 'utf8') > 72) {
+              await conn.rollback();
+              return res.status(400).json({ error: `用户 ${u.username || u.id} 明文密码不符合安全要求` });
+            }
+            hash = await bcrypt.hash(u.password, SALT_ROUNDS); // 明文，bcrypt哈希
+          }
         }
         await conn.execute(
           'INSERT INTO users (id,username,password,name,role,team,status,center,dept1,dept2,position,level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),role=VALUES(role),team=VALUES(team),status=VALUES(status),center=VALUES(center),dept1=VALUES(dept1),dept2=VALUES(dept2),position=VALUES(position),level=VALUES(level)',
@@ -2668,16 +2890,16 @@ app.get('/api/export', authMiddleware, async (req, res) => {
       s1:'评分项1', s2:'评分项2', s3:'评分项3', s4:'评分项4', s5:'评分项5',
       s6:'评分项6', s7:'评分项7', s8:'评分项8', s9:'评分项9', s10:'评分项10',
       note:'备注', team:'队列组别',
-      months:'工龄月数', count:'带教人数', level:'等级', self:'自我评价', autoLevel:'自动评级',
+      months:'工龄月数', mentorCount:'带教人数', level:'等级', self:'自我评价', autoLevel:'自动评级',
       masterTarget:'师傅目标', month:'月份',
       p1:'绩效系数1', p2:'绩效系数2', p3:'绩效系数3',
       r1:'奖励1', r2:'奖励2', deduct:'扣减', deductNote:'扣减说明',
       m1:'激励1', m2:'激励2', m3:'激励3', m4:'激励4',
       perf:'绩效表现', compare:'对标分析', result:'结论',
-      period:'统计周期', batch:'批次', author:'制表人', count:'人数',
+      period:'统计周期', batch:'批次', author:'制表人', traineeCount:'人数',
       graduate:'出师人数', avg:'平均分',
       name:'姓名', center:'分中心', dept1:'一级部门', dept2:'二级部门',
-      score:'综合评分', f01Signed:'协议签署', totalRecords:'总表单数',
+      traineeScore:'综合评分', f01Signed:'协议签署', totalRecords:'总表单数',
       completedRecords:'已完成数', avgScore:'平均分', daysInTraining:'在训天数',
       currentTrainees:'当前带教学员', totalTraineesEver:'累计带教学员',
       completedTrainees:'已出师学员', avgTraineeScore:'学员平均分',
@@ -2744,6 +2966,12 @@ app.get('/api/export', authMiddleware, async (req, res) => {
       if (v === undefined || v === null) return '';
       if (typeof v === 'object') return JSON.stringify(v);
       return v;
+    }
+
+    function formatAverage(value) {
+      if (value === null || value === undefined || value === '') return '';
+      const number = Number(value);
+      return Number.isFinite(number) ? number.toFixed(1) : '';
     }
 
     // ── Helper: stringify array values ──
@@ -3208,7 +3436,7 @@ app.get('/api/export', authMiddleware, async (req, res) => {
         { header: 'team', key: 'team', width: 15 },
         { header: 'date', key: 'date', width: 14 },
         { header: 'months', key: 'months', width: 10 },
-        { header: 'count', key: 'count', width: 10 },
+        { header: 'mentorCount', key: 'mentorCount', width: 10 },
         { header: 'level', key: 'level', width: 12 },
         { header: 'self', key: 'self', width: 20 },
         { header: 'autoLevel', key: 'autoLevel', width: 12 },
@@ -3222,7 +3450,7 @@ app.get('/api/export', authMiddleware, async (req, res) => {
           team: flat(d, 'team'),
           date: flat(d, 'date'),
           months: flat(d, 'months'),
-          count: flat(d, 'count'),
+          mentorCount: flat(d, 'count'),
           level: flat(d, 'level'),
           self: flat(d, 'self'),
           autoLevel: flat(d, 'autoLevel'),
@@ -3312,7 +3540,7 @@ app.get('/api/export', authMiddleware, async (req, res) => {
         { header: 'period', key: 'period', width: 15 },
         { header: 'batch', key: 'batch', width: 10 },
         { header: 'author', key: 'author', width: 12 },
-        { header: 'count', key: 'count', width: 10 },
+        { header: 'traineeCount', key: 'traineeCount', width: 10 },
         { header: 'graduate', key: 'graduate', width: 10 },
         { header: 'avg', key: 'avg', width: 10 },
         { header: 'note', key: 'note', width: 30 },
@@ -3325,7 +3553,7 @@ app.get('/api/export', authMiddleware, async (req, res) => {
           period: flat(d, 'period'),
           batch: flat(d, 'batch'),
           author: flat(d, 'author') || rec.submitter_name || '',
-          count: flat(d, 'count'),
+          traineeCount: flat(d, 'count'),
           graduate: flat(d, 'graduate'),
           avg: flat(d, 'avg'),
           note: flat(d, 'note'),
@@ -3363,7 +3591,7 @@ app.get('/api/export', authMiddleware, async (req, res) => {
         { header: 'joinDate', key: 'joinDate', width: 14 },
         { header: 'status', key: 'status', width: 10 },
         { header: 'week', key: 'week', width: 8 },
-        { header: 'score', key: 'score', width: 10 },
+        { header: 'traineeScore', key: 'traineeScore', width: 10 },
         { header: 'f01Signed', key: 'f01Signed', width: 12 },
         { header: 'totalRecords', key: 'totalRecords', width: 12 },
         { header: 'completedRecords', key: 'completedRecords', width: 16 },
@@ -3408,7 +3636,7 @@ app.get('/api/export', authMiddleware, async (req, res) => {
           joinDate: t.join_date ? fmtShanghai(t.join_date, 10) : '',
           status: t.status || '',
           week: t.week || '',
-          score: t.score || 0,
+          traineeScore: t.score || 0,
           f01Signed: t.f01_signed ? '是' : '否',
           totalRecords: totalRecs,
           completedRecords: completedRecs,
@@ -3481,9 +3709,9 @@ app.get('/api/export', authMiddleware, async (req, res) => {
           currentTrainees: curTrainees[0]?.cnt || 0,
           totalTraineesEver: totalT[0]?.cnt || 0,
           completedTrainees: compT[0]?.cnt || 0,
-          avgTraineeScore: avgScore[0]?.avgScore != null ? parseFloat(avgScore[0].avgScore).toFixed(1) : '',
+          avgTraineeScore: formatAverage(avgScore[0]?.avgScore),
           formsReviewed: reviewed[0]?.cnt || 0,
-          avgReviewDays: avgDays[0]?.avgDays != null ? parseFloat(avgDays[0].avgDays).toFixed(1) : '',
+          avgReviewDays: formatAverage(avgDays[0]?.avgDays),
         });
       }
       styleHeader(sheet); localizeHeaders(sheet);
@@ -3604,8 +3832,8 @@ app.get('/api/export', authMiddleware, async (req, res) => {
           totalTrainees: totalT[0]?.cnt || 0,
           activeTrainees: activeT[0]?.cnt || 0,
           graduatedTrainees: gradT[0]?.cnt || 0,
-          avgScore: avgScoreRes[0]?.avgScore != null ? parseFloat(avgScoreRes[0].avgScore).toFixed(1) : '',
-          avgWeek: avgWeekRes[0]?.avgWeek != null ? parseFloat(avgWeekRes[0].avgWeek).toFixed(1) : '',
+          avgScore: formatAverage(avgScoreRes[0]?.avgScore),
+          avgWeek: formatAverage(avgWeekRes[0]?.avgWeek),
           totalForms: total,
           completionRate: total > 0 ? ((completed / total) * 100).toFixed(1) + '%' : '',
         });

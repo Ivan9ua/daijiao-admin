@@ -1,6 +1,8 @@
 const http = require('http');
 const cp = require('child_process');
 const BASE = 'http://localhost:3000';
+const TEST_ACCOUNT_PASSWORD = process.env.TEST_ACCOUNT_PASSWORD || '';
+if (!TEST_ACCOUNT_PASSWORD) throw new Error('请设置 TEST_ACCOUNT_PASSWORD 后运行全系统审计');
 function req(m, p, d, t) {
   return new Promise(r => {
     const u = new URL(p, BASE); const b = d ? JSON.stringify(d) : null;
@@ -10,13 +12,25 @@ function req(m, p, d, t) {
     h.on('error', e => r({ status: 0, body: String(e) })); if (b) h.write(b); h.end();
   });
 }
-async function login(u) { const r = await req('POST', '/api/auth/login', { username: u, password: '123456' }); if (r.status !== 200) throw new Error(u + ' login fail: ' + r.status + ' ' + JSON.stringify(r.body).slice(0,80)); return r.body.token; }
+async function login(u) { const r = await req('POST', '/api/auth/login', { username: u, password: TEST_ACCOUNT_PASSWORD }); if (r.status !== 200) throw new Error(u + ' login fail: ' + r.status + ' ' + JSON.stringify(r.body).slice(0,80)); return r.body.token; }
 const TS = Date.now(); const T = 'at_' + TS; const results = [];
 async function check(name, fn) {
   try { const r = await fn(); const ok = !r; results.push({ name, ok, msg: r || '' }); console.log(ok ? '✅' : '❌', name, ok ? '' : '- ' + r); }
   catch (e) { results.push({ name, ok: false, msg: e.message }); console.log('❌', name, '- ERR:', e.message.slice(0,100)); }
 }
-function db(sql) { return cp.execSync(`mysql -u root -proot123 daijiao_admin -N -e "${sql}"`, { encoding: 'utf8' }).trim(); }
+const TEST_DB_USER = process.env.TEST_DB_USER || process.env.DB_USER || 'root';
+const TEST_DB_NAME = process.env.TEST_DB_DATABASE || process.env.DB_DATABASE || 'daijiao_admin';
+const TEST_DB_ENV = { ...process.env };
+if (process.env.TEST_DB_PASSWORD || process.env.DB_PASSWORD) {
+  TEST_DB_ENV.MYSQL_PWD = process.env.TEST_DB_PASSWORD || process.env.DB_PASSWORD;
+}
+function db(sql) {
+  return cp.execFileSync(
+    'mysql',
+    ['-u', TEST_DB_USER, TEST_DB_NAME, '-N', '-e', sql],
+    { encoding: 'utf8', env: TEST_DB_ENV }
+  ).trim();
+}
 
 (async () => {
   const tk = { trainee: await login("测试学员"), master: await login('李师傅'), manager: await login('王主管'), trainer: await login('培训员'), admin: await login('admin') };
@@ -124,7 +138,7 @@ function db(sql) { return cp.execSync(`mysql -u root -proot123 daijiao_admin -N 
   await check('主管不能创建F06', async () => { const r = await req('POST','/api/records',{id:T+'_F06_mgr',code:'F06',trainee_name:'测试学员',submitter_name:'王主管',data:{}},tk.manager); return r.status===403?null:'HTTP '+r.status+' (expected 403)'; });
 
   // ── 清理 ──
-  cp.execSync(`mysql -u root -proot123 daijiao_admin -e "DELETE FROM records WHERE id LIKE '${T}%'"`, { stdio: 'ignore' });
+  db("DELETE FROM records WHERE id LIKE '" + T + "%'");
   console.log('\n=== 清理完成 ===');
 
   // ── 汇总 ──

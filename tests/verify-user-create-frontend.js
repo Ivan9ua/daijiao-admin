@@ -1,7 +1,11 @@
 const { chromium } = require('playwright');
+const crypto = require('crypto');
 
 const BASE = process.env.BASE_URL || 'http://localhost:3000';
 const username = `frontend_ok_${Date.now()}`;
+const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD || process.env.ADMIN_PASSWORD || '';
+const USER_PASSWORD = process.env.TEST_ACCOUNT_PASSWORD || crypto.randomBytes(18).toString('base64url');
+if (!ADMIN_PASSWORD) throw new Error('请设置 TEST_ADMIN_PASSWORD 或 ADMIN_PASSWORD 后运行前端用户创建验证');
 
 async function main() {
   const browser = await chromium.launch({ headless: true });
@@ -15,8 +19,8 @@ async function main() {
   await page.waitForSelector('#page-login', { timeout: 10000 });
   await page.waitForTimeout(800);
 
-  const result = await page.evaluate(async (username) => {
-    const login = await window.apiAdapter.login('admin', '123456');
+  const result = await page.evaluate(async ({ username, adminPassword, userPassword }) => {
+    const login = await window.apiAdapter.login('admin', adminPassword);
     if (!login || !login.success) return { step: 'admin-login', login };
     const user = login.user;
     window.currentUser = {
@@ -37,7 +41,7 @@ async function main() {
     const ids = {
       'u-name': '前端验证用户',
       'u-username': username,
-      'u-pwd': '123456',
+      'u-pwd': userPassword,
       'u-role': 'trainee',
       'u-team': '太原中心',
       'u-edit-id': '',
@@ -72,11 +76,11 @@ async function main() {
     const loginNew = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password: '123456' }),
+      body: JSON.stringify({ username, password: userPassword }),
     });
     const loginNewBody = await loginNew.json().catch(() => ({}));
     return { step: 'done', status: loginNew.status, body: loginNewBody };
-  }, username);
+  }, { username, adminPassword: ADMIN_PASSWORD, userPassword: USER_PASSWORD });
 
   // cleanup via admin token in browser
   await page.evaluate(async (username) => {
@@ -84,7 +88,7 @@ async function main() {
       const db = await window.apiAdapter.loadDB();
       const u = (db.users || []).find(x => x.username === username);
       if (u) await fetch('/api/users/' + u.id, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + sessionStorage.getItem('zf_api_token') } });
-    } catch {}
+    } catch { /* cleanup is best effort */ }
   }, username);
 
   console.log(JSON.stringify({ BASE, username, result }, null, 2));

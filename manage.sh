@@ -10,6 +10,17 @@ APP_NAME="daijiao-admin"
 
 cd "$APP_DIR"
 
+load_env_file() {
+  while IFS='=' read -r key value; do
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    value="${value%\"}"
+    value="${value#\"}"
+    value="${value%\'}"
+    value="${value#\'}"
+    export "$key=$value"
+  done < .env
+}
+
 case "${1:-help}" in
   setup)
     echo "🔧 初始化环境配置..."
@@ -36,8 +47,9 @@ case "${1:-help}" in
       echo "❌ .env 文件不存在，请先运行: ./manage.sh setup"
       exit 1
     fi
+    load_env_file
     # 检查 MySQL
-    if ! mysqladmin ping -h "${DB_HOST:-localhost}" --silent 2>/dev/null; then
+    if ! MYSQL_PWD="${DB_PASSWORD:-}" mysqladmin ping -u "${DB_USER:-root}" -h "${DB_HOST:-localhost}" --silent 2>/dev/null; then
       echo "⚠️  MySQL 未运行，尝试启动..."
       brew services start mariadb 2>/dev/null || systemctl start mariadb 2>/dev/null || true
       sleep 2
@@ -98,6 +110,11 @@ case "${1:-help}" in
       echo "❌ .env 中 DB_PASSWORD 未设置"
       exit 1
     fi
+    ADMIN_PASSWORD=$(grep -E '^ADMIN_PASSWORD=' .env 2>/dev/null | cut -d'=' -f2- | tr -d '"' | tr -d "'")
+    if [ -z "$ADMIN_PASSWORD" ] || [ "$ADMIN_PASSWORD" = "123456" ] || [ $(printf '%s' "$ADMIN_PASSWORD" | wc -c) -lt 12 ]; then
+      echo "❌ .env 中 ADMIN_PASSWORD 必须设置为至少12位的非默认密码"
+      exit 1
+    fi
     # 1. 安装依赖
     echo "  [1/6] 安装依赖..."
     npm ci --production 2>/dev/null || npm install --production
@@ -112,7 +129,8 @@ case "${1:-help}" in
     fi
     # 3. 初始化管理员密码
     echo "  [3/6] 初始化管理员..."
-    node init-admin.js "${ADMIN_PASSWORD:-123456}" 2>/dev/null || echo "    ⚠️ 初始化失败，请手动执行: node init-admin.js"
+    # 通过环境变量传递，避免管理员密码出现在进程命令行参数中。
+    ADMIN_PASSWORD="$ADMIN_PASSWORD" node init-admin.js
     # 4. 启动服务
     echo "  [4/6] 启动服务..."
     mkdir -p logs
@@ -125,14 +143,14 @@ case "${1:-help}" in
       echo ""
       echo "✅ 部署成功！"
       echo "   访问: http://$(hostname -I 2>/dev/null | awk '{print $1}' || echo 'localhost'):${PORT:-3000}"
-      echo "   默认账号: admin / ${ADMIN_PASSWORD:-123456}"
+      echo "   管理员账号: admin（密码来自 .env，部署后请妥善保管）"
     else
       echo "❌ 服务启动失败，请检查日志: ./manage.sh logs"
     fi
     # 6. 安全提示
     echo ""
     echo "  [6/6] 安全提醒："
-    echo "    ⚠️  请立即修改 admin 默认密码"
+    echo "    ⚠️  请确认 admin 密码已妥善保管并定期轮换"
     echo "    ⚠️  确保 MySQL 不对外开放 (仅 localhost)"
     echo "    ⚠️  配置防火墙仅开放 ${PORT:-3000} 端口"
     ;;

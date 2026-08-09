@@ -9,17 +9,24 @@ set -euo pipefail
 
 # ── 配置 ──
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-# 从 .env 读取数据库配置
+# 从环境变量或 .env 读取数据库配置；禁止在未配置时静默使用 root。
+DB_HOST="${DB_HOST:-localhost}"
+DB_USER="${DB_USER:-}"
+DB_PASSWORD="${DB_PASSWORD:-}"
+DB_DATABASE="${DB_DATABASE:-daijiao_admin}"
 if [ -f "$SCRIPT_DIR/.env" ]; then
-  DB_HOST=$(grep -E '^DB_HOST=' "$SCRIPT_DIR/.env" | cut -d'=' -f2- | tr -d '"' | tr -d "'" || echo "localhost")
-  DB_USER=$(grep -E '^DB_USER=' "$SCRIPT_DIR/.env" | cut -d'=' -f2- | tr -d '"' | tr -d "'" || echo "root")
-  DB_PASSWORD=$(grep -E '^DB_PASSWORD=' "$SCRIPT_DIR/.env" | cut -d'=' -f2- | tr -d '"' | tr -d "'" || echo "")
-  DB_DATABASE=$(grep -E '^DB_DATABASE=' "$SCRIPT_DIR/.env" | cut -d'=' -f2- | tr -d '"' | tr -d "'" || echo "daijiao_admin")
-else
-  DB_HOST="localhost"
-  DB_USER="root"
-  DB_PASSWORD=""
-  DB_DATABASE="daijiao_admin"
+  _value=$(grep -E '^DB_HOST=' "$SCRIPT_DIR/.env" | head -1 | cut -d'=' -f2- | tr -d '"' | tr -d "'" || true)
+  [ -n "$_value" ] && DB_HOST="$_value"
+  _value=$(grep -E '^DB_USER=' "$SCRIPT_DIR/.env" | head -1 | cut -d'=' -f2- | tr -d '"' | tr -d "'" || true)
+  [ -n "$_value" ] && DB_USER="$_value"
+  _value=$(grep -E '^DB_PASSWORD=' "$SCRIPT_DIR/.env" | head -1 | cut -d'=' -f2- | tr -d '"' | tr -d "'" || true)
+  [ -n "$_value" ] && DB_PASSWORD="$_value"
+  _value=$(grep -E '^DB_DATABASE=' "$SCRIPT_DIR/.env" | head -1 | cut -d'=' -f2- | tr -d '"' | tr -d "'" || true)
+  [ -n "$_value" ] && DB_DATABASE="$_value"
+fi
+if [ -z "$DB_USER" ]; then
+  echo "❌ 未配置 DB_USER；请设置环境变量或在 .env 中填写数据库账号" >&2
+  exit 1
 fi
 
 BACKUP_DIR="${SCRIPT_DIR}/backups"

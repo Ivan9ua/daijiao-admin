@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at  DATETIME      DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_role (role),
   INDEX idx_status (status),
-  INDEX idx_center_dept (center, dept1),
+  INDEX idx_center_dept (center, dept1)
 ) ENGINE=InnoDB;
 
 -- ── 学员表 ──────────────────────────────────────────────
@@ -62,10 +62,10 @@ CREATE TABLE IF NOT EXISTS trainees (
 
 -- ── 表单记录表 (核心) ───────────────────────────────────
 CREATE TABLE IF NOT EXISTS records (
-  id                VARCHAR(30)   PRIMARY KEY,
+  id                VARCHAR(128)  PRIMARY KEY,
   code              VARCHAR(5)    NOT NULL COMMENT 'F01-F14',
   name              VARCHAR(50)   DEFAULT '',
-  trainee_id        VARCHAR(50)   DEFAULT '',
+  trainee_id        VARCHAR(64)   DEFAULT '',
   trainee_name      VARCHAR(50)   DEFAULT '',
   submitter_name    VARCHAR(50)   DEFAULT '',
   submitter_center  VARCHAR(50)   DEFAULT '',
@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS records (
   submitter_dept2   VARCHAR(50)   DEFAULT '',
   submitter_position VARCHAR(50)  DEFAULT '',
   submitter_level   VARCHAR(20)   DEFAULT '',
-  session_id        VARCHAR(30)   DEFAULT '',
+  session_id        VARCHAR(128)  DEFAULT '',
   status            VARCHAR(30)   NOT NULL DEFAULT '未提交',
   data              JSON          DEFAULT NULL COMMENT '表单数据',
   score             DECIMAL(5,1)  DEFAULT NULL COMMENT '表单评分(F02/F03/F04/F08/F09/F10)',
@@ -103,7 +103,7 @@ CREATE TABLE IF NOT EXISTS records (
 
 -- ── 带教任务表 ──────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS sessions (
-  id            VARCHAR(30)   PRIMARY KEY,
+  id            VARCHAR(128)  PRIMARY KEY,
   trainee_name  VARCHAR(50)   NOT NULL,
   master_name   VARCHAR(50)   DEFAULT '',
   start_date    DATE          DEFAULT NULL,
@@ -133,7 +133,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
   user_role   VARCHAR(20)   NOT NULL,
   action      VARCHAR(50)   NOT NULL COMMENT 'login/create/update/delete/approve/reject',
   target_type VARCHAR(20)   DEFAULT '' COMMENT 'user/trainee/record/session',
-  target_id   VARCHAR(30)   DEFAULT '',
+  target_id   VARCHAR(128)  DEFAULT '',
   detail      JSON          DEFAULT NULL,
   ip          VARCHAR(45)   DEFAULT '',
   created_at  DATETIME      DEFAULT CURRENT_TIMESTAMP,
@@ -153,7 +153,6 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   INDEX idx_reset (reset_at)
 ) ENGINE=InnoDB;
 
--- ── 默认管理员账号 ──────────────────────────────────────
--- 密码: 123456 (bcrypt hash, 部署后应立即修改)
-INSERT IGNORE INTO users (id, username, password, name, role, status, center, dept1, dept2, position, level)
-VALUES ('admin1', 'admin', '$2b$10$UKQc1mBlPO0NvYV/j5qtYOgMRmtrNyBDpTsvysZGA.zyK98khE4dy', '系统管理员', 'admin', 'active', '', '', '', '系统管理员', '管理员');
+-- ── 管理员账号 ─────────────────────────────────────────
+-- 不在 schema 中写入默认密码。建表后请执行：
+-- ADMIN_PASSWORD='<替换为至少12位随机密码>' node init-admin.js

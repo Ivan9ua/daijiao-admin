@@ -46,6 +46,17 @@ async function runMigrations(pool) {
         await pool.execute("ALTER TABLE records MODIFY COLUMN trainee_id VARCHAR(64) NOT NULL DEFAULT ''");
       } catch { /* noop */ }
     }
+    // 与 DOCID_REGEX/导入接口的上限保持一致，避免旧库截断合法 ID。
+    if (recColsSet.has('id')) {
+      try {
+        await pool.execute('ALTER TABLE records MODIFY COLUMN id VARCHAR(128) NOT NULL');
+      } catch { /* noop */ }
+    }
+    if (recColsSet.has('session_id')) {
+      try {
+        await pool.execute("ALTER TABLE records MODIFY COLUMN session_id VARCHAR(128) NOT NULL DEFAULT ''");
+      } catch { /* noop */ }
+    }
     let migratedCount = 0;
     for (const [colName, colDef] of Object.entries(EXPECTED_COLS)) {
       if (!recColsSet.has(colName)) {
@@ -73,8 +84,18 @@ async function runMigrations(pool) {
     console.warn('  ⚠️ records 自动迁移失败，不影响启动');
   }
 
+  // sessions.id 与前端/导入接口共用文档 ID 规则。
+  try {
+    await pool.execute('ALTER TABLE sessions MODIFY COLUMN id VARCHAR(128) NOT NULL');
+  } catch (e) {
+    if (!e.message.includes('Duplicate') && !e.message.includes('doesn\'t exist')) {
+      console.warn('  ⚠️ sessions ID 列迁移失败:', e.message);
+    }
+  }
+
   // ── audit_log 复合索引 ──
   try {
+    await pool.execute("ALTER TABLE audit_log MODIFY COLUMN target_id VARCHAR(128) DEFAULT ''");
     await pool.execute('ALTER TABLE audit_log ADD INDEX idx_user_time (user_name, created_at)');
     console.log('  ✅ 已添加 audit_log 复合索引 idx_user_time');
   } catch (e) {

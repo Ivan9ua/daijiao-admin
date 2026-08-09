@@ -17,11 +17,12 @@ A web-based mentoring management system for onboarding and training new employee
 ```bash
 # 1. Configure environment
 cp .env.example .env && vim .env
-# Required: DB_HOST, DB_USER, DB_PASSWORD, DB_NAME, JWT_SECRET
+# Required: DB_HOST, DB_USER, DB_PASSWORD, DB_DATABASE, JWT_SECRET, ADMIN_PASSWORD
 
 # 2. Initialize database
 mysql -u root -p < schema.sql
 mysql -u root -p daijiao_admin < seed-users.sql
+ADMIN_PASSWORD='<替换为至少12位随机密码>' node init-admin.js
 
 # 3. Install and start
 npm install --production
@@ -31,20 +32,21 @@ pm2 start ecosystem.config.js
 curl http://localhost:3000/api/health
 ```
 
+Docker Compose 同样必须在 `.env` 中设置 `DB_PASSWORD`、`JWT_SECRET` 和 `ADMIN_PASSWORD`；容器首次启动会初始化管理员，后续重启不会覆盖已修改的管理员密码。
+
 ## Requirements
 
 | Component | Version |
 |-----------|---------|
-| Node.js | >= 18.x |
+| Node.js | >= 22.x |
 | MySQL | >= 8.0 |
 | PM2 | >= 5.x |
 | Memory | >= 512MB |
 
-## Default Account
+## Administrator bootstrap
 
-- Admin: `admin` / `123456`
-- Change password immediately after first login
-
+生产环境不提供默认管理员密码。初始化数据库后执行 `node init-admin.js`，
+密码至少12位且不能使用 `123456`。
 ## Project Structure
 
 ```
