@@ -5,6 +5,7 @@ const test = require('node:test');
 
 const serverPath = path.join(__dirname, '..', 'server.js');
 const source = fs.readFileSync(serverPath, 'utf8');
+const migrationSource = fs.readFileSync(path.join(__dirname, '..', 'migrate.js'), 'utf8');
 const frontendSource = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 
 function routeBlock(routePrefix, nextRoutePrefix) {
@@ -55,6 +56,41 @@ test('first-login accounts are blocked from business APIs until the server recor
   assert.match(source, /!rows\[0\]\.pwd_changed/);
   assert.match(source, /isPasswordChangeRoute/);
   assert.match(source, /pwd_changed=TRUE/);
+});
+
+test('session verification restores the server-owned first-login state', () => {
+  const verifyRoute = routeBlock("app.get('/api/auth/verify'", "app.get('/api/users'");
+  assert.match(verifyRoute, /pwd_changed AS pwdChanged/);
+  assert.match(frontendSource, /parsed\.pwdChanged = !!apiUser\.pwdChanged/);
+});
+
+test('API write failures cannot fall through to local success paths', () => {
+  assert.match(frontendSource, /网络连接失败，密码未修改/);
+  assert.match(frontendSource, /\[pushWorkflowToServer\] PUT failed/);
+  assert.match(frontendSource, /throw e/);
+  assert.match(frontendSource, /审批结果未能同步到服务器，请重试/);
+  assert.match(frontendSource, /批量审批未能同步到服务器，请重试/);
+});
+
+test('non-admin session writes preserve server-owned cycle counters', () => {
+  const sessionCreateRoute = routeBlock("app.post('/api/sessions'", "app.put('/api/sessions/:id'");
+  assert.match(sessionCreateRoute, /if \(user\.role === 'admin'\)/);
+  assert.match(sessionCreateRoute, /cycleCounts = dbCounts/);
+  assert.match(sessionCreateRoute, /Number\.isInteger\(value\) && value >= 0/);
+});
+
+test('backup writes normalize frontend field names and retain full entity fields', () => {
+  assert.match(frontendSource, /users: \(db\.users \|\| \[\]\)\.map\(objectCamelToSnake\)/);
+  assert.match(source, /join_date=VALUES\(join_date\)/);
+  assert.match(source, /f01_sign_date=VALUES\(f01_sign_date\)/);
+  assert.match(source, /trainee_name=VALUES\(trainee_name\)/);
+  assert.match(source, /start_date=VALUES\(start_date\)/);
+});
+
+test('critical schema migrations fail closed instead of starting with partial columns', () => {
+  assert.match(migrationSource, /users 自动迁移失败，停止启动/);
+  assert.match(migrationSource, /records 自动迁移失败，停止启动/);
+  assert.match(migrationSource, /throw e/);
 });
 
 test('database import validates record code and workflow state before writing', () => {

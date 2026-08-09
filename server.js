@@ -1022,7 +1022,7 @@ app.post('/api/auth/refresh', authMiddleware, async (req, res) => {
 app.get('/api/auth/verify', authMiddleware, async (req, res) => {
   try {
     const [rows] = await pool.execute(
-      'SELECT id, username, name, role, center, dept1, dept2, position, level, status FROM users WHERE id = ?',
+      'SELECT id, username, name, role, center, dept1, dept2, position, level, status, pwd_changed AS pwdChanged FROM users WHERE id = ?',
       [req.user.id]
     );
     if (rows.length === 0 || rows[0].status !== 'active') {
@@ -2308,13 +2308,21 @@ app.post('/api/sessions', authMiddleware, async (req, res) => {
       }
       try {
         const dbCounts = JSON.parse(existing[0].cycle_counts || '{}');
-        // 合并策略：取服务端DB与客户端的最大值，防止客户端旧数据覆盖服务端已递增的计数
-        const clientCounts = (s.cycle_counts && typeof s.cycle_counts === 'object') ? s.cycle_counts : {};
-        const merged = { ...dbCounts };
-        for (const k of Object.keys(clientCounts)) {
-          merged[k] = Math.max(merged[k] || 0, clientCounts[k] || 0);
+        // 只有管理员可以直接维护服务端计数；普通用户提交的 cycle_counts 不可信。
+        // 计数的业务递增由服务端工作流完成，避免客户端伪造次数或污染其他表单。
+        if (user.role === 'admin') {
+          const clientCounts = (s.cycle_counts && typeof s.cycle_counts === 'object') ? s.cycle_counts : {};
+          const merged = { ...dbCounts };
+          for (const k of Object.keys(clientCounts)) {
+            const value = Number(clientCounts[k]);
+            if (Number.isInteger(value) && value >= 0) {
+              merged[k] = Math.max(Number(merged[k]) || 0, value);
+            }
+          }
+          cycleCounts = merged;
+        } else {
+          cycleCounts = dbCounts;
         }
-        cycleCounts = merged;
       } catch {
         /* noop */
       }
@@ -2615,7 +2623,7 @@ app.get('/api/db', authMiddleware, async (req, res) => {
       s.startDate = s.start_date ? fmtShanghai(s.start_date, 10) : '';
       s.cycleCounts = s.cycle_counts;
     });
-    res.json({ version: 'v3.3.1', users, trainees, records, sessions });
+    res.json({ version: 'v3.3.5', users, trainees, records, sessions });
   } catch (e) {
     res.status(500).json({ error: '服务内部错误' });
   }
@@ -2709,7 +2717,7 @@ app.post('/api/db', authMiddleware, async (req, res) => {
     if (Array.isArray(data.trainees)) {
       for (const t of data.trainees) {
         await conn.execute(
-          'INSERT INTO trainees (id,name,team,mentor,supervisor,join_date,score,status,week,center,dept1,dept2,position,level,f01_signed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),team=VALUES(team),mentor=VALUES(mentor),supervisor=VALUES(supervisor),score=VALUES(score),status=VALUES(status),week=VALUES(week),f01_signed=VALUES(f01_signed)',
+          'INSERT INTO trainees (id,name,team,mentor,supervisor,join_date,score,status,week,center,dept1,dept2,position,level,f01_signed,f01_sign_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),team=VALUES(team),mentor=VALUES(mentor),supervisor=VALUES(supervisor),join_date=VALUES(join_date),score=VALUES(score),status=VALUES(status),week=VALUES(week),center=VALUES(center),dept1=VALUES(dept1),dept2=VALUES(dept2),position=VALUES(position),level=VALUES(level),f01_signed=VALUES(f01_signed),f01_sign_date=VALUES(f01_sign_date)',
           [
             t.id,
             t.name,
@@ -2726,6 +2734,7 @@ app.post('/api/db', authMiddleware, async (req, res) => {
             t.position || '',
             t.level || '',
             t.f01_signed || false,
+            (t.f01_sign_date || '').slice(0, 10) || null,
           ]
         );
       }
@@ -2735,7 +2744,7 @@ app.post('/api/db', authMiddleware, async (req, res) => {
       for (const r of data.records) {
         const af = extractAnalysisFields(r.code, r.data || {});
         await conn.execute(
-          "INSERT INTO records (id,code,name,trainee_id,trainee_name,submitter_name,submitter_center,submitter_dept1,submitter_dept2,submitter_position,submitter_level,session_id,status,data,wf_step,wf_reject_step,reviewer,review_time,review_comment,review_logs,submit_time,score,grade,mentor_name,form_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=IF(wf_step='completed' OR status IN ('已完成','已审核'),status,VALUES(status)),data=VALUES(data),wf_step=IF(wf_step='completed' OR status IN ('已完成','已审核'),wf_step,VALUES(wf_step)),reviewer=VALUES(reviewer),review_time=VALUES(review_time),review_comment=VALUES(review_comment),review_logs=VALUES(review_logs),score=VALUES(score),grade=VALUES(grade),mentor_name=VALUES(mentor_name),form_date=VALUES(form_date)",
+          "INSERT INTO records (id,code,name,trainee_id,trainee_name,submitter_name,submitter_center,submitter_dept1,submitter_dept2,submitter_position,submitter_level,session_id,status,data,wf_step,wf_reject_step,reviewer,review_time,review_comment,review_logs,submit_time,score,grade,mentor_name,form_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE code=VALUES(code),name=VALUES(name),trainee_id=VALUES(trainee_id),trainee_name=VALUES(trainee_name),submitter_name=VALUES(submitter_name),submitter_center=VALUES(submitter_center),submitter_dept1=VALUES(submitter_dept1),submitter_dept2=VALUES(submitter_dept2),submitter_position=VALUES(submitter_position),submitter_level=VALUES(submitter_level),session_id=VALUES(session_id),status=IF(wf_step='completed' OR status IN ('已完成','已审核'),status,VALUES(status)),data=VALUES(data),wf_step=IF(wf_step='completed' OR status IN ('已完成','已审核'),wf_step,VALUES(wf_step)),wf_reject_step=VALUES(wf_reject_step),reviewer=VALUES(reviewer),review_time=VALUES(review_time),review_comment=VALUES(review_comment),review_logs=VALUES(review_logs),submit_time=VALUES(submit_time),score=VALUES(score),grade=VALUES(grade),mentor_name=VALUES(mentor_name),form_date=VALUES(form_date)",
           safeParams([
             r.id,
             r.code,
@@ -2774,7 +2783,7 @@ app.post('/api/db', authMiddleware, async (req, res) => {
     if (Array.isArray(data.sessions)) {
       for (const s of data.sessions) {
         await conn.execute(
-          'INSERT INTO sessions (id,trainee_name,master_name,start_date,status,unlocked,cycle_counts) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),unlocked=VALUES(unlocked),cycle_counts=VALUES(cycle_counts)',
+          'INSERT INTO sessions (id,trainee_name,master_name,start_date,status,unlocked,cycle_counts) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE trainee_name=VALUES(trainee_name),master_name=VALUES(master_name),start_date=VALUES(start_date),status=VALUES(status),unlocked=VALUES(unlocked),cycle_counts=VALUES(cycle_counts)',
           [
             s.id,
             s.trainee_name,

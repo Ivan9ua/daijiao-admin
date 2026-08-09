@@ -10,6 +10,7 @@ async function runMigrations(pool) {
     const [userCols] = await pool.execute(
       "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'"
     );
+    if (userCols.length === 0) throw new Error('users 表不存在，请先执行 schema.sql');
     const userColsSet = new Set(userCols.map((r) => r.COLUMN_NAME));
     if (!userColsSet.has('pwd_changed')) {
       await pool.execute(
@@ -18,7 +19,8 @@ async function runMigrations(pool) {
       console.log('  ✅ 已自动添加 users.pwd_changed 字段');
     }
   } catch (e) {
-    console.warn('  ⚠️ users 自动迁移失败，不影响启动');
+    console.error('  ❌ users 自动迁移失败，停止启动:', e.message);
+    throw e;
   }
 
   // ── records 表迁移 ──
@@ -26,6 +28,7 @@ async function runMigrations(pool) {
     const [recCols] = await pool.execute(
       "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'records'"
     );
+    if (recCols.length === 0) throw new Error('records 表不存在，请先执行 schema.sql');
     const recColsSet = new Set(recCols.map((r) => r.COLUMN_NAME));
     const EXPECTED_COLS = {
       wf_step: 'VARCHAR(20) DEFAULT ""',
@@ -42,20 +45,14 @@ async function runMigrations(pool) {
     };
     // P0修复：trainee_id 列宽不足
     if (recColsSet.has('trainee_id')) {
-      try {
-        await pool.execute("ALTER TABLE records MODIFY COLUMN trainee_id VARCHAR(64) NOT NULL DEFAULT ''");
-      } catch { /* noop */ }
+      await pool.execute("ALTER TABLE records MODIFY COLUMN trainee_id VARCHAR(64) NOT NULL DEFAULT ''");
     }
     // 与 DOCID_REGEX/导入接口的上限保持一致，避免旧库截断合法 ID。
     if (recColsSet.has('id')) {
-      try {
-        await pool.execute('ALTER TABLE records MODIFY COLUMN id VARCHAR(128) NOT NULL');
-      } catch { /* noop */ }
+      await pool.execute('ALTER TABLE records MODIFY COLUMN id VARCHAR(128) NOT NULL');
     }
     if (recColsSet.has('session_id')) {
-      try {
-        await pool.execute("ALTER TABLE records MODIFY COLUMN session_id VARCHAR(128) NOT NULL DEFAULT ''");
-      } catch { /* noop */ }
+      await pool.execute("ALTER TABLE records MODIFY COLUMN session_id VARCHAR(128) NOT NULL DEFAULT ''");
     }
     let migratedCount = 0;
     for (const [colName, colDef] of Object.entries(EXPECTED_COLS)) {
@@ -81,16 +78,16 @@ async function runMigrations(pool) {
       }
     }
   } catch (e) {
-    console.warn('  ⚠️ records 自动迁移失败，不影响启动');
+    console.error('  ❌ records 自动迁移失败，停止启动:', e.message);
+    throw e;
   }
 
   // sessions.id 与前端/导入接口共用文档 ID 规则。
   try {
     await pool.execute('ALTER TABLE sessions MODIFY COLUMN id VARCHAR(128) NOT NULL');
   } catch (e) {
-    if (!e.message.includes('Duplicate') && !e.message.includes('doesn\'t exist')) {
-      console.warn('  ⚠️ sessions ID 列迁移失败:', e.message);
-    }
+    console.error('  ❌ sessions ID 列迁移失败，停止启动:', e.message);
+    throw e;
   }
 
   // ── audit_log 复合索引 ──

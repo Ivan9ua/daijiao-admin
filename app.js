@@ -1005,9 +1005,15 @@ class ApiAdapter {
   }
 
   async saveDB(db) {
+    const apiDB = {
+      users: (db.users || []).map(objectCamelToSnake),
+      trainees: (db.trainees || []).map(objectCamelToSnake),
+      records: (db.records || []).map(objectCamelToSnake),
+      sessions: (db.sessions || []).map(objectCamelToSnake),
+    };
     const resp = await this._fetch('/api/db', {
       method: 'POST',
-      body: JSON.stringify(db),
+      body: JSON.stringify(apiDB),
     });
     if (!resp.ok) throw new Error('保存失败');
     return resp.json();
@@ -2160,6 +2166,7 @@ async function restoreSession() {
           parsed.displayName = apiUser.name || parsed.displayName;
           parsed.orgCenter = apiUser.center || '';
           parsed.orgDept1 = apiUser.dept1 || '';
+          parsed.pwdChanged = !!apiUser.pwdChanged;
           verified = true;
         }
       } catch { /* invalid session token is handled as logged out */ }
@@ -2424,7 +2431,11 @@ async function changePwd() {
         toast(data.error || '密码修改失败', 'error');
         return;
       }
-    } catch (e) { /* network errors are already surfaced to the user */ }
+    } catch (e) {
+      console.error('[changePwd] API request failed:', e);
+      toast('网络连接失败，密码未修改', 'error');
+      return;
+    }
   }
 
   // 本地降级（仅离线模式）
@@ -4923,6 +4934,12 @@ async function submitReview() {
       } catch(_e) { /* localStorage is optional */ }
     }
   }
+  } catch (e) {
+    console.error('[submitReview] workflow sync failed:', e);
+    _dataCache = null;
+    DB = loadData();
+    renderFormList();
+    toast('审批结果未能同步到服务器，请重试', 'error');
   } finally {
     _submitLock = false;
   }
@@ -4993,8 +5010,18 @@ async function batchReview(action) {
   });
 
   // 批量审批后直接 PUT 到服务端（防止 syncFromApi 覆盖本地 wfStep）
-  for (const { rec, action: act } of _workflowApproved) {
-    await pushWorkflowToServer(rec, act);
+  try {
+    for (const { rec, action: act } of _workflowApproved) {
+      await pushWorkflowToServer(rec, act);
+    }
+  } catch (e) {
+    console.error('[batchReview] workflow sync failed:', e);
+    // 本批次尚未持久化到本地；回读本地快照，避免失败结果被误保存。
+    _dataCache = null;
+    DB = loadData();
+    renderFormList();
+    toast('批量审批未能同步到服务器，请重试', 'error');
+    return;
   }
 
   if (success > 0) persistDB(DB);
@@ -5449,7 +5476,10 @@ async function pushWorkflowToServer(rec, action) {
     } else {
       _lastSyncedRecords.push(JSON.parse(JSON.stringify(rec)));
     }
-  } catch(e) { console.error('[pushWorkflowToServer] PUT failed:', e); }
+  } catch(e) {
+    console.error('[pushWorkflowToServer] PUT failed:', e);
+    throw e;
+  }
 }
 
 /**
@@ -8214,6 +8244,12 @@ async function submitForm(code) {
     if(!document.getElementById('view-progress')?.classList.contains('hidden')) { renderProgressView(); renderGantt(); }
     if(!document.getElementById('view-dashboard')?.classList.contains('hidden')) renderDashboard();
   } catch(_e) { /* view refresh is best effort */ }
+  } catch (e) {
+    console.error('[submitForm] save failed:', e);
+    _dataCache = null;
+    DB = loadData();
+    renderFormList();
+    toast('提交未能同步到服务器，请重试', 'error');
   } finally {
     _submitLock = false;
     // 恢复提交按钮状态
