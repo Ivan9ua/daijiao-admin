@@ -25,7 +25,7 @@ while IFS='=' read -r key value; do
 done < .env
 set +a
 
-mysql -u "${DB_USER:-root}" -p"${DB_PASSWORD}" -e "USE ${DB_DATABASE:-daijiao_admin}" 2>/dev/null || {
+MYSQL_PWD="${DB_PASSWORD:-}" mysql -u "${DB_USER:-root}" -e "USE ${DB_DATABASE:-daijiao_admin}" 2>/dev/null || {
     echo "❌ 数据库连接失败，请检查 .env 配置"
     exit 1
 }

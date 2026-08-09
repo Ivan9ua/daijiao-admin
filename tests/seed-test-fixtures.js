@@ -3,19 +3,25 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') }
 
 const BASE_URL = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 const enabled = process.env.TEST_ALLOW_MUTATION === '1';
+const SEED_ADMIN_PASSWORD = process.env.TEST_SEED_ADMIN_PASSWORD || '';
+const FIXTURE_PASSWORD = process.env.TEST_ACCOUNT_PASSWORD || '';
 
 if (!enabled) {
   console.error('Refusing to seed: set TEST_ALLOW_MUTATION=1 and point TEST_BASE_URL at an isolated test deployment.');
   process.exit(2);
 }
+if (!SEED_ADMIN_PASSWORD || !FIXTURE_PASSWORD || Buffer.byteLength(FIXTURE_PASSWORD, 'utf8') < 12) {
+  console.error('Refusing to seed: set TEST_SEED_ADMIN_PASSWORD and TEST_ACCOUNT_PASSWORD (fixture password >= 12 bytes).');
+  process.exit(2);
+}
 
 const users = [
-  { id: 'admin1', username: 'admin', password: '123456', role: 'admin', name: '系统管理员' },
-  { id: 'trainee1', username: 'trainee_demo', password: '123456', role: 'trainee', name: '张三' },
-  { id: 'mentor1', username: '王师傅', password: '123456', role: 'master', name: '王师傅' },
-  { id: 'm100', username: '刘主管', password: '123456', role: 'manager', name: '刘主管' },
-  { id: 'm108', username: '王姣姣', password: '123456', role: 'trainer', name: '王姣姣' },
-  { id: 'candidate_test_1', username: 'test_candidate', password: '123456', role: 'candidate', name: '测试候选人' },
+  { id: 'admin1', username: 'admin', role: 'admin', name: '系统管理员' },
+  { id: 'trainee1', username: 'trainee_demo', role: 'trainee', name: '张三' },
+  { id: 'mentor1', username: '王师傅', role: 'master', name: '王师傅' },
+  { id: 'm100', username: '刘主管', role: 'manager', name: '刘主管' },
+  { id: 'm108', username: '王姣姣', role: 'trainer', name: '王姣姣' },
+  { id: 'candidate_test_1', username: 'test_candidate', role: 'candidate', name: '测试候选人' },
 ];
 
 async function request(path, options = {}) {
@@ -31,7 +37,7 @@ async function request(path, options = {}) {
 async function main() {
   const login = await request('/api/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ username: users[0].username, password: users[0].password }),
+    body: JSON.stringify({ username: users[0].username, password: SEED_ADMIN_PASSWORD }),
   });
   const auth = { Authorization: `Bearer ${login.token}` };
   const existing = await request('/api/users', { headers: auth });
@@ -45,7 +51,19 @@ async function main() {
       }
       continue;
     }
-    await request('/api/users', { method: 'POST', headers: auth, body: JSON.stringify(user) });
+    await request('/api/users', {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ ...user, password: FIXTURE_PASSWORD }),
+    });
+  }
+  // 测试账号使用固定密码，但必须显式完成首次改密状态，否则新密码策略会阻止后续 API 测试。
+  for (const user of users) {
+    await request('/api/users/' + user.id + '/password', {
+      method: 'PUT',
+      headers: auth,
+      body: JSON.stringify({ newPassword: FIXTURE_PASSWORD }),
+    });
   }
 
   const trainees = await request('/api/trainees', { headers: auth });

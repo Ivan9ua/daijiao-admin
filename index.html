@@ -39,7 +39,6 @@ function _applyTwConfig(){
 setTimeout(_applyTwConfig, 100);
 </script>
 <link rel="stylesheet" href="styles.css">
-</style>
 </head>
 <body>
 
@@ -62,12 +61,12 @@ setTimeout(_applyTwConfig, 100);
     </div>
     <div class="space-y-4">
       <div>
-        <label class="form-label" style="font-size:13px;color:#6b7280;">账号</label>
-        <input id="login-user" type="text" class="login-input" placeholder="请输入账号" />
+        <label for="login-user" class="form-label" style="font-size:13px;color:#6b7280;">账号</label>
+        <input id="login-user" type="text" class="login-input" placeholder="请输入账号" autocomplete="username" />
       </div>
       <div>
-        <label class="form-label" style="font-size:13px;color:#6b7280;">密码</label>
-        <input id="login-pass" type="password" class="login-input" placeholder="请输入密码" />
+        <label for="login-pass" class="form-label" style="font-size:13px;color:#6b7280;">密码</label>
+        <input id="login-pass" type="password" class="login-input" placeholder="请输入密码" autocomplete="current-password" />
       </div>
       <p id="login-err" class="text-red-500 text-sm hidden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-right:4px;"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> 账号或密码错误，请检查后重试</p>
       <button onclick="doLogin()" class="login-btn" aria-label="登录系统">登 录</button>
@@ -81,7 +80,7 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ===== 主应用布局 ===== -->
-<div id="page-app" class="hidden flex h-screen overflow-hidden" role="application" aria-label="带教管理系统">
+<div id="page-app" class="hidden flex h-screen overflow-hidden" aria-label="带教管理系统">
 
   <!-- 移动端遮罩 -->
   <div id="sidebar-overlay" class="fixed inset-0 bg-black/40 z-40 hidden md:hidden" onclick="toggleSidebar()" aria-hidden="true"></div>
@@ -1156,8 +1155,8 @@ setTimeout(_applyTwConfig, 100);
       </div>
       <div>
         <label class="form-label">初始密码</label>
-        <input id="u-pwd" type="password" class="form-input" placeholder="留空则默认 123456" />
-        <p class="text-xs text-gray-500 mt-1">留空则自动生成随机密码</p>
+        <input id="u-pwd" type="password" class="form-input" placeholder="请输入密码（至少6位）" />
+        <p class="text-xs text-gray-500 mt-1">新建用户必须设置密码；编辑用户时留空表示保持原密码</p>
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
@@ -1252,10 +1251,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-01 带教协议书 ========== -->
-<div id="modal-F01" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F01" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F01-title" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-01 带教协议书</h3>
+      <h3 id="modal-F01-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-01 带教协议书</h3>
       <button onclick="closeModal('modal-F01')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     
@@ -1328,10 +1327,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-02 学习考核评分表 ========== -->
-<div id="modal-F02" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F02" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F02-title" aria-hidden="true">
   <div class="modal-box max-w-3xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-02 学习考核评分表</h3>
+      <h3 id="modal-F02-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-02 学习考核评分表</h3>
       <button onclick="closeModal('modal-F02')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 阶段指示器 -->
@@ -1399,10 +1398,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-03 带教过程评估表 ========== -->
-<div id="modal-F03" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F03" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F03-title" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-03 带教过程评估表</h3>
+      <h3 id="modal-F03-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-03 带教过程评估表</h3>
       <button onclick="closeModal('modal-F03')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-2 gap-3 mb-4">
@@ -1528,10 +1527,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-12 带教激励核算 ========== -->
-<div id="modal-F12" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F12" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F12-title" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-12 带教激励核算</h3>
+      <h3 id="modal-F12-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-12 带教激励核算</h3>
       <button onclick="closeModal('modal-F12')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-2 gap-3 mb-4">
@@ -1654,10 +1653,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-04 话术演练记录表 ========== -->
-<div id="modal-F04" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F04" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F04-title" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-04 话术演练记录表</h3>
+      <h3 id="modal-F04-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-04 话术演练记录表</h3>
       <button onclick="closeModal('modal-F04')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 循环进度提示区 -->
@@ -1682,10 +1681,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-05 周带教工作复盘 ========== -->
-<div id="modal-F05" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F05" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F05-title" aria-hidden="true">
   <div class="modal-box max-w-4xl w-full p-6" style="max-height:90vh;overflow-y:auto;">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-05 周带教工作复盘</h3>
+      <h3 id="modal-F05-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-05 周带教工作复盘</h3>
       <button onclick="closeModal('modal-F05')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 循环进度提示区 -->
@@ -1822,10 +1821,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-06 新人周工作心得 ========== -->
-<div id="modal-F06" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F06" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F06-title" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-06 新人周工作心得</h3>
+      <h3 id="modal-F06-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-06 新人周工作心得</h3>
       <button onclick="closeModal('modal-F06')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 循环进度提示区 -->
@@ -1851,10 +1850,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-07 录音学习心得 ========== -->
-<div id="modal-F07" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F07" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F07-title" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-07 录音学习心得</h3>
+      <h3 id="modal-F07-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-07 录音学习心得</h3>
       <button onclick="closeModal('modal-F07')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 循环进度提示区 -->
@@ -1880,10 +1879,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-08 录音评分卡 ========== -->
-<div id="modal-F08" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F08" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F08-title" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-08 录音评分卡</h3>
+      <h3 id="modal-F08-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-08 录音评分卡</h3>
       <button onclick="closeModal('modal-F08')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-3 gap-3 mb-4">
@@ -1922,10 +1921,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-09 徒弟评师傅 ========== -->
-<div id="modal-F09" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F09" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F09-title" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-09 徒弟评师傅</h3>
+      <h3 id="modal-F09-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-09 徒弟评师傅</h3>
       <button onclick="closeModal('modal-F09')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-3 gap-3 mb-4">
@@ -1968,10 +1967,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-10 主管评师傅 ========== -->
-<div id="modal-F10" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F10" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F10-title" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-10 主管评师傅</h3>
+      <h3 id="modal-F10-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-10 主管评师傅</h3>
       <button onclick="closeModal('modal-F10')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-3 gap-3 mb-4">
@@ -2011,10 +2010,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-11 师傅资格认证申请 ========== -->
-<div id="modal-F11" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F11" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F11-title" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-11 师傅资格认证申请</h3>
+      <h3 id="modal-F11-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-11 师傅资格认证申请</h3>
       <button onclick="closeModal('modal-F11')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <div class="grid grid-cols-2 gap-4">
@@ -2050,10 +2049,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-13 60天对标报告 ========== -->
-<div id="modal-F13" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F13" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F13-title" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-13 60天对标报告</h3>
+      <h3 id="modal-F13-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-13 60天对标报告</h3>
       <button onclick="closeModal('modal-F13')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 自动汇入评分按钮区 -->
@@ -2099,10 +2098,10 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== 模态框：F-14 汇总台账 ========== -->
-<div id="modal-F14" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-hidden="true">
+<div id="modal-F14" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-F14-title" aria-hidden="true">
   <div class="modal-box max-w-2xl w-full p-6">
     <div class="flex items-center justify-between mb-4">
-      <h3 class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-14 汇总台账</h3>
+      <h3 id="modal-F14-title" class="font-bold text-gray-800 text-lg" style="letter-spacing:0.02em;">F-14 汇总台账</h3>
       <button onclick="closeModal('modal-F14')" class="text-gray-500 hover:text-gray-600 text-xl"><span class="ico" style="width:20px;height:20px;color:currentColor;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button>
     </div>
     <!-- 自动汇总按钮区 -->
@@ -2173,7 +2172,7 @@ setTimeout(_applyTwConfig, 100);
 </div>
 
 <!-- ========== Toast 通知 ========== -->
-<div id="toast" class="fixed bottom-5 right-20 z-[9999] hidden" style="transition: opacity 0.3s, transform 0.3s;">
+<div id="toast" class="fixed bottom-5 right-20 z-[9999] hidden" role="status" aria-live="polite" aria-atomic="true" style="transition: opacity 0.3s, transform 0.3s;">
   <div class="text-white px-5 py-3 rounded-xl shadow-xl text-sm flex items-center gap-2.5 backdrop-blur-sm" id="toast-inner" style="border: 1px solid rgba(255,255,255,0.1);">
     <span id="toast-icon" class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
     <span id="toast-msg" class="font-medium">操作成功</span>

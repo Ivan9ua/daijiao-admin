@@ -1,7 +1,9 @@
 const { chromium } = require('playwright');
+const crypto = require('crypto');
 
 const BASE = process.env.BASE_URL || 'http://0.0.0.0:3000';
 const username = `local_only_${Date.now()}`;
+const TEST_PASSWORD = crypto.randomBytes(18).toString('base64url');
 
 async function main() {
   const browser = await chromium.launch({ headless: true });
@@ -45,11 +47,11 @@ async function main() {
   }));
 
   // 给 saveUser 所需输入赋值，直接调用业务函数，不依赖手工点击。
-  const result = await page.evaluate(async (username) => {
+  const result = await page.evaluate(async ({ username, testPassword }) => {
     const ids = {
       'u-name': '本地假用户',
       'u-username': username,
-      'u-pwd': '123456',
+      'u-pwd': testPassword,
       'u-role': 'trainee',
       'u-team': '太原中心',
       'u-edit-id': '',
@@ -87,17 +89,17 @@ async function main() {
       apiAvailable: !!(window.apiAdapter && window.apiAdapter.isAvailable),
       currentUser: window.currentUser || null,
     };
-  }, username);
+  }, { username, testPassword: TEST_PASSWORD });
 
-  const loginResp = await page.evaluate(async (username) => {
+  const loginResp = await page.evaluate(async ({ username, testPassword }) => {
     const resp = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password: '123456' }),
+      body: JSON.stringify({ username, password: testPassword }),
     });
     const body = await resp.json().catch(() => ({}));
     return { status: resp.status, body };
-  }, username);
+  }, { username, testPassword: TEST_PASSWORD });
 
   console.log(JSON.stringify({ BASE, username, state, result, loginResp, logs: logs.slice(-10) }, null, 2));
 

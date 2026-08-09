@@ -1,6 +1,8 @@
 const http = require('http');
 const cp = require('child_process');
 const BASE = 'http://localhost:3000';
+const TEST_ACCOUNT_PASSWORD = process.env.TEST_ACCOUNT_PASSWORD || '';
+if (!TEST_ACCOUNT_PASSWORD) throw new Error('请设置 TEST_ACCOUNT_PASSWORD 后运行工作流路由矩阵');
 const RUN = 'route_' + Date.now();
 
 function request(method, path, data, token) {
@@ -15,7 +17,7 @@ function request(method, path, data, token) {
       res.on('data', c => chunks += c);
       res.on('end', () => {
         let parsed = chunks;
-        try { parsed = JSON.parse(chunks); } catch {}
+        try { parsed = JSON.parse(chunks); } catch { /* keep raw response */ }
         resolve({ status: res.statusCode, body: parsed });
       });
     });
@@ -26,7 +28,7 @@ function request(method, path, data, token) {
 }
 
 async function login(username) {
-  const r = await request('POST', '/api/auth/login', { username, password: '123456' });
+  const r = await request('POST', '/api/auth/login', { username, password: TEST_ACCOUNT_PASSWORD });
   if (r.status !== 200 || !r.body.token) throw new Error('login failed ' + username + ': ' + r.status + ' ' + JSON.stringify(r.body));
   return r.body.token;
 }
@@ -102,5 +104,5 @@ function rec(id, code, wfStep, submitterName) {
   console.log('FAILED', JSON.stringify(failed));
   if (failed.length) throw new Error('workflow routing matrix failed: ' + JSON.stringify(failed));
 })().finally(() => {
-  try { cp.execSync(`mysql -u root -proot123 daijiao_admin -e "DELETE FROM records WHERE id LIKE '${RUN}_%';"`, { stdio:'ignore' }); } catch {}
+  try { cp.execFileSync('mysql', ['-u', process.env.TEST_DB_USER || process.env.DB_USER || 'root', process.env.TEST_DB_DATABASE || process.env.DB_DATABASE || 'daijiao_admin', '-e', "DELETE FROM records WHERE id LIKE '" + RUN + "_%';"], { stdio:'ignore', env:{ ...process.env, ...(process.env.TEST_DB_PASSWORD || process.env.DB_PASSWORD ? { MYSQL_PWD: process.env.TEST_DB_PASSWORD || process.env.DB_PASSWORD } : {}) } }); } catch { /* cleanup is best effort */ }
 });

@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const fs = require('fs');
 
 const BASE_URL = process.env.TEST_BASE_URL || 'http://localhost:3000';
-const DB_PASSWORD_DEFAULT = '123456';
+const TEST_ACCOUNT_PASSWORD = process.env.TEST_ACCOUNT_PASSWORD || '';
 
 // 从 .env 文件读取 JWT_SECRET
 function getJwtSecret() {
@@ -20,42 +20,42 @@ const JWT_SECRET = getJwtSecret();
 const TEST_ACCOUNTS = {
   admin: {
     username: 'admin',
-    password: DB_PASSWORD_DEFAULT,
+    password: TEST_ACCOUNT_PASSWORD,
     role: 'admin',
     name: '系统管理员',
     id: 'admin1',
   },
   trainee: {
     username: 'trainee_demo',
-    password: DB_PASSWORD_DEFAULT,
+    password: TEST_ACCOUNT_PASSWORD,
     role: 'trainee',
     name: '张三',
     id: 'trainee1',
   },
   master: {
     username: '王师傅',
-    password: DB_PASSWORD_DEFAULT,
+    password: TEST_ACCOUNT_PASSWORD,
     role: 'master',
     name: '王师傅',
     id: 'mentor1',
   },
   manager: {
     username: '刘主管',
-    password: DB_PASSWORD_DEFAULT,
+    password: TEST_ACCOUNT_PASSWORD,
     role: 'manager',
     name: '刘主管',
     id: 'm100',
   },
   trainer: {
     username: '王姣姣',
-    password: DB_PASSWORD_DEFAULT,
+    password: TEST_ACCOUNT_PASSWORD,
     role: 'trainer',
     name: '王姣姣',
     id: 'm108',
   },
   candidate: {
     username: 'test_candidate',
-    password: DB_PASSWORD_DEFAULT,
+    password: TEST_ACCOUNT_PASSWORD,
     role: 'candidate',
     name: '测试候选人',
     id: 'candidate_test_1',

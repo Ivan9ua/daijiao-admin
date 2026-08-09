@@ -61,6 +61,17 @@ function escHtml(v) {
     .replaceAll('`', '&#96;');
 }
 
+// 将动态值同时安全地放入 HTML 属性和单引号 JavaScript 字符串。
+// HTML entity 转义本身不能防止 onclick 属性中的 JavaScript 字符串逃逸。
+function escJsAttr(v) {
+  return escHtml(String(v ?? '')
+    .replaceAll('\\', '\\\\')
+    .replaceAll("'", "\\'")
+    .replaceAll('"', '\\"')
+    .replaceAll('\r', '\\r')
+    .replaceAll('\n', '\\n'));
+}
+
 // ── 生产环境日志控制 ──────────────────────────────────────────
 const IS_PROD = location.hostname !== 'localhost' && location.hostname !== '127.0.0.1';
 const _origConsole = { log: console.log, warn: console.warn, error: console.error };
@@ -150,7 +161,6 @@ function persistDB(DB) {
     // 始终写入 localStorage 作为离线缓存
     // BUG-16修复: 写入版本戳，防止多标签页覆盖
     DB._version = Date.now();
-    DB._sessionId = _sessionId;
     _persistToLocal(DB);
     _dataCache = null; // 清缓存，确保下次 loadData 拿最新数据
     return true;
@@ -232,18 +242,21 @@ function waitForSync(timeout) {
 }
 
 async function _doSyncToApi(DB) {
-  try {
     // 同步 sessions（必须在 records 之前，确保服务端已有 session 再收到 record）
     for (const sess of (DB.sessions || [])) {
       const prevS = _lastSyncedSessions.find(s => s.id === sess.id);
       if (!prevS || JSON.stringify(prevS) !== JSON.stringify(sess)) {
         try {
-          await fetch(API_BASE + '/api/sessions', {
+          const _sessionResp = await fetch(API_BASE + '/api/sessions', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
             body: JSON.stringify(objectCamelToSnake(sess)),
           });
-        } catch(e) { _lastSyncError = e; console.error('[sync] sessions同步失败:', e); }
+          if (!_sessionResp.ok) {
+            const _errText = await _sessionResp.text().catch(() => '');
+            throw new Error('sessions同步失败: HTTP ' + _sessionResp.status + ' ' + _errText.slice(0, 120));
+          }
+        } catch(e) { _lastSyncError = e; console.error('[sync] sessions同步失败:', e); throw e; }
       }
     }
     _lastSyncedSessions = JSON.parse(JSON.stringify(DB.sessions || []));
@@ -318,6 +331,7 @@ async function _doSyncToApi(DB) {
             _justPosted.add(rec.id); // 标记已 POST，防止同轮后续 PUT
           }
         } catch (e) {
+          console.error('[sync] record同步失败:', e);
           throw e;
         }
       }
@@ -329,19 +343,20 @@ async function _doSyncToApi(DB) {
       const prevT = _lastSyncedTrainees.find(x => x.id === t.id);
       if (!prevT || JSON.stringify(prevT) !== JSON.stringify(t)) {
         try {
-          await fetch(API_BASE + '/api/trainees', {
+          const _traineeResp = await fetch(API_BASE + '/api/trainees', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
             body: JSON.stringify(objectCamelToSnake(t)),
           });
-        } catch(e) { _lastSyncError = e; console.error('[sync] trainees同步失败:', e); }
+          if (!_traineeResp.ok) {
+            const _errText = await _traineeResp.text().catch(() => '');
+            throw new Error('trainees同步失败: HTTP ' + _traineeResp.status + ' ' + _errText.slice(0, 120));
+          }
+        } catch(e) { _lastSyncError = e; console.error('[sync] trainees同步失败:', e); throw e; }
       }
     }
     _lastSyncedTrainees = JSON.parse(JSON.stringify(DB.trainees || []));
     
-  } catch (e) {
-    throw e;
-  }
 }
 
 function _persistToLocal(DB) {
@@ -433,6 +448,7 @@ async function syncFromApi() {
 
       // 写入 localStorage（过滤 disabled 用户，防止删除后"复活"）
       const activeUsers = (apiData.users || []).filter(u => u.status !== 'disabled');
+      let mergedSessions = [];
       try {
         localStorage.setItem('zf_users', JSON.stringify(activeUsers));
         localStorage.setItem('zf_trainees', JSON.stringify(mergedTrainees));
@@ -440,7 +456,7 @@ async function syncFromApi() {
         // 合并 sessions：保留本地 cycleCounts（防 syncFromApi 覆盖未同步的计数）
         const apiSessions = apiData.sessions || [];
         const localSessions = DB.sessions || [];
-        const mergedSessions = apiSessions.map(as => {
+        mergedSessions = apiSessions.map(as => {
           const ls = localSessions.find(s => s.id === as.id);
           if(ls) {
             // 取 cycleCounts 每项的较大值（本地可能有未同步的新提交）
@@ -477,6 +493,12 @@ async function syncFromApi() {
       return true;
     }
   } catch (e) {
+    _lastSyncError = e;
+    console.error('[sync] 从服务器加载失败:', e);
+    if (Date.now() - _lastSyncToast > 60000) {
+      _lastSyncToast = Date.now();
+      toast('服务器同步失败，请稍后重试', 'error');
+    }
   }
   return false;
 }
@@ -694,10 +716,10 @@ function loadData() {
     if (savedVer !== DATA_VERSION) {
       // 只清理数据缓存，不清理登录状态
       ['zf_users','zf_trainees','zf_records','zf_sessions','zf_role_config'].forEach(k => localStorage.removeItem(k));
-      try { localStorage.setItem('zf_data_version', DATA_VERSION); } catch(e) {}
+      try { localStorage.setItem('zf_data_version', DATA_VERSION); } catch(e) { /* storage is optional */ }
       _dataCache = null;
     }
-  } catch(e) {}
+  } catch(e) { /* storage is optional */ }
 
   // 缓存命中
   const now = Date.now();
@@ -724,18 +746,29 @@ function loadData() {
     });
     return arr;
   }
-  const users    = JSON.parse(localStorage.getItem('zf_users')     || 'null') || DEFAULT_USERS;
-  const trainees = JSON.parse(localStorage.getItem('zf_trainees') || 'null') || DEFAULT_TRAINEES;
+  function readArray(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      const value = JSON.parse(raw);
+      return Array.isArray(value) ? value : fallback;
+    } catch (e) {
+      console.warn('[loadData] 已忽略损坏的本地数据:', key);
+      return fallback;
+    }
+  }
+  const users    = readArray('zf_users', DEFAULT_USERS);
+  const trainees = readArray('zf_trainees', DEFAULT_TRAINEES);
   migrateOrg(users);
   migrateOrg(trainees);
-  let records = JSON.parse(localStorage.getItem('zf_records')   || 'null') || DEFAULT_FORM_RECORDS;
+  let records = readArray('zf_records', DEFAULT_FORM_RECORDS);
   // 数据迁移：为旧记录补全新字段
   records = migrateRecords(records);
   _dataCache = {
     users,
     trainees,
     records,
-    sessions:  JSON.parse(localStorage.getItem('zf_sessions')  || 'null') || DEFAULT_SESSIONS,
+    sessions:  readArray('zf_sessions', DEFAULT_SESSIONS),
   };
   _dataCacheTime = Date.now();
   return _dataCache;
@@ -882,7 +915,7 @@ class ApiAdapter {
     try {
       const saved = localStorage.getItem(API_USER_KEY);
       if (saved) this._user = JSON.parse(saved);
-    } catch {}
+    } catch { /* malformed cached user data is ignored */ }
   }
 
   get isAvailable() { return !!this._token; }
@@ -908,6 +941,14 @@ class ApiAdapter {
     return resp;
   }
 
+  async _readResponse(resp, label) {
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data.error || `${label}失败（HTTP ${resp.status}）`);
+    }
+    return data;
+  }
+
   async login(username, password) {
     try {
       const resp = await fetch(API_BASE + '/api/auth/login', {
@@ -920,7 +961,7 @@ class ApiAdapter {
       this._token = data.token;
       this._user = data.user;
       sessionStorage.setItem(API_TOKEN_KEY, data.token);
-      try { localStorage.setItem(API_USER_KEY, JSON.stringify(data.user)); } catch(e) {} // QuotaExceededError 容错
+      try { localStorage.setItem(API_USER_KEY, JSON.stringify(data.user)); } catch(e) { /* QuotaExceededError */ }
       return { success: true, user: data.user };
     } catch (e) {
       return { error: '网络连接失败' };
@@ -964,9 +1005,15 @@ class ApiAdapter {
   }
 
   async saveDB(db) {
+    const apiDB = {
+      users: (db.users || []).map(objectCamelToSnake),
+      trainees: (db.trainees || []).map(objectCamelToSnake),
+      records: (db.records || []).map(objectCamelToSnake),
+      sessions: (db.sessions || []).map(objectCamelToSnake),
+    };
     const resp = await this._fetch('/api/db', {
       method: 'POST',
-      body: JSON.stringify(db),
+      body: JSON.stringify(apiDB),
     });
     if (!resp.ok) throw new Error('保存失败');
     return resp.json();
@@ -983,7 +1030,7 @@ class ApiAdapter {
       method: 'POST',
       body: JSON.stringify(user),
     });
-    return resp.json();
+    return this._readResponse(resp, '创建用户');
   }
 
   async updateUser(id, user) {
@@ -991,7 +1038,7 @@ class ApiAdapter {
       method: 'PUT',
       body: JSON.stringify(user),
     });
-    return resp.json();
+    return this._readResponse(resp, '更新用户');
   }
 
   async getTrainees() {
@@ -1012,7 +1059,7 @@ class ApiAdapter {
       method: 'POST',
       body: JSON.stringify(record),
     });
-    return resp.json();
+    return this._readResponse(resp, '创建表单记录');
   }
 
   async updateRecord(id, record) {
@@ -1020,14 +1067,14 @@ class ApiAdapter {
       method: 'PUT',
       body: JSON.stringify(record),
     });
-    return resp.json();
+    return this._readResponse(resp, '更新表单记录');
   }
 
   async deleteRecord(id) {
     const resp = await this._fetch('/api/records/' + id, {
       method: 'DELETE',
     });
-    return resp.json();
+    return this._readResponse(resp, '删除表单记录');
   }
 
   async getSessions() {
@@ -1115,8 +1162,7 @@ class OfflineQueue {
   _saveQueue() {
     try {
       localStorage.setItem('zf_offline_queue', JSON.stringify(this.queue));
-    } catch (e) {
-    }
+    } catch (e) { /* offline queue persistence is best effort */ }
   }
 
   enqueue(operation) {
@@ -1327,10 +1373,8 @@ class DataAdapter {
   async switchMode(newMode, config) {
     try {
       let newStrategy;
-      if (true) {
-        newStrategy = new LocalStorageStrategy();
-        await newStrategy.init({});
-      }
+      newStrategy = new LocalStorageStrategy();
+      await newStrategy.init({});
       this.strategy = newStrategy;
       this._mode = newMode;
       this._isOnline = true;
@@ -1358,13 +1402,11 @@ async function syncNow() {
   if (da.mode === 'local') { toast('当前为本地模式，无需同步', 'info'); return; }
   try {
     DB = await da.loadDB();
-    hideSyncProgress();
     toast('数据同步完成', 'success');
     // 刷新当前视图
     const viewId = localStorage.getItem('zf_current_view') || 'dashboard';
     if (typeof navTo === 'function') navTo(viewId);
   } catch (e) {
-    hideSyncProgress();
     toast('同步失败: ' + e.message, 'error');
   }
 }
@@ -1395,7 +1437,7 @@ function getCanViewForms() {
     if (mySession?.unlocked?.length) {
       return [...new Set([...base, ...mySession.unlocked])];
     }
-  } catch {}
+  } catch { /* localStorage is optional in offline mode */ }
   return base;
 }
 
@@ -1629,7 +1671,12 @@ function checkAndAutoGraduate(traineeName, sessionId) {
       dueDate: fmtDate(d60),
       data: { autoGenerated: true, graduateDate: gradDate }
     };
-    DB.records.push(f13Todo);
+    const hasAutoF13 = DB.records.some(r =>
+      r.code === 'F13' &&
+      r.traineeId === trainee.id &&
+      r.data?.autoGenerated === true
+    );
+    if(!hasAutoF13) DB.records.push(f13Todo);
     
     if(!persistDB(DB)) return;
     
@@ -1861,7 +1908,7 @@ function renderSessionProgressCard() {
     const done = msStatus[code];
     const myForms = currentUser?.config?.forms || [];
     if(!myForms.includes(code)) return ''; // 只显示本角色相关的里程碑
-    return `<span class="text-xs px-2 py-1 rounded border ${done ? 'bg-green-50 border-green-200 text-green-700' : 'bg-gray-50 border-gray-200 text-gray-500'}">${msLabels[code]||code}${done?' <span class=\"ico ico-sm\" style=\"color:#10b981;\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polyline points=\"20 6 9 17 4 12\"/></svg></span>':''}</span>`;
+    return `<span class="text-xs px-2 py-1 rounded border ${done ? 'bg-green-50 border-green-200 text-green-700' : 'bg-gray-50 border-gray-200 text-gray-500'}">${msLabels[code]||code}${done?' <span class="ico ico-sm" style="color:#10b981;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>':''}</span>`;
   }).join('');
 }
 
@@ -1962,18 +2009,6 @@ var ROLE_CONFIG = {
   },
 };
 
-// 演示快捷登录（从 DEFAULT_USERS 中选取示例）
-// 演示账号仅在本地开发环境可用
-const _isLocalDev = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-const DEMO_USERS = _isLocalDev ? {
-  admin:     { username: 'admin',     password: '123456', displayName: '系统管理员' },
-  trainee:   { username: 'trainee_demo',   password: '123456', displayName: '张三' },
-  master:    { username: 'lijianguo',   password: '123456', displayName: '李建国' },
-  manager:   { username: 'liuxia',     password: '123456', displayName: '刘霞' },
-  trainer:   { username: 'xiaoli',     password: '123456', displayName: '小李' },
-  candidate: { username: 'sunli',    password: '123456', displayName: '孙丽' },
-} : {};
-
 // 当前登录用户信息
 var currentUser = null;
 
@@ -2015,12 +2050,13 @@ async function doLogin() {
         orgLevel: user.level || '',
         pwdChanged: user.pwdChanged || false,
       };
-      try { localStorage.setItem('zf_auth', '1'); localStorage.setItem('zf_user', JSON.stringify(currentUser)); } catch(e) {}
+      try { localStorage.setItem('zf_auth', '1'); localStorage.setItem('zf_user', JSON.stringify(currentUser)); } catch(e) { /* storage is optional */ }
       // API 登录成功后：先清理缓存、从服务器同步数据，再初始化 UI（避免用旧数据渲染导致报错）
       ['zf_users','zf_trainees','zf_records','zf_sessions'].forEach(k => localStorage.removeItem(k));
       _dataCache = null;
       DB = loadData();
-      await syncFromApi().catch(() => {});
+      // 首次登录账号只能访问改密接口；改密完成后下次进入再拉取业务数据。
+      if (currentUser.pwdChanged) await syncFromApi().catch(() => {});
       document.getElementById('page-login').classList.add('hidden');
       document.getElementById('page-app').classList.remove('hidden');
       initApp();
@@ -2053,7 +2089,6 @@ async function doLogin() {
       }
     }
     if(found) {
-      }
       // 更新最后登录时间
       found.lastLogin = fmtToday();
       if(!persistDB(DB)) return;
@@ -2070,7 +2105,7 @@ async function doLogin() {
         orgPosition: found.position || '',
         orgLevel: found.level || '',
       };
-      try { localStorage.setItem('zf_auth', '1'); localStorage.setItem('zf_user', JSON.stringify(currentUser)); } catch(e) {}
+      try { localStorage.setItem('zf_auth', '1'); localStorage.setItem('zf_user', JSON.stringify(currentUser)); } catch(e) { /* storage is optional */ }
       document.getElementById('page-login').classList.add('hidden');
       document.getElementById('page-app').classList.remove('hidden');
       initApp();
@@ -2081,32 +2116,6 @@ async function doLogin() {
         setTimeout(() => showFirstLoginPwdModal(), 500);
       }
       return;
-    }
-
-    // 演示快捷方式：遍历所有演示账号验证（向后兼容）
-    for (const [demoRole, demo] of Object.entries(DEMO_USERS)) {
-      if(u === demo.username && verifyLocalPassword(p, demo.password)) {
-        const dbUser = DB.users.find(x => x.username === u);
-        const loginRole = dbUser ? dbUser.role : demoRole;
-        currentUser = {
-          role: loginRole,
-          username: u,
-          displayName: dbUser ? dbUser.name : demo.displayName,
-          config: getEffectiveRoleConfig(loginRole),
-          orgCenter: dbUser ? (dbUser.center || '') : '',
-          orgDept1: dbUser ? (dbUser.dept1 || '') : '',
-          orgDept2: dbUser ? (dbUser.dept2 || '') : '',
-          orgPosition: dbUser ? (dbUser.position || '') : '',
-          orgLevel: dbUser ? (dbUser.level || '') : '',
-        };
-        localStorage.setItem('zf_auth', '1');
-        localStorage.setItem('zf_user', JSON.stringify(currentUser));
-        document.getElementById('page-login').classList.add('hidden');
-        document.getElementById('page-app').classList.remove('hidden');
-        initApp();
-        renderAuditBanner();
-        return;
-      }
     }
 
     if(errEl) errEl.classList.remove('hidden');
@@ -2157,9 +2166,10 @@ async function restoreSession() {
           parsed.displayName = apiUser.name || parsed.displayName;
           parsed.orgCenter = apiUser.center || '';
           parsed.orgDept1 = apiUser.dept1 || '';
+          parsed.pwdChanged = !!apiUser.pwdChanged;
           verified = true;
         }
-      } catch {}
+      } catch { /* invalid session token is handled as logged out */ }
     }
     if (!verified) {
       if (!_isLocal) {
@@ -2306,7 +2316,7 @@ function showFirstLoginPwdModal() {
           <svg viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" style="width:28px;height:28px;" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
         </div>
         <h3 style="font-size:17px;font-weight:600;color:#1f2937;margin:0 0 6px;">首次登录，请修改密码</h3>
-        <p style="font-size:13px;color:#6b7280;margin:0;">为保障账号安全，请将默认密码修改为您的专属密码</p>
+        <p style="font-size:13px;color:#6b7280;margin:0;">为保障账号安全，请将临时密码修改为您的专属密码</p>
       </div>
       <div style="margin-bottom:16px;">
         <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">新密码 <span style="color:#ef4444;">*</span></label>
@@ -2318,7 +2328,7 @@ function showFirstLoginPwdModal() {
       </div>
       <div style="display:flex;gap:10px;">
         <button id="first-pwd-submit-btn" class="btn btn-primary" style="flex:1;background:#f59e0b;">确认修改</button>
-        <button id="first-pwd-skip-btn" class="btn btn-secondary" style="flex:1;">稍后修改</button>
+        <button id="first-pwd-skip-btn" class="btn btn-secondary" style="flex:1;">暂不操作</button>
       </div>
       <p style="font-size:11px;color:#9ca3af;text-align:center;margin-top:12px;margin-bottom:0;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;display:inline-block;vertical-align:-1px;margin-right:3px;"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> 稍后修改将在下次登录时再次提醒</p>
     </div>
@@ -2340,6 +2350,7 @@ async function submitFirstLoginPwd() {
   const np = document.getElementById('first-pwd-new')?.value;
   const cp = document.getElementById('first-pwd-confirm')?.value;
   if(!np || np.length < 6) { toast('新密码不少于6位', 'error'); return; }
+  if(np === '123456') { toast('不能继续使用默认密码', 'error'); return; }
   if(np !== cp) { toast('两次输入的密码不一致', 'error'); return; }
   // API模式：调用后端修改密码
   if(window.apiAdapter && window.apiAdapter.isAvailable && currentUser) {
@@ -2349,13 +2360,21 @@ async function submitFirstLoginPwd() {
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + window.apiAdapter._token },
         body: JSON.stringify({ newPassword: np, firstLogin: true }),
       });
+      const data = await resp.json().catch(() => ({}));
       if(resp.ok) {
+        currentUser.pwdChanged = true;
+        try { localStorage.setItem('zf_user', JSON.stringify(currentUser)); } catch(e) { /* storage is optional */ }
         toast('密码修改成功，下次登录将使用新密码');
         const modal = document.getElementById('modal-first-pwd');
         if(modal) modal.remove();
         return;
       }
-    } catch(e) { /* silent */ }
+      toast(data.error || '密码修改失败，请重试', 'error');
+      return;
+    } catch(e) {
+      toast('网络连接失败，密码未修改', 'error');
+      return;
+    }
   }
   // 本地降级
   const db = loadData();
@@ -2372,6 +2391,10 @@ async function submitFirstLoginPwd() {
 }
 
 function skipFirstLoginPwd() {
+  if(window.apiAdapter && window.apiAdapter.isAvailable && currentUser && !currentUser.pwdChanged) {
+    toast('首次登录必须先修改密码', 'error');
+    return;
+  }
   const modal = document.getElementById('modal-first-pwd');
   if(modal) modal.remove();
   toast('您可在「系统设置」中随时修改密码', 'info');
@@ -2383,6 +2406,7 @@ async function changePwd() {
   if(currentUser && currentUser.role === 'admin' && !confirm('确认修改密码？此操作无需输入旧密码。')) return;
   const np = document.getElementById('new-pwd').value;
   if(!np || np.length < 6) { toast('新密码不少于6位', 'error'); return; }
+  if(np === '123456') { toast('不能继续使用默认密码', 'error'); return; }
 
   // API 模式：调用后端密码修改接口
   if (window.apiAdapter && window.apiAdapter.isAvailable && currentUser) {
@@ -2408,6 +2432,9 @@ async function changePwd() {
         return;
       }
     } catch (e) {
+      console.error('[changePwd] API request failed:', e);
+      toast('网络连接失败，密码未修改', 'error');
+      return;
     }
   }
 
@@ -2540,9 +2567,9 @@ function renderUsers() {
       <td style="font-size:12px;color:#9ca3af;white-space:nowrap;">${escHtml(u.lastLogin || '—')}</td>
       <td style="text-align:center;white-space:nowrap;">
         <div style="display:inline-flex;align-items:center;gap:4px;">
-          <button class="btn btn-sm" style="background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;" onclick="editUser('${escHtml(u.id)}')">编辑</button>
-          <button class="btn btn-sm" style="background:${isActive ? '#fef2f2' : '#ecfdf5'};color:${isActive ? '#dc2626' : '#059669'};border:1px solid ${isActive ? '#fecaca' : '#a7f3d0'};padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;" onclick="toggleUserStatus('${escHtml(u.id)}')">${isActive ? '禁用' : '启用'}</button>
-          <button class="btn btn-sm" style="background:transparent;color:#9ca3af;border:1px solid transparent;padding:4px 8px;font-size:12px;border-radius:6px;cursor:pointer;" onclick="if(confirm('确认删除该用户？'))deleteUser('${escHtml(u.id)}')">删除</button>
+          <button class="btn btn-sm" style="background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;" onclick="editUser('${escJsAttr(u.id)}')">编辑</button>
+          <button class="btn btn-sm" style="background:${isActive ? '#fef2f2' : '#ecfdf5'};color:${isActive ? '#dc2626' : '#059669'};border:1px solid ${isActive ? '#fecaca' : '#a7f3d0'};padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;" onclick="toggleUserStatus('${escJsAttr(u.id)}')">${isActive ? '禁用' : '启用'}</button>
+          <button class="btn btn-sm" style="background:transparent;color:#9ca3af;border:1px solid transparent;padding:4px 8px;font-size:12px;border-radius:6px;cursor:pointer;" onclick="if(confirm('确认删除该用户？'))deleteUser('${escJsAttr(u.id)}')">删除</button>
         </div>
       </td>
     </tr>`;
@@ -2576,7 +2603,7 @@ function openUserModal(userId) {
     }
   } else {
     document.getElementById('u-username').readOnly = false;
-    document.getElementById('u-pwd').placeholder = '留空则默认 123456';
+    document.getElementById('u-pwd').placeholder = '请输入密码（至少6位）';
     populateUserOrgSelects(null);
   }
 
@@ -2663,6 +2690,11 @@ async function saveUser() {
     const level = document.getElementById('u-level')?.value || '';
 
     if(!name || !username || !role) { toast('姓名、账号、角色为必填项', 'error'); return; }
+    const pwdBytes = pwd ? new TextEncoder().encode(pwd).length : 0;
+    if ((!editId && (!pwd || pwdBytes < 6 || pwdBytes > 72)) || (pwd && (pwdBytes < 6 || pwdBytes > 72))) {
+      toast('密码必须为6-72字节', 'error'); return;
+    }
+    if (pwd === '123456') { toast('不能使用默认密码', 'error'); return; }
 
     if(!editId) {
       // 新增：检查账号重复
@@ -2681,7 +2713,7 @@ async function saveUser() {
         try {
           const apiResult = await window.apiAdapter.saveUser({
             id: newUserId, name, username, role, team, status,
-            password: pwd || '123456',  // 明文，后端bcrypt哈希
+            password: pwd,  // 明文，后端bcrypt哈希
             center, dept1, dept2, position, level,
           });
           if(apiResult && apiResult.error) { toast(apiResult.error, 'error'); return; }
@@ -2695,7 +2727,7 @@ async function saveUser() {
       const newUser = {
         id: newUserId,
         name, username, role, team, status,
-        password: pwd || '123456',
+        password: pwd,
         masterId: role==='trainee' ? masterId : '',
         managerId: (role==='trainee'||role==='master') ? managerId : '',
         lastLogin: '',
@@ -2743,7 +2775,7 @@ async function saveUser() {
         currentUser.orgDept2 = dept2 || '';
         currentUser.orgPosition = position || '';
         currentUser.orgLevel = level || '';
-        try { localStorage.setItem('zf_user', JSON.stringify(currentUser)); } catch(e) {} // QuotaExceededError 容错
+        try { localStorage.setItem('zf_user', JSON.stringify(currentUser)); } catch(e) { /* QuotaExceededError */ }
       }
     }
 
@@ -2766,7 +2798,7 @@ async function toggleUserStatus(id) {
   u.status = u.status === 'active' ? 'disabled' : 'active';
   // 通过API更新
   if(window.apiAdapter && window.apiAdapter.isAvailable) {
-    try { await window.apiAdapter.updateUser(id, { status: u.status }); } catch(e) {}
+    try { await window.apiAdapter.updateUser(id, { status: u.status }); } catch(e) { /* sync retry is handled by the next refresh */ }
   }
   if(!persistDB(DB)) return;
   // 刷新本地数据
@@ -2810,23 +2842,8 @@ function filterRoleAndSearch(role) {
 function clearData() {
   localStorage.clear();
   DB = loadData();
-  toast('本地数据已清空，已恢复默认演示数据');
+  toast('本地缓存已清空');
   navTo('dashboard');
-}
-
-function resetAdminPassword() {
-  const db = loadData();
-  const admin = db.users.find(u => u.username === 'admin');
-  if (admin) {
-    admin.password = '123456'; // 重置为明文，登录时会自动升级
-    persistDB(db);
-    toast('管理员密码已重置为 123456，请重新登录');
-  } else {
-    // 如果没有 admin 用户，清除全部数据恢复默认
-    localStorage.clear();
-    DB = loadData();
-    toast('已恢复默认数据，请用 admin / 123456 登录');
-  }
 }
 
 // ── 侧边栏 ────────────────────────────────────────────────
@@ -2920,7 +2937,7 @@ function initApp() {
   try {
     savedView = localStorage.getItem('zf_current_view') || 'dashboard';
     savedExtra = localStorage.getItem('zf_form_list_mode') || undefined;
-  } catch(e) {}
+  } catch(e) { /* view state is optional */ }
   if(!VIEWS.includes(savedView)) savedView = 'dashboard';
   navTo(savedView, savedView === 'form-list' ? savedExtra : undefined);
 
@@ -3014,7 +3031,7 @@ async function navTo(viewId, extra) {
   try {
     localStorage.setItem('zf_current_view', viewId);
     if(viewId === 'form-list' && extra) localStorage.setItem('zf_form_list_mode', extra);
-  } catch(e) {}
+  } catch(e) { /* view state is optional */ }
   // 渲染内容（添加错误处理，避免白屏）
   try {
     if(viewId==='dashboard') renderDashboard();
@@ -3945,8 +3962,10 @@ function renderDashboard() {
         '待主管审批': {bg:'#e0e7ff', border:'#a5b4fc', text:'#4338ca', icon:'👔'},
         '待师傅评分': {bg:'#dcfce7', border:'#86efac', text:'#15803d', icon:'📊'},
         '待徒弟自评': {bg:'#fef3c7', border:'#fcd34d', text:'#92400e', icon:'📝'},
+        '待学员自评': {bg:'#fef3c7', border:'#fcd34d', text:'#92400e', icon:'📝'},
         '待主管评分': {bg:'#e0e7ff', border:'#a5b4fc', text:'#4338ca', icon:'👔'},
         '待专员汇总': {bg:'#fce7f3', border:'#f9a8d4', text:'#be185d', icon:'📋'},
+        '待培训终审': {bg:'#fce7f3', border:'#f9a8d4', text:'#be185d', icon:'📋'},
         '待审核': {bg:'#dbeafe', border:'#93c5fd', text:'#1d4ed8', icon:'⏳'},
         '待提交': {bg:'#f3f4f6', border:'#d1d5db', text:'#374151', icon:'📄'},
       };
@@ -4003,7 +4022,7 @@ function renderDashboard() {
         const dd = escHtml(r.dueDate||'—');
         return `<tr><td>${sn}</td><td>${escHtml(r.code)} ${fn}</td><td class="text-gray-500">${dd}</td>
           <td><span class="badge badge-red blink">${days}</span></td>
-          <td><button class="btn btn-sm btn-secondary" onclick="sendReminder('${escHtml(r.id)}')">催办</button></td></tr>`;
+          <td><button class="btn btn-sm btn-secondary" onclick="sendReminder('${escJsAttr(r.id)}')">催办</button></td></tr>`;
       }).join('');
     }
   }
@@ -4037,13 +4056,13 @@ function renderDashboard() {
     const pieCtx = document.getElementById('chart-pie')?.getContext('2d');
     if(pieCtx) {
       if(chartPie) chartPie.destroy();
-      const st={'已完成':0,'待审核':0,'已提交':0,'已审核':0,'已驳回':0,'待师傅审批':0,'待主管审批':0,'待师傅评分':0,'待徒弟自评':0,'待主管评分':0,'待专员汇总':0,'待师傅评分':0,'待徒弟评分':0,'逾期':0,'未提交':0};
+      const st={'已完成':0,'待审核':0,'已提交':0,'已审核':0,'已驳回':0,'待师傅审批':0,'待主管审批':0,'待师傅评分':0,'待徒弟自评':0,'待学员自评':0,'待主管评分':0,'待专员汇总':0,'待培训终审':0,'待徒弟评分':0,'逾期':0,'未提交':0};
       records.forEach(r=>{ if(st[r.status]!==undefined) st[r.status]++; else { st['其他']=(st['其他']||0)+1; } });
       // 移除计数为0的项以保持图表简洁
       Object.keys(st).forEach(k => { if(st[k]===0) delete st[k]; });
       chartPie = new Chart(pieCtx,{type:'doughnut',data:{labels:Object.keys(st),
         datasets:[{data:Object.values(st),backgroundColor:Object.keys(st).map(k => {
-          const colorMap = {'已完成':'#10b981','已审核':'#059669','已提交':'#3b82f6','待审核':'#f59e0b','已驳回':'#ef4444','逾期':'#dc2626','未提交':'#9ca3af','待师傅审批':'#3b82f6','待主管审批':'#6366f1','待师傅评分':'#14b8a6','待徒弟自评':'#f59e0b','待主管评分':'#8b5cf6','待专员汇总':'#ec4899','待师傅评分':'#14b8a6','待徒弟评分':'#f59e0b','其他':'#94a3b8'};
+          const colorMap = {'已完成':'#10b981','已审核':'#059669','已提交':'#3b82f6','待审核':'#f59e0b','已驳回':'#ef4444','逾期':'#dc2626','未提交':'#9ca3af','待师傅审批':'#3b82f6','待主管审批':'#6366f1','待师傅评分':'#14b8a6','待徒弟自评':'#f59e0b','待学员自评':'#f59e0b','待主管评分':'#8b5cf6','待专员汇总':'#ec4899','待培训终审':'#ec4899','待徒弟评分':'#f59e0b','其他':'#94a3b8'};
           return colorMap[k] || '#6b7280';
         }),borderWidth:2,borderColor:'#fff',hoverOffset:6}]
       },options:{responsive:true,maintainAspectRatio:false,
@@ -4185,7 +4204,7 @@ function renderTrainees() {
 
     return `<tr>
       <td style="white-space:nowrap;">
-        <div style="display:flex;align-items:center;gap:10px;cursor:pointer;" onclick="showTraineeDetail('${t.id}')">
+        <div style="display:flex;align-items:center;gap:10px;cursor:pointer;" onclick="showTraineeDetail('${escJsAttr(t.id)}')">
           <div style="width:32px;height:32px;border-radius:8px;background:#eff6ff;color:#2563eb;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;flex-shrink:0;">${escHtml(t.name[0])}</div>
           <span style="font-weight:500;font-size:13.5px;color:#1e3a5f;">${escHtml(t.name)}</span>
         </div>
@@ -4201,8 +4220,8 @@ function renderTrainees() {
       <td style="white-space:nowrap;"><span style="display:inline-flex;align-items:center;font-size:12px;padding:2px 8px;border-radius:6px;${statusStyle}">${escHtml(t.status || '—')}</span></td>
       <td style="text-align:center;white-space:nowrap;">
         <div style="display:inline-flex;align-items:center;gap:4px;">
-          <button class="btn btn-sm btn-edit" onclick="openTraineeModal('${t.id}')">编辑</button>
-          <button class="btn btn-sm btn-delete" onclick="if(confirm('确认删除该学员？'))deleteTrainee('${t.id}')">删除</button>
+          <button class="btn btn-sm btn-edit" onclick="openTraineeModal('${escJsAttr(t.id)}')">编辑</button>
+          <button class="btn btn-sm btn-delete" onclick="if(confirm('确认删除该学员？'))deleteTrainee('${escJsAttr(t.id)}')">删除</button>
         </div>
       </td>
     </tr>`;
@@ -4231,7 +4250,7 @@ function showTraineeDetail(id) {
       <td>${escHtml(r.name)}</td>
       <td>${escHtml(r.submitTime || '—')}</td>
       <td><span class="badge ${badgeMap[r.status]||'badge-gray'}">${escHtml(r.status)}</span></td>
-      <td><button class="btn btn-sm btn-secondary" onclick="openFormModal('${r.code}')">填写/查看</button></td>
+      <td><button class="btn btn-sm btn-secondary" onclick="openFormModal('${escJsAttr(r.code)}')">填写/查看</button></td>
     </tr>`;
   }).join('');
 }
@@ -4410,7 +4429,7 @@ function openTransferDialog(f01Id, traineeName, currentMaster) {
   overlay.innerHTML = `
     <div style="background:#fff;border-radius:16px;padding:28px;max-width:460px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
       <h3 style="font-size:18px;font-weight:700;color:#1f2937;margin-bottom:6px;">更换带教师傅</h3>
-      <p style="font-size:13px;color:#6b7280;margin-bottom:20px;">学员：<strong>${escHtml(traineeName)}</strong>　当前师傅：<strong>${escHtml(currentMaster)}</strong></p>
+      <p style="font-size:13px;color:#6b7280;margin-bottom:20px;">学员：<strong>${escHtml(traineeName)}</strong> 当前师傅：<strong>${escHtml(currentMaster)}</strong></p>
 
       <div style="margin-bottom:14px;">
         <label style="font-size:13px;font-weight:600;color:#374151;display:block;margin-bottom:4px;">新师傅 *</label>
@@ -4471,7 +4490,7 @@ async function doTransfer(f01Id) {
 
     // 刷新本地数据
     if(window.apiAdapter && window.apiAdapter.isAvailable) {
-      await syncAllFromAPI();
+      await syncFromApi();
     }
     renderFormList();
 
@@ -4755,13 +4774,13 @@ function renderFormList(page) {
       </td>
       <td style="text-align:center;">
         <div style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center;">
-          ${r.status!=='未提交' ? `<button class="btn btn-sm" style="background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="viewRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>查看</button>` : ''}
-          ${canCorrect ? `<button class="btn btn-sm" style="background:#fffbeb;color:#d97706;border:1px solid #fde68a;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="correctRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>更正</button>` : ''}
-          ${canDirectReview ? `<button class="btn btn-sm" style="background:#059669;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="approveRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>通过</button><button class="btn btn-sm" style="background:#dc2626;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="rejectRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>驳回</button>` : ''}
-          ${(r.status === '待师傅审批' || r.status === '待主管审批') && r.code === 'F01' ? `<button class="btn btn-sm" style="background:#059669;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="openF01ReviewRecord('${r.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>去审批</button>` : ''}
+          ${r.status!=='未提交' ? `<button class="btn btn-sm" style="background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="viewRecord('${escJsAttr(r.id)}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>查看</button>` : ''}
+          ${canCorrect ? `<button class="btn btn-sm" style="background:#fffbeb;color:#d97706;border:1px solid #fde68a;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="correctRecord('${escJsAttr(r.id)}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>更正</button>` : ''}
+          ${canDirectReview ? `<button class="btn btn-sm" style="background:#059669;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="approveRecord('${escJsAttr(r.id)}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>通过</button><button class="btn btn-sm" style="background:#dc2626;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="rejectRecord('${escJsAttr(r.id)}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>驳回</button>` : ''}
+          ${(r.status === '待师傅审批' || r.status === '待主管审批') && r.code === 'F01' ? `<button class="btn btn-sm" style="background:#059669;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="openF01ReviewRecord('${escJsAttr(r.id)}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>去审批</button>` : ''}
           ${r.code === 'F02' && r.status !== '已完成' && r.status !== '已审核' && r.status !== '已驳回' && typeof F02_STEPS !== 'undefined' && F02_STEPS[r.wfStep]?.role === currentUser?.role ? `<button class="btn btn-sm" style="background:#059669;color:#fff;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="openFormModal('F02')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>去评分</button>` : ''}
-          ${isAdmin && r.code === 'F01' && (r.status === '已完成' || r.status === '已审核' || r.status === '已换师傅') ? `<button class="btn btn-sm" style="background:#eff6ff;color:#2563eb;border:1px solid #bfdbfe;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="openTransferDialog('${r.id}','${escHtml(r.traineeName)}','${escHtml(r.mentorName||'')}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4-4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>换师傅</button>` : ''}
-          ${isAdmin ? `<button class="btn btn-sm" style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="deleteRecord('${r.id}','${escHtml(r.code)}','${escHtml(r.traineeName)}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>删除</button>` : ''}
+          ${isAdmin && r.code === 'F01' && (r.status === '已完成' || r.status === '已审核' || r.status === '已换师傅') ? `<button class="btn btn-sm" style="background:#eff6ff;color:#2563eb;border:1px solid #bfdbfe;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="openTransferDialog('${escJsAttr(r.id)}','${escJsAttr(r.traineeName)}','${escJsAttr(r.mentorName||'')}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>换师傅</button>` : ''}
+          ${isAdmin ? `<button class="btn btn-sm" style="background:#fef2f2;color:#dc2626;border:1px solid #fecaca;padding:4px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;" onclick="deleteRecord('${escJsAttr(r.id)}','${escJsAttr(r.code)}','${escJsAttr(r.traineeName)}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>删除</button>` : ''}
         </div>
       </td>
     </tr>`;
@@ -4868,7 +4887,7 @@ async function submitReview() {
     try {
       if(!document.getElementById('view-progress')?.classList.contains('hidden')) { renderProgressView(); renderGantt(); }
       if(!document.getElementById('view-dashboard')?.classList.contains('hidden')) renderDashboard();
-    } catch(_e) {}
+    } catch(_e) { /* localStorage is optional */ }
   } else {
     // 通用单级审核
     // 安全：验证当前用户有审核此表单的权限
@@ -4901,7 +4920,7 @@ async function submitReview() {
       try {
         if(!document.getElementById('view-progress')?.classList.contains('hidden')) { renderProgressView(); renderGantt(); }
         if(!document.getElementById('view-dashboard')?.classList.contains('hidden')) renderDashboard();
-      } catch(_e) {}
+      } catch(_e) { /* localStorage is optional */ }
     } else {
       rec.status = '已驳回';
       if(!persistDB(DB)) return;
@@ -4912,9 +4931,15 @@ async function submitReview() {
       try {
         if(!document.getElementById('view-progress')?.classList.contains('hidden')) { renderProgressView(); renderGantt(); }
         if(!document.getElementById('view-dashboard')?.classList.contains('hidden')) renderDashboard();
-      } catch(_e) {}
+      } catch(_e) { /* localStorage is optional */ }
     }
   }
+  } catch (e) {
+    console.error('[submitReview] workflow sync failed:', e);
+    _dataCache = null;
+    DB = loadData();
+    renderFormList();
+    toast('审批结果未能同步到服务器，请重试', 'error');
   } finally {
     _submitLock = false;
   }
@@ -4985,8 +5010,18 @@ async function batchReview(action) {
   });
 
   // 批量审批后直接 PUT 到服务端（防止 syncFromApi 覆盖本地 wfStep）
-  for (const { rec, action: act } of _workflowApproved) {
-    await pushWorkflowToServer(rec, act);
+  try {
+    for (const { rec, action: act } of _workflowApproved) {
+      await pushWorkflowToServer(rec, act);
+    }
+  } catch (e) {
+    console.error('[batchReview] workflow sync failed:', e);
+    // 本批次尚未持久化到本地；回读本地快照，避免失败结果被误保存。
+    _dataCache = null;
+    DB = loadData();
+    renderFormList();
+    toast('批量审批未能同步到服务器，请重试', 'error');
+    return;
   }
 
   if (success > 0) persistDB(DB);
@@ -5000,7 +5035,7 @@ async function batchReview(action) {
   try {
     if(!document.getElementById('view-progress')?.classList.contains('hidden')) { renderProgressView(); renderGantt(); }
     if(!document.getElementById('view-dashboard')?.classList.contains('hidden')) renderDashboard();
-  } catch(_e) {}
+  } catch(_e) { /* localStorage is optional */ }
 }
 
 function batchResubmit() {
@@ -5166,9 +5201,9 @@ const WORKFLOW_CONFIG = {
   'F02': {
     steps: [
       { id: 'master',   label: '待师傅评分', status: '待师傅评分', role: 'master',   action: 'score', next: 'trainee' },
-      { id: 'trainee',  label: '待徒弟自评', status: '待徒弟自评', role: 'trainee',  action: 'score', next: 'manager' },
+      { id: 'trainee',  label: '待徒弟自评', status: '待学员自评', role: 'trainee',  action: 'score', next: 'manager' },
       { id: 'manager',  label: '待主管评分', status: '待主管评分', role: 'manager',  action: 'score', next: 'trainer' },
-      { id: 'trainer',  label: '待专员汇总', status: '待专员汇总', role: 'trainer',  action: 'score', next: null },
+      { id: 'trainer',  label: '待专员汇总', status: '待培训终审', role: 'trainer',  action: 'score', next: null },
     ],
     onComplete: 'calculateF02Score',
   },
@@ -5441,7 +5476,10 @@ async function pushWorkflowToServer(rec, action) {
     } else {
       _lastSyncedRecords.push(JSON.parse(JSON.stringify(rec)));
     }
-  } catch(e) { console.error('[pushWorkflowToServer] PUT failed:', e); }
+  } catch(e) {
+    console.error('[pushWorkflowToServer] PUT failed:', e);
+    throw e;
+  }
 }
 
 /**
@@ -5825,7 +5863,7 @@ function viewRecord(id) {
         // 补充缺失字段标签
         'abnormal':'异常情况','abnormalContent':'异常说明',
         'autoLevel':'自动定级','d':'维度评分','f':'表单字段',
-        'improvement':'改进点','level':'等级','mentorSign':'师傅签字',
+        'improvement':'待改进','level':'等级','mentorSign':'师傅签字',
         'nextPlan':'下周计划','progress':'带教进展',
         'scores':'评分明细','self':'自评','sign':'签字',
         'signDate':'签字日期','supervisorSign':'主管签字','week':'周次',
@@ -5841,8 +5879,6 @@ function viewRecord(id) {
         'dimension1':'维度一·行为示范','dimension2':'维度二·纠偏质量','dimension3':'维度三·反馈记录',
         // F04 话术演练
         'scenario':'演练场景','score':'评分','feedback':'演练反馈',
-        // F05 周带教复盘
-        'improvement':'待改进','progress':'带教进展',
         // F06 新人周心得 (中文键，无需翻译)
         // F07 录音学习心得
         'audioId':'录音编号','goodPoints':'优秀话术提炼','improvements':'改进点','practice':'模仿练习反馈',
@@ -5862,8 +5898,7 @@ function viewRecord(id) {
         'reviewTime':'审核时间','reviewComment':'审核意见',
         'reviewer':'审核人','traineeId':'学员编号',
         'sessionId':'会话编号','masterId':'师傅编号',
-        'startDate':'开始日期','endDate':'结束日期',
-        'joinDate':'入职日期','level':'等级','months':'带教月数',
+        'joinDate':'入职日期','months':'带教月数',
       };
       html += '<div class="font-semibold text-gray-700 text-sm mb-2">表单内容</div>';
       html += '<div class="space-y-2">';
@@ -5927,13 +5962,13 @@ function viewRecord(id) {
 
     if(canCorrect) {
       const correctLabel = rec.status === '已驳回' ? '<span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></span> 重新编辑' : '<span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></span> 更正此表单';
-      btns = `<button onclick="closeModal('modal-view-record');correctRecord('${rec.id}')" class="btn" style="background:#f59e0b;color:#fff;">${correctLabel}</button>` + btns;
+      btns = `<button onclick="closeModal('modal-view-record');correctRecord('${escJsAttr(rec.id)}')" class="btn" style="background:#f59e0b;color:#fff;">${correctLabel}</button>` + btns;
     }
 
     // 审核按钮：canReview + 待审核状态
     if(canReviewCode(rec.code) && rec.status === '待审核') {
-      btns = `<button onclick="closeModal('modal-view-record');approveRecord('${rec.id}')" class="btn" style="background:#059669;color:#fff;"><span class="ico ico-sm" style="color:#fff;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> 通过</button>` +
-             `<button onclick="closeModal('modal-view-record');rejectRecord('${rec.id}')" class="btn" style="background:#dc2626;color:#fff;"><span class="ico ico-sm" style="color:#fff;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span> 驳回</button>` + btns;
+      btns = `<button onclick="closeModal('modal-view-record');approveRecord('${escJsAttr(rec.id)}')" class="btn" style="background:#059669;color:#fff;"><span class="ico ico-sm" style="color:#fff;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> 通过</button>` +
+             `<button onclick="closeModal('modal-view-record');rejectRecord('${escJsAttr(rec.id)}')" class="btn" style="background:#dc2626;color:#fff;"><span class="ico ico-sm" style="color:#fff;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span> 驳回</button>` + btns;
     }
 
     btnContainer.innerHTML = btns;
@@ -6152,7 +6187,7 @@ function importBackup(file) {
   if(!file) return;
   if(currentUser?.role !== 'admin') { toast('仅系统管理员可导入备份', 'error'); return; }
   const reader = new FileReader();
-  reader.onload = e => {
+  reader.onload = async e => {
     try {
       const data = JSON.parse(e.target.result);
       if(!data.users || !data.trainees || !data.records) {
@@ -6165,10 +6200,15 @@ function importBackup(file) {
           localStorage.setItem('zf_records',  JSON.stringify(data.records));
           if(data.sessions) localStorage.setItem('zf_sessions', JSON.stringify(data.sessions));
         } catch(e) { if(e.name==='QuotaExceededError'||e.code===22||e.code===1014){console.warn('[import] localStorage 满，数据仅在服务器');}else{throw e;} }
-        // 同步到 API（如果可用）
+        // 同步到 API（如果可用）；服务端失败时不得提示成功并刷新覆盖本地状态。
         if(window.apiAdapter && window.apiAdapter.isAvailable) {
-          const importedDB = loadData();
-          window.apiAdapter.saveDB(importedDB).catch(() => {});
+          try {
+            const importedDB = loadData();
+            await window.apiAdapter.saveDB(importedDB);
+          } catch(e) {
+            toast('服务器导入失败：' + (e.message || '请检查导入数据'), 'error');
+            return;
+          }
         }
         toast('备份导入成功，正在刷新...');
         setTimeout(() => location.reload(), 1000);
@@ -6589,19 +6629,19 @@ function openFormModal(code) {
                         DB.records[idx].f02Step = DB.records[idx].wfStep;
                       }
                       if(fr.data) {
-                        if(typeof fr.data === 'string') try { fr.data = JSON.parse(fr.data); } catch {}
+                        if(typeof fr.data === 'string') try { fr.data = JSON.parse(fr.data); } catch { /* keep raw form data */ }
                         if(!DB.records[idx].data) DB.records[idx].data = {};
                         Object.assign(DB.records[idx].data, fr.data);
                       }
                     }
                   });
                 }
-              } catch(e) {}
+              } catch(e) { /* keep original field value */ }
             }
           };
           _xhr.send();
         }
-      } catch(e) {}
+      } catch(e) { /* keep original record */ }
       // F02 多阶段协同打分：根据角色检测待处理记录
       const pendingRecord = findPendingF02Record();
       if(pendingRecord) {
@@ -6745,7 +6785,7 @@ function openFormModal(code) {
           actionArea.innerHTML = `
             <button class="btn btn-secondary" onclick="closeModal('modal-${code}')">取消</button>
             <button class="btn bg-green-600 text-white hover:bg-green-700" onclick="submitForm('${code}')">通过</button>
-            <button class="btn bg-red-600 text-white hover:bg-red-700 ml-2" onclick="rejectRecord('${pendingRecord.id}')">驳回</button>
+            <button class="btn bg-red-600 text-white hover:bg-red-700 ml-2" onclick="rejectRecord('${escJsAttr(pendingRecord.id)}')">驳回</button>
           `;
         }
         return;
@@ -8169,7 +8209,7 @@ async function submitForm(code) {
       if(f02Rec.data.traineeScore || f02Rec.data.supervisorScore) {
         // P0修复：base 取纯师傅均分（从 f02MentorScores 计算），而非已加权的 total
         const mentorScores = f02Rec.data?.f02MentorScores || [];
-        const validScores = mentorScores.filter(v => v !== '' && v != null && !isNaN(parseFloat(v)));
+        const validScores = mentorScores.filter(v => v !== '' && v !== null && v !== undefined && !isNaN(parseFloat(v)));
         const base = validScores.length > 0
           ? Math.round(validScores.reduce((a, b) => a + parseFloat(b), 0) / validScores.length * 10) / 10
           : 0;
@@ -8203,7 +8243,13 @@ async function submitForm(code) {
   try {
     if(!document.getElementById('view-progress')?.classList.contains('hidden')) { renderProgressView(); renderGantt(); }
     if(!document.getElementById('view-dashboard')?.classList.contains('hidden')) renderDashboard();
-  } catch(_e) {}
+  } catch(_e) { /* view refresh is best effort */ }
+  } catch (e) {
+    console.error('[submitForm] save failed:', e);
+    _dataCache = null;
+    DB = loadData();
+    renderFormList();
+    toast('提交未能同步到服务器，请重试', 'error');
   } finally {
     _submitLock = false;
     // 恢复提交按钮状态
@@ -8286,9 +8332,9 @@ function clearF02Draft() {
 
 const F02_STEPS = {
   master: { label: '师傅评分', btnText: '提交师傅评分', status: '待师傅评分', role: 'master' },
-  trainee: { label: '徒弟自评', btnText: '提交徒弟自评', status: '待徒弟自评', role: 'trainee' },
+  trainee: { label: '徒弟自评', btnText: '提交徒弟自评', status: '待学员自评', role: 'trainee' },
   manager: { label: '主管评分', btnText: '提交主管评分', status: '待主管评分', role: 'manager' },
-  trainer: { label: '专员汇总', btnText: '完成汇总', status: '待专员汇总', role: 'trainer' },
+  trainer: { label: '专员汇总', btnText: '完成汇总', status: '待培训终审', role: 'trainer' },
   completed: { label: '已完成', btnText: '查看详情', status: '已完成', role: null },
 };
 
@@ -9277,11 +9323,12 @@ function autoFillF13(traineeName) {
 
   // 条件2：话术考核≥80分（F-08）
   const gc2El = document.getElementById('f13-gc2');
+  let gc2 = false;
   if(gc2El) {
-    if(f08Score == null) {
+    if(f08Score === null || f08Score === undefined) {
       gc2El.innerHTML = '<span class="text-gray-500"><span class="ico ico-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg></span> 未录入</span>';
     } else {
-      const gc2 = f08Score >= 80;
+      gc2 = f08Score >= 80;
       gc2El.innerHTML = gc2 ? `<span class="ico ico-sm" style="color:#10b981;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span> ${f08Score}分` : `<span class="ico ico-sm" style="color:#ef4444;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></span> ${f08Score}分（需≥80）`;
     }
   }
@@ -9493,7 +9540,7 @@ function toast(msg, type='success') {
   const s = styles[type]||styles.success;
   inner.style.background = s.bg;
   icon.innerHTML = s.icon;
-  msgEl.innerHTML = emojiToSvg(msg.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'));
+  msgEl.innerHTML = window.emojiToSvg(msg.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'));
   
   // 入场动画
   el.style.opacity = '0';
@@ -9545,7 +9592,7 @@ function sendReminder(recordId) {
     channel: 'in-app', // 预留：后续改为 sms / email
     status: 'sent'
   });
-  try { localStorage.setItem('zf_reminder_logs', JSON.stringify(logs)); } catch(e) {}
+  try { localStorage.setItem('zf_reminder_logs', JSON.stringify(logs)); } catch(e) { /* storage is optional */ }
 
   toast(`✅ 已向 ${rec.traineeName} 和 ${trainee.mentor || '师傅'} 发送催办提醒`, 'success');
 }
@@ -9649,8 +9696,7 @@ function updatePendingBadge() {
         <div class="pd-footer"><a onclick="navTo('form-list','review');togglePendingDropdown();">查看全部待办 →</a></div>
       `;
     }
-  } catch(e) {
-  }
+  } catch(e) { /* pending badge rendering is best effort */ }
 }
 
 function togglePendingDropdown(e) {
@@ -9698,7 +9744,7 @@ function renderSysStatusDropdown() {
     for(let key of ['zf_users','zf_trainees','zf_records','zf_sessions']) {
       dataSize += (localStorage.getItem(key) || '').length;
     }
-  } catch(e) {}
+  } catch(e) { /* storage is optional */ }
   const sizeKB = Math.round(dataSize / 1024);
   const sizeStr = sizeKB > 1024 ? (sizeKB/1024).toFixed(1) + ' MB' : sizeKB + ' KB';
 
@@ -9709,7 +9755,7 @@ function renderSysStatusDropdown() {
     userCount = (db.users||[]).filter(u => u.status==='active').length;
     traineeCount = (db.trainees||[]).filter(t => t.status==='在训').length;
     recordCount = (db.records||[]).length;
-  } catch(e) {}
+  } catch(e) { /* malformed local data is ignored */ }
 
   // 上次备份时间
   let lastBackup = '未备份';
@@ -9717,7 +9763,7 @@ function renderSysStatusDropdown() {
     const logs = JSON.parse(localStorage.getItem('zf_reminder_logs') || '[]');
     // 没有备份日志，检查是否有导出记录
     lastBackup = '请定期导出备份';
-  } catch(e) {}
+  } catch(e) { /* backup history is optional */ }
 
   // 版本
   const version = DATA_VERSION;
@@ -9920,7 +9966,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!text || !text.trim()) return;
         // 用 emojiToSvg 统一替换所有 emoji → SVG 图标
         const escaped = text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-        const converted = emojiToSvg(escaped);
+        const converted = window.emojiToSvg(escaped);
         if (converted !== escaped) {
           const span = document.createElement('span');
           span.innerHTML = converted;

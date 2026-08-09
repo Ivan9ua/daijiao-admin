@@ -39,14 +39,14 @@ describe('Layer 4: 安全测试 — 认证', () => {
 
   test('4.5 空用户名登录 → 400', async () => {
     const r = await api('POST', '/api/auth/login', {
-      body: { username: '', password: '123456' },
+      body: { username: '', password: 'invalid-test-password' },
     });
     expect(r.status).toBe(400);
   });
 
   test('4.6 不存在的用户登录 → 401', async () => {
     const r = await api('POST', '/api/auth/login', {
-      body: { username: 'nonexistent_user_xyz', password: '123456' },
+      body: { username: 'nonexistent_user_xyz', password: 'invalid-test-password' },
     });
     expect(r.status).toBe(401);
   });
@@ -92,7 +92,7 @@ describe('Layer 4: 安全测试 — 权限越权', () => {
 describe('Layer 4: 安全测试 — XSS/注入防护', () => {
   test('4.13 XSS payload 在用户名 → 被拒绝或消毒', async () => {
     const r = await api('POST', '/api/auth/login', {
-      body: { username: '<script>alert(1)</script>', password: '123456' },
+      body: { username: '<script>alert(1)</script>', password: 'invalid-test-password' },
     });
     // 应该返回 401（用户不存在）而不是 500（服务器错误）
     expect(r.status).toBe(401);
