@@ -38,8 +38,8 @@ jobs:
       CORS_ORIGINS: http://localhost:3000
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -50,6 +50,7 @@ jobs:
         run: |
           mysql -h 127.0.0.1 -uroot -ptest-root-password daijiao_admin < schema.sql
           mysql -h 127.0.0.1 -uroot -ptest-root-password daijiao_admin < seed-users.sql
+          mysql -h 127.0.0.1 -uroot -ptest-root-password daijiao_admin -e 'UPDATE users SET pwd_changed=TRUE'
           node init-admin.js
           printf 'JWT_SECRET=%s\n' "$JWT_SECRET" > .env
       - name: Start application
