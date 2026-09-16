@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test-root-password
+          MYSQL_DATABASE: daijiao_admin
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -ptest-root-password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      PORT: 3000
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: test-root-password
+      DB_DATABASE: daijiao_admin
+      JWT_SECRET: test-only-jwt-secret-with-at-least-32-characters
+      ADMIN_PASSWORD: test-only-admin-password
+      TEST_ACCOUNT_PASSWORD: test-only-admin-password
+      CORS_ORIGINS: http://localhost:3000
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test:contract
+      - name: Initialize test database
+        run: |
+          mysql -h 127.0.0.1 -uroot -ptest-root-password daijiao_admin < schema.sql
+          mysql -h 127.0.0.1 -uroot -ptest-root-password daijiao_admin < seed-users.sql
+          node init-admin.js
+          printf 'JWT_SECRET=%s\n' "$JWT_SECRET" > .env
+      - name: Start application
+        run: |
+          npm start > /tmp/daijiao-server.log 2>&1 &
+          for attempt in {1..30}; do
+            curl --fail --silent http://localhost:3000/api/health && exit 0
+            sleep 1
+          done
+          cat /tmp/daijiao-server.log
+          exit 1
+      - name: Run security tests
+        run: npx playwright test tests/security.test.js --config=tests/playwright.config.js

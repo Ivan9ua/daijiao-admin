@@ -2,6 +2,7 @@
   "name": "daijiao-admin",
   "version": "3.3.5",
   "description": "Mentoring Admin System",
+  "license": "MIT",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
